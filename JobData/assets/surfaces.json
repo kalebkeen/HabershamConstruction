@@ -1,0 +1,466 @@
+{
+ "textures": {
+  "asphalt": [
+   0.06,
+   0.0617,
+   0.0615
+  ],
+  "asphalt_old": [
+   0.1098,
+   0.1087,
+   0.1011
+  ],
+  "broom": [
+   0.133,
+   0.1244,
+   0.1132
+  ],
+  "brushed": [
+   0.6047,
+   0.6047,
+   0.6047
+  ],
+  "carpet": [
+   0.1127,
+   0.0947,
+   0.0784
+  ],
+  "concrete": [
+   0.1794,
+   0.1644,
+   0.1363
+  ],
+  "dirt": [
+   0.3492,
+   0.2274,
+   0.1411
+  ],
+  "drywall": [
+   0.7875,
+   0.7875,
+   0.7875
+  ],
+  "granite": [
+   0.6153,
+   0.5818,
+   0.5096
+  ],
+  "grass": [
+   0.0801,
+   0.1214,
+   0.0244
+  ],
+  "gravel": [
+   0.4237,
+   0.4023,
+   0.3473
+  ],
+  "lumber": [
+   0.6071,
+   0.3692,
+   0.1634
+  ],
+  "osb": [
+   0.5067,
+   0.3185,
+   0.172
+  ],
+  "pinestraw": [
+   0.2112,
+   0.0856,
+   0.0301
+  ],
+  "plank": [
+   0.3054,
+   0.219,
+   0.1432
+  ],
+  "shingles": [
+   0.1062,
+   0.1051,
+   0.1103
+  ],
+  "stucco": [
+   0.6802,
+   0.6513,
+   0.6294
+  ],
+  "tile": [
+   0.3401,
+   0.351,
+   0.3607
+  ]
+ },
+ "surfaces": {
+  "stucco": {
+   "tex": "stucco",
+   "cm": 120,
+   "amount": 0.6,
+   "bump": 0.35,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.2
+  },
+  "drywall": {
+   "tex": "drywall",
+   "cm": 90,
+   "amount": 0.25,
+   "bump": 0.012,
+   "rough": 0.9,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.25
+  },
+  "slab": {
+   "tex": "concrete",
+   "cm": 250,
+   "amount": 0.45,
+   "bump": 0.15,
+   "rough": 0.85,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "gypcrete": {
+   "tex": "concrete",
+   "cm": 250,
+   "amount": 0.45,
+   "bump": 0.15,
+   "rough": 0.85,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "footing": {
+   "tex": "concrete",
+   "cm": 250,
+   "amount": 0.45,
+   "bump": 0.15,
+   "rough": 0.85,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "struct_footing": {
+   "tex": "concrete",
+   "cm": 250,
+   "amount": 0.45,
+   "bump": 0.15,
+   "rough": 0.85,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "struct_slab": {
+   "tex": "broom",
+   "cm": 200,
+   "amount": 0.5,
+   "bump": 0.12,
+   "rough": 0.9,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "patio_slab": {
+   "tex": "broom",
+   "cm": 200,
+   "amount": 0.5,
+   "bump": 0.12,
+   "rough": 0.9,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "sidewalks": {
+   "tex": "broom",
+   "cm": 200,
+   "amount": 0.5,
+   "bump": 0.12,
+   "rough": 0.9,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "condenser_pad": {
+   "tex": "broom",
+   "cm": 200,
+   "amount": 0.5,
+   "bump": 0.12,
+   "rough": 0.9,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "paving": {
+   "tex": "asphalt",
+   "cm": 180,
+   "amount": 0.8,
+   "bump": 0.35,
+   "rough": 0.92,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.3
+  },
+  "existing_paving": {
+   "tex": "asphalt_old",
+   "cm": 300,
+   "amount": 0.8,
+   "bump": 0.4,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.3
+  },
+  "gravel_parking": {
+   "tex": "gravel",
+   "cm": 150,
+   "amount": 0.9,
+   "bump": 0.9,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.2
+  },
+  "yard_gravel": {
+   "tex": "gravel",
+   "cm": 150,
+   "amount": 0.9,
+   "bump": 0.9,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.2
+  },
+  "sub_base": {
+   "tex": "gravel",
+   "cm": 200,
+   "amount": 0.8,
+   "bump": 0.9,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.2
+  },
+  "building_pad": {
+   "tex": "dirt",
+   "cm": 300,
+   "amount": 0.8,
+   "bump": 0.6,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.1
+  },
+  "roofing": {
+   "tex": "shingles",
+   "cm": 114.3,
+   "amount": 1,
+   "bump": 0.45,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.15
+  },
+  "struct_roof": {
+   "tex": "shingles",
+   "cm": 114.3,
+   "amount": 1,
+   "bump": 0.45,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.15
+  },
+  "countertops": {
+   "tex": "granite",
+   "cm": 122,
+   "amount": 1,
+   "bump": 0,
+   "rough": 0.12,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "backsplash": {
+   "tex": "tile",
+   "cm": 30.48,
+   "amount": 0.9,
+   "bump": 0.12,
+   "rough": 0.55,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "floor_finish": {
+   "tex": "plank",
+   "cm": 150,
+   "amount": 1,
+   "bump": 0.04,
+   "rough": 0.38,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.45
+  },
+  "carpet": {
+   "tex": "carpet",
+   "cm": 40.6,
+   "amount": 0.9,
+   "bump": 0.35,
+   "rough": 1,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.05
+  },
+  "wall_framing": {
+   "tex": "lumber",
+   "cm": 61,
+   "amount": 0.9,
+   "bump": 0.03,
+   "rough": 0.75,
+   "swap": 1,
+   "rand": 1,
+   "spec": 0.3
+  },
+  "floor_framing": {
+   "tex": "lumber",
+   "cm": 61,
+   "amount": 0.9,
+   "bump": 0.03,
+   "rough": 0.75,
+   "swap": 1,
+   "rand": 1,
+   "spec": 0.3
+  },
+  "roof_trusses": {
+   "tex": "lumber",
+   "cm": 61,
+   "amount": 0.9,
+   "bump": 0.03,
+   "rough": 0.75,
+   "swap": 1,
+   "rand": 1,
+   "spec": 0.3
+  },
+  "stairs": {
+   "tex": "brushed",
+   "cm": 60,
+   "amount": 0.3,
+   "bump": 0,
+   "rough": 0.5,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.5
+  },
+  "balcony": {
+   "tex": "lumber",
+   "cm": 61,
+   "amount": 0.9,
+   "bump": 0.03,
+   "rough": 0.75,
+   "swap": 1,
+   "rand": 1,
+   "spec": 0.3
+  },
+  "pavilion_structure": {
+   "tex": "lumber",
+   "cm": 61,
+   "amount": 0.9,
+   "bump": 0.03,
+   "rough": 0.75,
+   "swap": 1,
+   "rand": 1,
+   "spec": 0.3
+  },
+  "yard_fence": {
+   "tex": "lumber",
+   "cm": 61,
+   "amount": 0.9,
+   "bump": 0.03,
+   "rough": 0.75,
+   "swap": 1,
+   "rand": 1,
+   "spec": 0.3
+  },
+  "struct_gates": {
+   "tex": "lumber",
+   "cm": 61,
+   "amount": 0.9,
+   "bump": 0.03,
+   "rough": 0.75,
+   "swap": 1,
+   "rand": 1,
+   "spec": 0.3
+  },
+  "attached_structure": {
+   "tex": "lumber",
+   "cm": 61,
+   "amount": 0.9,
+   "bump": 0.03,
+   "rough": 0.75,
+   "swap": 1,
+   "rand": 1,
+   "spec": 0.3
+  },
+  "roof_decking": {
+   "tex": "osb",
+   "cm": 120,
+   "amount": 0.9,
+   "bump": 0.06,
+   "rough": 0.8,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.3
+  },
+  "struct_roof_deck": {
+   "tex": "osb",
+   "cm": 120,
+   "amount": 0.9,
+   "bump": 0.06,
+   "rough": 0.8,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.3
+  },
+  "mulch": {
+   "tex": "pinestraw",
+   "cm": 76,
+   "amount": 1,
+   "bump": 1.2,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.1
+  },
+  "existing_lawn": {
+   "tex": "grass",
+   "cm": 61,
+   "amount": 0.8,
+   "bump": 1,
+   "rough": 0.95,
+   "swap": 0,
+   "rand": 0,
+   "spec": 0.15
+  },
+  "siding": {
+   "tex": "lumber",
+   "cm": 91,
+   "amount": 0.12,
+   "bump": 0.02,
+   "rough": 0.6,
+   "swap": 0,
+   "rand": 1,
+   "spec": 0.4
+  },
+  "exterior_trim": {
+   "tex": "lumber",
+   "cm": 91,
+   "amount": 0.08,
+   "bump": 0.01,
+   "rough": 0.55,
+   "swap": 0,
+   "rand": 1,
+   "spec": 0.4
+  }
+ }
+}

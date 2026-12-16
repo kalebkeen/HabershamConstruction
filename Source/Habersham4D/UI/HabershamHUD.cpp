@@ -1,0 +1,35 @@
+#include "UI/HabershamHUD.h"
+#include "UI/HabershamPanels.h"
+#include "Game/Habersham4DGameMode.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+
+AHabershamHUD::AHabershamHUD()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
+}
+
+void AHabershamHUD::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (Panels.IsValid()) { return; }
+	// Made once the game mode has loaded the data, so the pickers have their lists.
+	AHabersham4DGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AHabersham4DGameMode>() : nullptr;
+	if (GM && (!GM->Title.IsEmpty() || !GM->LoadError.IsEmpty()) && GEngine && GEngine->GameViewport)
+	{
+		Panels = SNew(SHabershamPanels).GameMode(GM);
+		GEngine->GameViewport->AddViewportWidgetContent(Panels.ToSharedRef(), 10);
+	}
+}
+
+void AHabershamHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Panels.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(Panels.ToSharedRef());
+	}
+	Panels.Reset();
+	Super::EndPlay(Reason);
+}

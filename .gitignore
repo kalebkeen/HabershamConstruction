@@ -1,0 +1,15 @@
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+bug_reports/
+Content/Developers/
+Content/Collections/
+Pipeline/out/
+__pycache__/
+tools/
+*.blend1
+# Working notes, kept on the build computer only
+HANDOFF.md
+OPEN_ITEMS.md

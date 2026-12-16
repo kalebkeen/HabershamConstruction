@@ -1,0 +1,956 @@
+// Automated tests and shot lists, run from the command line. Ports of the Godot project's
+// tests/smoke_test.gd, freecam_test.gd, grades_test.gd and shot_list.gd.
+//
+//   -test=smoke     loads the data, builds every batch and steps the timeline (no frames needed)
+//   -test=freecam   starts flying, moves with W, V lands on the ground, Esc gives the overview
+//   -test=grades    ground between existing and design grade during Rough Grade, ground clicks,
+//                   walking on the part-graded ground, design grade after grading
+//   -shotlist=<list.json> -out=<folder>   renders a list of views in one run (needs a renderer)
+//
+// The tests print "  ok    ..." / "  FAIL  ..." lines and "<NAME> TEST PASSED" or "... FAILED" to
+// the log and quit with exit code 0 or 1. They run headless with -nullrhi; Scripts\test.bat runs
+// all three with a fixed 60 fps time step (-UseFixedTimeStep -FPS=60) so frame counts match Godot's.
+
+#include "Game/Habersham4DGameMode.h"
+#include "Habersham4D.h"
+#include "Data/HabershamCoords.h"
+#include "View/ElementsActor.h"
+#include "View/WeatherActor.h"
+#include "Sim/SiteGround.h"
+#include "Pawns/OrbitPawn.h"
+#include "Pawns/WalkPawn.h"
+#include "Game/HabershamPlayerController.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/PlayerInput.h"
+#include "InputKeyEventArgs.h"
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+#include "ShaderCompiler.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace
+{
+	FString TestStr(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
+	{
+		const TSharedPtr<FJsonValue> V = O->TryGetField(Key);
+		if (!V.IsValid() || V->IsNull()) { return FString(); }
+		if (V->Type == EJson::Number) { return FString::SanitizeFloat(V->AsNumber(), 0); }
+		FString S;
+		V->TryGetString(S);
+		return S;
+	}
+
+	FVector Vec3(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (O->TryGetArrayField(Key, A) && A->Num() >= 3)
+		{
+			return FVector((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber());
+		}
+		return FVector::ZeroVector;
+	}
+
+	/** Even-odd point in polygon (Godot's Geometry2D.is_point_in_polygon). */
+	bool InPolygon(const TArray<FVector2D>& Poly, const FVector2D& P)
+	{
+		bool bIn = false;
+		for (int32 I = 0, J = Poly.Num() - 1; I < Poly.Num(); J = I++)
+		{
+			if (((Poly[I].Y > P.Y) != (Poly[J].Y > P.Y))
+				&& (P.X < (Poly[J].X - Poly[I].X) * (P.Y - Poly[I].Y) / (Poly[J].Y - Poly[I].Y) + Poly[I].X))
+			{
+				bIn = !bIn;
+			}
+		}
+		return bIn;
+	}
+}
+
+void AHabersham4DGameMode::ReadTestArgs()
+{
+	const TCHAR* Cmd = FCommandLine::Get();
+	FParse::Value(Cmd, TEXT("test="), TestName);
+	TestName = TestName.ToLower();
+	if (FParse::Value(Cmd, TEXT("shotlist="), ShotListPath))
+	{
+		ShotListPath = FPaths::ConvertRelativePathToFull(FPaths::LaunchDir(), ShotListPath);
+		FParse::Value(Cmd, TEXT("out="), ShotListOut);
+		ShotListOut = ShotListOut.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("shots"))
+			: FPaths::ConvertRelativePathToFull(FPaths::LaunchDir(), ShotListOut);
+	}
+	if (!TestName.IsEmpty())
+	{
+		UE_LOG(LogHabersham, Display, TEXT("Running the %s test"), *TestName);
+	}
+}
+
+void AHabersham4DGameMode::ExitWithCode(int32 Code)
+{
+	// A clean exit always returns 0 from the editor binary, so a failure ends the process with
+	// its code once the log is flushed (Scripts\test.bat reads it).
+	if (Code == 0)
+	{
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
+	if (GLog) { GLog->Flush(); }
+	FPlatformMisc::RequestExitWithStatus(true, (uint8)Code);
+}
+
+void AHabersham4DGameMode::Check(bool bOk, const FString& What)
+{
+	UE_LOG(LogHabersham, Display, TEXT("%s%s"), bOk ? TEXT("  ok    ") : TEXT("  FAIL  "), *What);
+	if (!bOk) { ++TestFailures; }
+}
+
+void AHabersham4DGameMode::EndTest(bool bOk)
+{
+	const FString Name = TestName.ToUpper();
+	if (bOk)
+	{
+		UE_LOG(LogHabersham, Display, TEXT("%s TEST PASSED"), *Name);
+	}
+	else
+	{
+		UE_LOG(LogHabersham, Error, TEXT("%s TEST FAILED (%d)"), *Name, FMath::Max(1, TestFailures));
+	}
+	TestName.Empty();
+	ExitWithCode(bOk ? 0 : 1);
+}
+
+void AHabersham4DGameMode::TestKey(const FKey& Key, bool bDown)
+{
+	AHabershamPlayerController* PC = Controller();
+	if (PC == nullptr) { return; }
+	FViewport* VP = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+	const FInputDeviceId Device = IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+	PC->InputKey(FInputKeyEventArgs(VP, Device, Key, bDown ? IE_Pressed : IE_Released, FPlatformTime::Cycles64()));
+}
+
+void AHabersham4DGameMode::TestTap(const FKey& Key)
+{
+	TestKey(Key, true);
+	TestRelease.Add(Key);
+}
+
+void AHabersham4DGameMode::TickTests()
+{
+	// A tapped key goes up on the next frame, after the pawn has seen it go down.
+	for (const FKey& K : TestReleaseNow) { TestKey(K, false); }
+	TestReleaseNow = MoveTemp(TestRelease);
+	TestRelease.Reset();
+	if (TestWait > 0)
+	{
+		--TestWait;
+		return;
+	}
+	if (TestName == TEXT("smoke")) { TestSmoke(); }
+	else if (TestName == TEXT("freecam")) { TestFreecam(); }
+	else if (TestName == TEXT("grades")) { TestGrades(); }
+	else if (TestName == TEXT("header")) { TestHeader(); }
+	else if (TestName == TEXT("day")) { TestDay(); }
+	else if (TestName == TEXT("doors")) { TestDoors(); }
+	else if (TestName == TEXT("walk")) { TestWalk(); }
+	else if (TestName == TEXT("lights")) { TestLights(); }
+	else if (TestName == TEXT("weather")) { TestWeather(); }
+	else if (!TestName.IsEmpty())
+	{
+		UE_LOG(LogHabersham, Error, TEXT("Unknown test '%s' (smoke, freecam or grades)"), *TestName);
+		EndTest(false);
+	}
+	else if (!ShotListPath.IsEmpty()) { TickShotList(); }
+}
+
+// ---------------------------------------------------------------- smoke (smoke_test.gd)
+
+void AHabersham4DGameMode::TestSmoke()
+{
+	Check(LoadError.IsEmpty(), LoadError.IsEmpty() ? FString(TEXT("schedule and registry load")) : LoadError);
+	if (!LoadError.IsEmpty()) { EndTest(false); return; }
+	Check(Store.Activities.Num() > 1000, FString::Printf(TEXT("activities loaded: %d"), Store.Activities.Num()));
+	Check(Reg->Num() > 20000, FString::Printf(TEXT("elements: %d (%d fixture models, %d v2)"), Reg->Num(), Reg->ModelsLoaded, Reg->ModelsV2));
+	int32 Linked = 0;
+	for (int32 I = 0; I < Reg->Num(); ++I) { Linked += Engine.IsLinked(I) ? 1 : 0; }
+	UE_LOG(LogHabersham, Display, TEXT("  elements with a build link: %d of %d (the rest are core categories the schedule does not cover)"), Linked, Reg->Num());
+	Check(Linked > Reg->Num() * 0.98, TEXT("at least 98% of elements are linked"));
+	FHabershamOptions O;
+	int32 LastBuilt = -1;
+	bool bMonotonic = true;
+	const double Step = (Store.RangeFinish - Store.RangeStart) / 12.0;
+	for (int32 K = 0; K < 13; ++K)
+	{
+		const double Tt = Store.RangeStart + Step * K;
+		const double Clock = FPlatformTime::Seconds();
+		const FHabershamStats S = Engine.Apply(Tt, O);
+		UE_LOG(LogHabersham, Display, TEXT("  %s  built %5d  in progress %4d  not started %5d  behind %3d   (%d ms)"),
+			*FScheduleStore::DateText(Tt), S.Built, S.InProgress, S.NotStarted, S.Behind, (int32)((FPlatformTime::Seconds() - Clock) * 1000.0));
+		if (S.Built < LastBuilt) { bMonotonic = false; }
+		LastBuilt = S.Built;
+	}
+	Check(bMonotonic, TEXT("built count never drops as time moves forward"));
+	const FHabershamStats End = Engine.Apply(Store.RangeFinish + FScheduleStore::Day, O);
+	Check(End.NotStarted == 0 && End.InProgress == 0, TEXT("everything is built after the last finish"));
+	// Apartments: one record per apartment floor, each with light fixtures and a place to stand.
+	Check(Apartments.Num() == 108, FString::Printf(TEXT("apartment floors for walk mode: %d (9 buildings of 12)"), Apartments.Num()));
+	TMap<FString, int32> LightCount;
+	int32 Signs = 0;
+	for (const TSharedPtr<FJsonObject>& R : Reg->Records)
+	{
+		if (R->HasField(TEXT("light")) && R->HasField(TEXT("unit")))
+		{
+			LightCount.FindOrAdd(TestStr(R, TEXT("building")) + TEXT("|") + TestStr(R, TEXT("level")) + TEXT("|") + TestStr(R, TEXT("unit")))++;
+		}
+		if (TestStr(R, TEXT("category")) == TEXT("unit_signage") && TestStr(R, TEXT("sign")) != TEXT("building")) { ++Signs; }
+	}
+	int32 Dark = 0;
+	int32 Inside = 0;
+	for (const TSharedPtr<FJsonObject>& A : Apartments)
+	{
+		if (!LightCount.Contains(TestStr(A, TEXT("building")) + TEXT("|") + TestStr(A, TEXT("level")) + TEXT("|") + TestStr(A, TEXT("unit")))) { ++Dark; }
+		TArray<FVector2D> Poly;
+		const TArray<TSharedPtr<FJsonValue>>* Corners = nullptr;
+		if (A->TryGetArrayField(TEXT("corners_m"), Corners))
+		{
+			for (const TSharedPtr<FJsonValue>& C : *Corners) { Poly.Add(FVector2D(C->AsArray()[0]->AsNumber(), C->AsArray()[1]->AsNumber())); }
+		}
+		const FVector Sp = Vec3(A, TEXT("spawn_m"));
+		if (InPolygon(Poly, FVector2D(Sp.X, Sp.Z))) { ++Inside; }
+	}
+	Check(Dark == 0, FString::Printf(TEXT("every apartment floor has light fixtures (%d without)"), Dark));
+	UE_LOG(LogHabersham, Display, TEXT("  unit entry signs: %d"), Signs);
+	Check(Signs >= 80, TEXT("unit entry signs placed"));
+	Check(Inside >= Apartments.Num() * 0.9, FString::Printf(TEXT("walk start points inside their apartment: %d of %d"), Inside, Apartments.Num()));
+	Check(Ground && Ground->IsBuilt(), TEXT("terrain grid present"));
+	bDirty = true;
+	EndTest(TestFailures == 0);
+}
+
+// ---------------------------------------------------------------- free cam (freecam_test.gd)
+
+void AHabersham4DGameMode::TestFreecam()
+{
+	switch (TestStep++)
+	{
+	case 0:
+		TestWait = 5;
+		break;
+	case 1:
+		UE_LOG(LogHabersham, Display, TEXT("  roaming=%d flying=%d"), bRoaming, Walker->bFlying);
+		Check(bRoaming && Walker->bFlying, TEXT("starts in free cam, flying"));
+		TestP0 = Walker->FeetPosition();
+		TestKey(EKeys::W, true);
+		TestWait = 30;
+		break;
+	case 2:
+	{
+		TestKey(EKeys::W, false);
+		const double Moved = FVector::Dist(Walker->FeetPosition(), TestP0);
+		Check(Moved > 1.0, FString::Printf(TEXT("W flies forward: %.1f m"), Moved));
+		Walker->SetFeetPosition(FVector(10.0, 20.0, 5.0));   // the green between the two lots
+		TestTap(EKeys::V);
+		TestWait = 20;
+		break;
+	}
+	case 3:
+	{
+		const double Gy = Ground->HeightAt(10.0, 5.0);
+		const double Y = Walker->FeetPosition().Y;
+		Check(!Walker->bFlying && FMath::Abs(Y - Gy) < 0.6, FString::Printf(TEXT("V lands on the ground: flying=%d y=%.2f ground=%.2f"), Walker->bFlying, Y, Gy));
+		TestTap(EKeys::V);
+		TestTap(EKeys::T);
+		TestWait = 3;
+		break;
+	}
+	case 4:
+		Check(Walker->bFlying, TEXT("V again flies"));
+		Check(!bShowFps, TEXT("T hides the FPS counter"));
+		TestEsc = 0;
+		[[fallthrough]];   // on to the Esc presses
+	case 5:
+		// First Esc frees the mouse (when captured), the next leaves free cam; allow one extra.
+		if (bRoaming && TestEsc < 3)
+		{
+			++TestEsc;
+			TestTap(EKeys::Escape);
+			TestWait = 4;
+			TestStep = 5;
+			break;
+		}
+		{
+			AHabershamPlayerController* PC = Controller();
+			const bool bOrbit = PC && PC->GetPawn() == OrbitPawn();
+			UE_LOG(LogHabersham, Display, TEXT("  overview: roaming=%d orbit camera=%d"), bRoaming, bOrbit);
+			Check(!bRoaming && bOrbit, TEXT("Esc gives the orbit overview"));
+		}
+		EndTest(TestFailures == 0);
+		break;
+	default:
+		break;
+	}
+}
+
+// ---------------------------------------------------------------- grades (grades_test.gd)
+
+void AHabersham4DGameMode::TestGrades()
+{
+	switch (TestStep++)
+	{
+	case 0:
+		TestWait = 5;
+		break;
+	case 1:
+	{
+		T = FScheduleStore::ToUnix(TEXT("2026-11-13"));
+		bGrades = true;
+		Refresh();
+		UE_LOG(LogHabersham, Display, TEXT("  blend during Rough Grade: %.2f"), Ground->Blend);
+		Check(Ground->Blend > 0.05 && Ground->Blend < 0.85, TEXT("ground part way to design grade during Rough Grade"));
+		// the point with the most cut
+		double Most = 0.0;
+		TestBest = FVector2D::ZeroVector;
+		for (int32 X = -200; X < 220; X += 4)
+		{
+			for (int32 Z = -58; Z < 58; Z += 4)
+			{
+				const double D = Ground->ExistingAt(X, Z) - Ground->DesignAt(X, Z);
+				if (D > Most) { Most = D; TestBest = FVector2D(X, Z); }
+			}
+		}
+		const double Ft = HabershamCoords::Ft;
+		const double Ex = Ground->ExistingAt(TestBest.X, TestBest.Y) / Ft + Ground->DatumFt;
+		const double De = Ground->DesignAt(TestBest.X, TestBest.Y) / Ft + Ground->DatumFt;
+		const double Now = Ground->HeightAt(TestBest.X, TestBest.Y) / Ft + Ground->DatumFt;
+		UE_LOG(LogHabersham, Display, TEXT("  most cut at (%.0f, %.0f): existing %.1f, design %.1f, now %.1f ft"), TestBest.X, TestBest.Y, Ex, De, Now);
+		Check(Ex > Now && Now > De, TEXT("existing > on this date > design where the most cut is"));
+		const FVector From(TestBest.X, 80.0, TestBest.Y + 30.0);
+		const FVector To(TestBest.X, Ground->HeightAt(TestBest.X, TestBest.Y), TestBest.Y);
+		FVector Hit;
+		const bool bHit = Ground->RayHit(From, (To - From).GetSafeNormal(), 1000.0, Hit);
+		UE_LOG(LogHabersham, Display, TEXT("  ray hit (%.2f, %.2f, %.2f), ground there %.2f"), Hit.X, Hit.Y, Hit.Z, To.Y);
+		Check(bHit && FMath::Abs(Hit.Y - Ground->HeightAt(Hit.X, Hit.Z)) < 0.05, TEXT("a ray meets the current ground"));
+		ShowGround(Hit);
+		Check(InfoText.Contains(TEXT("Design (finished) grade")), TEXT("a ground click reports the grades"));
+		TArray<FString> InfoLines;
+		InfoText.ParseIntoArray(InfoLines, TEXT("\n"));
+		if (InfoLines.Num() > 3) { UE_LOG(LogHabersham, Display, TEXT("  %s"), *InfoLines[3]); }
+		EnterFree(false);
+		TestWait = 2;
+		break;
+	}
+	case 2:
+		Walker->SetFeetPosition(FVector(TestBest.X, Ground->HeightAt(TestBest.X, TestBest.Y) + 4.0, TestBest.Y));
+		TestTap(EKeys::V);
+		TestWait = 25;
+		break;
+	case 3:
+	{
+		const FVector F = Walker->FeetPosition();
+		const double Gy = Ground->HeightAt(F.X, F.Z);
+		UE_LOG(LogHabersham, Display, TEXT("  walking at y %.2f, ground %.2f"), F.Y, Gy);
+		Check(!Walker->bFlying && FMath::Abs(F.Y - Gy) < 0.6, TEXT("walking lands on the part-graded ground"));
+		T = FScheduleStore::ToUnix(TEXT("2027-06-01"));
+		Refresh();
+		UE_LOG(LogHabersham, Display, TEXT("  blend after grading: %.2f"), Ground->Blend);
+		Check(FMath::IsNearlyEqual(Ground->Blend, 1.0), TEXT("ground at design grade after grading"));
+		EndTest(TestFailures == 0);
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+// ---------------------------------------------------------------- live header
+
+void AHabersham4DGameMode::TestHeader()
+{
+	if (TestStep++ == 0) { EnterFree(false); TestWait = 2; return; }
+	int32 Right = 0;
+	for (int32 I = 0; I < Apartments.Num(); ++I)
+	{
+		const FVector S = Vec3(Apartments[I], TEXT("spawn_m"));
+		const FHabershamWhere W = WhereIs(S + FVector(0.0, AHabershamWalkPawn::Eye, 0.0));
+		if (W.Apartment == I) { ++Right; }
+		else { UE_LOG(LogHabersham, Display, TEXT("  %s: header says %d"), *ApartmentLabels[I], W.Apartment); }
+	}
+	// Two start points can sit just outside the drawn outline (the smoke test allows the same).
+	Check(Right >= Apartments.Num() * 0.9, FString::Printf(TEXT("header names the apartment at its start point: %d of %d"), Right, Apartments.Num()));
+	const FString Before = WalkLabel;
+	Walker->SetFeetPosition(Vec3(Apartments[0], TEXT("spawn_m")));
+	UpdateHeader();
+	const FString First = WalkLabel;
+	Check(First.Contains(TestStr(Apartments[0], TEXT("unit"))) && First != Before, TEXT("header changes on moving into an apartment: ") + First);
+	Walker->SetFeetPosition(Vec3(Apartments.Last(), TEXT("spawn_m")));
+	UpdateHeader();
+	Check(WalkLabel.Contains(TestStr(Apartments.Last(), TEXT("unit"))), TEXT("and follows into another building: ") + WalkLabel);
+	Walker->SetFeetPosition(FVector(-13.0, 3.0, 70.0));
+	UpdateHeader();
+	Check(WalkLabel.StartsWith(TEXT("Site")), TEXT("outside it gives the nearest building: ") + WalkLabel);
+	UE_LOG(LogHabersham, Display, TEXT("  %s"), *WalkDetail);
+	EndTest(TestFailures == 0);
+}
+
+// ---------------------------------------------------------------- time of day
+
+void AHabersham4DGameMode::TestDay()
+{
+	switch (TestStep++)
+	{
+	case 0:
+		TestWait = 3;
+		break;
+	case 1:
+	{
+		// Geometry that must hold at latitude 32.43 N whatever the source: noon heights at the
+		// solstices (90 - lat +/- 23.44), about 14 h 15 m and 10 h 3 m of daylight.
+		const double Jun = FScheduleStore::ToUnix(TEXT("2026-06-21"));
+		const double Dec = FScheduleStore::ToUnix(TEXT("2026-12-21"));
+		const FHabershamSun J = SunAt(Jun, 12.0), D = SunAt(Dec, 12.0);
+		const FHabershamSun Jn = SunAt(Jun, (J.Sunrise + J.Sunset) * 0.5), Dn = SunAt(Dec, (D.Sunrise + D.Sunset) * 0.5);
+		Check(FMath::Abs(Jn.Elevation - 81.01) < 0.3 && FMath::Abs(Dn.Elevation - 34.13) < 0.3, FString::Printf(TEXT("noon sun %.1f deg in June, %.1f in December"), Jn.Elevation, Dn.Elevation));
+		Check(FMath::Abs(Dn.Azimuth - 180.0) < 1.0 && Dn.ToSun.Z > 0.5, TEXT("December noon sun is due south"));
+		Check(FMath::Abs(J.Sunset - J.Sunrise - 14.28) < 0.1 && FMath::Abs(D.Sunset - D.Sunrise - 10.05) < 0.1,
+			FString::Printf(TEXT("June 21 %s to %s, December 21 %s to %s"), *ClockText(J.Sunrise), *ClockText(J.Sunset), *ClockText(D.Sunrise), *ClockText(D.Sunset)));
+		const FHabershamSun M = SunAt(Jun, J.Sunrise + 1.0);
+		Check(M.ToSun.X > 0.5, TEXT("the sun rises in the east"));
+		Check(J.bDaylightTime && !D.bDaylightTime, TEXT("daylight time in June, standard time in December"));
+		Check(!bSunClock, TEXT("starts in the standard daylight"));
+		SetHour(0.0);
+		ApplyLighting();
+		Check(DayK == 0.0f && SkyK < 0.01f, TEXT("no sun or sky light at midnight"));
+		SetHour(12.0);
+		ApplyLighting();
+		Check(DayK > 0.99f, TEXT("full sun at noon"));
+		TestP0.X = Hour;
+		T = FMath::Clamp(FScheduleStore::ToUnix(TEXT("2027-03-01")), T0, T1);
+		SetPlaying(true);
+		TestWait = 60;
+		break;
+	}
+	case 2:
+		SetPlaying(false);
+		Check(FMath::Abs(Hour - TestP0.X - 24.0 / DayLength) < 0.15, FString::Printf(TEXT("one second of timelapse moves the clock %.2f h"), Hour - TestP0.X));
+		EndTest(TestFailures == 0);
+		break;
+	default:
+		break;
+	}
+}
+
+// ---------------------------------------------------------------- doors
+
+void AHabersham4DGameMode::TestDoors()
+{
+	// A front door: the walker stands in front of it, opens and closes it, and walks at it.
+	static int32 Front = -1;
+	static FVector Out;
+	switch (TestStep++)
+	{
+	case 0:
+	{
+		Check(Doors.Num() > 650, FString::Printf(TEXT("doors that open and close: %d (%d stay as drawn)"), Doors.Num(), DoorsFixed));
+		T = T1;
+		EnterFree(false);
+		Refresh();
+		SetAllDoors(false);
+		TestWait = 240;
+		break;
+	}
+	case 1:
+	{
+		int32 InFrame = 0, Swing = 0;
+		for (const FDoor& D : Doors)
+		{
+			if (D.bGarage) { continue; }
+			++Swing;
+			const FBox B = Reg->Boxes[D.Record];
+			// Closed, the leaf sits inside its frame's outline.
+			if (D.Open == 0.0 && FVector::Dist2D(FVector(B.GetCenter().X, B.GetCenter().Z, 0), FVector(D.Opening.GetCenter().X, D.Opening.GetCenter().Z, 0)) < 0.03
+				&& D.Opening.ExpandBy(0.03).IsInside(FVector(B.Min.X, D.Opening.GetCenter().Y, B.Min.Z)) && D.Opening.ExpandBy(0.03).IsInside(FVector(B.Max.X, D.Opening.GetCenter().Y, B.Max.Z)))
+			{
+				++InFrame;
+			}
+		}
+		Check(InFrame >= Swing - 5, FString::Printf(TEXT("closed leaves sit in their frames: %d of %d"), InFrame, Swing));
+		for (int32 I = 0; I < Doors.Num() && Front < 0; ++I)
+		{
+			if (TestStr(Reg->Records[Doors[I].Record], TEXT("category")) == TEXT("ext_unit_doors") && TestStr(Reg->Records[Doors[I].Record], TEXT("level")) == TEXT("L1")) { Front = I; }
+		}
+		if (Front < 0) { Check(false, TEXT("a front door was found")); EndTest(false); return; }
+		const FDoor& D = Doors[Front];
+		const double R = FMath::DegreesToRadians(D.ClosedRot);
+		Out = FVector(FMath::Sin(R), 0.0, FMath::Cos(R));
+		if (FVector::DotProduct(Out, D.OpenAt - D.ClosedAt) > 0.0) { Out = -Out; }   // the side the leaf does not swing to
+		Walker->SetFeetPosition(D.ClosedAt + Out * 1.2 - FVector(0.0, 0.95, 0.0));
+		TestTap(EKeys::V);
+		Walker->Yaw = FMath::Atan2(Out.X, Out.Z);
+		Walker->TurnTo(FMath::RadiansToDegrees(Walker->Yaw), 0.0);
+		TestWait = 20;
+		break;
+	}
+	case 2:
+		Check(DoorAimed == Front && DoorHint.Contains(TEXT("open")), TEXT("the crosshair offers to open the front door"));
+		TestKey(EKeys::W, true);
+		TestWait = 90;
+		break;
+	case 3:
+	{
+		TestKey(EKeys::W, false);
+		const double Side = FVector::DotProduct(Walker->FeetPosition() - Doors[Front].ClosedAt, Out);
+		Check(Side > 0.1, FString::Printf(TEXT("a closed door stops the walker (%.2f m in front)"), Side));
+		TestTap(EKeys::O);
+		TestWait = 60;
+		break;
+	}
+	case 4:
+		Check(Doors[Front].Open == 1.0, TEXT("O opens it"));
+		TestKey(EKeys::W, true);
+		TestWait = 90;
+		break;
+	case 5:
+	{
+		TestKey(EKeys::W, false);
+		const double Side = FVector::DotProduct(Walker->FeetPosition() - Doors[Front].ClosedAt, Out);
+		Check(Side < -0.2, FString::Printf(TEXT("and the walker goes through (%.2f m past)"), -Side));
+		EndTest(TestFailures == 0);
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+// ---------------------------------------------------------------- walking in every apartment
+
+void AHabersham4DGameMode::TestWalk()
+{
+	// In every apartment at the end of the job: the walker stays at its start point, then walks with W
+	// in four directions. A trapped walker is thrown out of the start point or moves nowhere.
+	static int32 Unit = 0, Turn = 0, Thrown = 0, Stuck = 0;
+	static double Far = 0.0;
+	static FVector Spawn;
+	const int32 Phase = TestStep;
+	static int32 Flight = 0, Climbed = 0;
+	static TArray<TPair<FVector, FVector>> Flights;   // feet before the first tread, top tread
+	if (Phase == 10)   // up every flight of stairs
+	{
+		if (Flight == 0 && Flights.Num() == 0)
+		{
+			TArray<FVector> Run;
+			auto Close = [&]() { if (Run.Num() > 5) { const FVector D = ((Run.Last() - Run[0]) * FVector(1, 0, 1)).GetSafeNormal(); Flights.Emplace(Run[0] - D * 0.7, Run.Last()); } Run.Reset(); };
+			for (int32 I = 0; I < Reg->Num(); ++I)
+			{
+				if (TestStr(Reg->Records[I], TEXT("category")) != TEXT("stairs") || Reg->SizeOf(I).Y > 0.06) { continue; }   // treads only, not risers or stringers
+				const FVector C = Reg->CenterOf(I);
+				if (Run.Num() > 0 && (C.Y < Run.Last().Y || FVector::Dist(C, Run.Last()) > 0.6)) { Close(); }
+				Run.Add(C);
+			}
+			Close();
+		}
+		if (Flight >= Flights.Num())
+		{
+			Check(Flights.Num() >= 18 && Climbed == Flights.Num(), FString::Printf(TEXT("climbs the stairs: %d of %d flights"), Climbed, Flights.Num()));
+			EndTest(TestFailures == 0);
+			return;
+		}
+		const FVector D = Flights[Flight].Value - Flights[Flight].Key;
+		Walker->SetFeetPosition(Flights[Flight].Key + FVector(0.0, 0.1, 0.0));
+		Walker->TurnTo(FMath::RadiansToDegrees(FMath::Atan2(-D.X, -D.Z)), 0.0);
+		TestKey(EKeys::W, true);
+		TestStep = 11;
+		TestWait = 200;
+		return;
+	}
+	if (Phase == 11)
+	{
+		TestKey(EKeys::W, false);
+		const double Up = Flights[Flight].Value.Y - Walker->FeetPosition().Y;
+		if (Up < 0.35) { ++Climbed; }
+		else { UE_LOG(LogHabersham, Display, TEXT("  stuck on stairs %d: %.2f m below the top, at %s, top tread %s"), Flight, Up, *Walker->FeetPosition().ToString(), *Flights[Flight].Value.ToString()); }
+		++Flight;
+		TestStep = 10;
+		return;
+	}
+	if (Phase == 0)
+	{
+		if (Unit >= Apartments.Num())
+		{
+			Check(Thrown == 0, FString::Printf(TEXT("the walker stays at the start point: %d of %d"), Unit - Thrown, Unit));
+			Check(Stuck == 0, FString::Printf(TEXT("and can walk away from it: %d of %d"), Unit - Stuck, Unit));
+			TestStep = 10;
+			return;
+		}
+		T = T1;
+		EnterWalk(Unit, false);
+		Spawn = Walker->FeetPosition();
+		Turn = 0;
+		Far = 0.0;
+		TestStep = 1;
+		TestWait = 8;
+		return;
+	}
+	if (Phase == 1)
+	{
+		if (FVector::Dist2D(FVector(Walker->FeetPosition().X, Walker->FeetPosition().Z, 0), FVector(Spawn.X, Spawn.Z, 0)) > 0.05 || FMath::Abs(Walker->FeetPosition().Y - Spawn.Y) > 0.3) { ++Thrown; UE_LOG(LogHabersham, Display, TEXT("  thrown: %s from %s to %s"), *TestStr(Apartments[Unit], TEXT("unit")), *Spawn.ToString(), *Walker->FeetPosition().ToString()); }
+		TestStep = 2;
+		return;
+	}
+	if (Phase == 2)
+	{
+		Walker->SetFeetPosition(Spawn);
+		Walker->TurnTo(90.0 * Turn + 20.0, 0.0);
+		TestKey(EKeys::W, true);
+		TestStep = 3;
+		TestWait = 40;
+		return;
+	}
+	TestKey(EKeys::W, false);
+	Far += FMath::Min(FVector::Dist(Walker->FeetPosition(), Spawn), 1.0) / 4.0;
+	TestStep = 2;
+	if (++Turn == 4)
+	{
+		if (Far < 0.6) { ++Stuck; UE_LOG(LogHabersham, Display, TEXT("  stuck: %s, %.2f m on average"), *TestStr(Apartments[Unit], TEXT("unit")), Far); }
+		++Unit;
+		TestStep = 0;
+	}
+}
+
+// ---------------------------------------------------------------- light fixtures
+
+void AHabersham4DGameMode::TestLights()
+{
+	switch (TestStep++)
+	{
+	case 0:
+	{
+		Check(LightTypes.Num() == 8 && !Profiles.Contains(nullptr), FString::Printf(TEXT("fixture types with a light profile: %d"), LightTypes.Num()));
+		// The table's own lumens, summed over the sphere, must be the submitted lumens.
+		for (const FLightType& Ty : LightTypes)
+		{
+			double Lm = 0.0;
+			for (double V = 0.5; V < 180.0; V += 1.0)
+			{
+				for (double H = 2.5; H < 180.0; H += 5.0) { Lm += Ty.Candela(V, H) * FMath::Sin(FMath::DegreesToRadians(V)) * FMath::DegreesToRadians(1.0) * FMath::DegreesToRadians(5.0) * 2.0; }
+			}
+			Check(FMath::Abs(Lm / Ty.Lumens - 1.0) < 0.02, FString::Printf(TEXT("%-2s %6.0f lm of %6.0f listed  (%s)"), *Ty.Name, Lm, Ty.Lumens, *Ty.What));
+		}
+		int32 Outside = 0, Packs = 0;
+		for (const FFixture& F : Fixtures) { Outside += F.bOutside ? 1 : 0; Packs += LightTypes[F.Type].Name == TEXT("WP1") ? 1 : 0; }
+		Check(Outside == 216 + 20 + 81 + 18 && Packs == 81 && FansNoLight == 27, FString::Printf(TEXT("outside fixtures %d (%d of them breezeway wall packs WP1), emergency heads %d"), Outside, Packs, FansNoLight));
+		T = T1;
+		EnterFree(false);
+		Refresh();
+		SetHour(12.0);
+		TestWait = 5;
+		break;
+	}
+	case 1:
+		Check(!OutsideLightsOn(), TEXT("the photocell has the outside lights off at noon"));
+		SetHour(22.0);
+		TestWait = 5;
+		break;
+	case 2:
+	{
+		Check(OutsideLightsOn() && LightsLit >= 80, FString::Printf(TEXT("and on at 10 PM: %d lights lit"), LightsLit));
+		FcMap = 1;
+		TestWait = 5;
+		break;
+	}
+	case 3:
+		Check(FcAverage > 0.05 && !FcLine.IsEmpty(), FcLine);
+		T = T0;
+		bDirty = true;
+		TestWait = 5;
+		break;
+	case 4:
+		Check(LightsLit == 0, TEXT("no light before any fixture is installed"));
+		EndTest(TestFailures == 0);
+		break;
+	default:
+		break;
+	}
+}
+
+// ---------------------------------------------------------------- shot list (shot_list.gd)
+
+void AHabersham4DGameMode::TickShotList()
+{
+	if (ShotIndex < 0)   // first call: read the list
+	{
+		FString Text;
+		TArray<TSharedPtr<FJsonValue>> List;
+		if (!FFileHelper::LoadFileToString(Text, *ShotListPath) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), List))
+		{
+			UE_LOG(LogHabersham, Error, TEXT("Shot list not read: %s"), *ShotListPath);
+			ShotListPath.Empty();
+			ExitWithCode(1);
+			return;
+		}
+		for (const TSharedPtr<FJsonValue>& V : List)
+		{
+			if (V->AsObject().IsValid()) { ShotList.Add(V->AsObject()); }
+		}
+		IFileManager::Get().MakeDirectory(*ShotListOut, true);
+		bLeftPanel = false;
+		bRightPanel = false;
+		ShotIndex = 0;
+		ShotPhase = 0;
+		TestWait = 6;
+		UE_LOG(LogHabersham, Display, TEXT("Shot list: %d views into %s"), ShotList.Num(), *ShotListOut);
+		return;
+	}
+	if (ShotIndex >= ShotList.Num())
+	{
+		UE_LOG(LogHabersham, Display, TEXT("SHOT LIST DONE (%d views)"), ShotList.Num());
+		ShotListPath.Empty();
+		ExitWithCode(ShotListFailures == 0 ? 0 : 1);
+		return;
+	}
+	const TSharedPtr<FJsonObject>& S = ShotList[ShotIndex];
+	const FString Name = TestStr(S, TEXT("name"));
+	const FString Png = FPaths::Combine(ShotListOut, Name + TEXT(".png"));
+	const FVector E = Vec3(S, TEXT("eye"));
+	double Yaw = 0.0, Pitch = -10.0;
+	S->TryGetNumberField(TEXT("yaw"), Yaw);
+	S->TryGetNumberField(TEXT("pitch"), Pitch);
+	switch (ShotPhase)
+	{
+	case 0:   // go there
+	{
+		const FString When = TestStr(S, TEXT("date"));
+		if (!When.IsEmpty()) { T = FMath::Clamp(FScheduleStore::ToUnix(When + TEXT("T12:00:00")), T0, T1); }
+		if (S->HasField(TEXT("doors"))) { SetAllDoors(TestStr(S, TEXT("doors")) == TEXT("open")); }
+		double At = 0.0;
+		if (S->TryGetNumberField(TEXT("time"), At)) { SetHour(At); }
+		const FString WalkTo = TestStr(S, TEXT("walk"));
+		bool bWalk = false;
+		if (!WalkTo.IsEmpty())
+		{
+			FString Unit = WalkTo, Level;
+			WalkTo.Split(TEXT("@"), &Unit, &Level);
+			for (int32 I = 0; I < Apartments.Num(); ++I)
+			{
+				if (TestStr(Apartments[I], TEXT("unit")) == Unit && (Level.IsEmpty() || TestStr(Apartments[I], TEXT("level")) == Level))
+				{
+					EnterWalk(I, false);
+					bWalk = true;
+					break;
+				}
+			}
+			if (!bWalk) { UE_LOG(LogHabersham, Warning, TEXT("Shot %s: no apartment %s, flying instead"), *Name, *WalkTo); }
+		}
+		if (!bWalk)
+		{
+			EnterFree(false);
+			Walker->StartFly(E, FVector(0, 0, -1), false);
+			Walker->TurnTo(Yaw, Pitch);
+		}
+		S->TryGetNumberField(TEXT("footcandles"), FcMap);
+		Opts.bHideGround = false;
+		S->TryGetBoolField(TEXT("no_ground"), Opts.bHideGround);
+		bLeftPanel = false;
+		bRightPanel = false;
+		S->TryGetBoolField(TEXT("panels"), bRightPanel);
+		bDirty = true;
+		ShotPhase = bWalk ? 1 : 4;
+		TestWait = 2;
+		break;
+	}
+	case 1:   // walking: stand at the eye position (the feet, as in Godot's list)
+		Walker->SetFeetPosition(E);
+		Walker->TurnTo(Yaw, Pitch);
+		bDirty = true;
+		ShotPhase = 4;
+		break;
+	case 4:   // the weather asked for, run ahead to the moment of the shot
+	{
+		Weather->Reset();
+		Refresh();
+		double V = 0.0, More = 0.0;
+		Weather->bDepthMap = false;
+		S->TryGetBoolField(TEXT("depth_map"), Weather->bDepthMap);
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (S->TryGetNumberField(TEXT("rain"), V)) { Weather->SetRain(V); More = 60.0; S->TryGetNumberField(TEXT("rain_minutes"), More); Weather->SkipRain(More); }
+		if (S->TryGetNumberField(TEXT("wind"), V)) { Weather->SetWind(V); for (int32 K = 0; K < 40; ++K) { Weather->SkipWind(); } }
+		if (S->TryGetNumberField(TEXT("tornado"), V) && S->TryGetArrayField(TEXT("through"), A))
+		{
+			More = 18.0;
+			S->TryGetNumberField(TEXT("tornado_seconds"), More);
+			Weather->StartTornado((int32)V, FVector((*A)[0]->AsNumber(), 0.0, (*A)[1]->AsNumber()));
+			Weather->SkipTornado(More);
+		}
+		if (S->TryGetArrayField(TEXT("fire"), A))
+		{
+			const FVector P((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber());
+			int32 Near = -1;
+			double Best = 1e9;
+			for (int32 I = 0; I < Reg->Num(); ++I) { if (Reg->IsVisibleRecord(I) && Reg->SizeOf(I).GetMax() < 5.0 && FVector::DistSquared(Reg->CenterOf(I), P) < Best) { Best = FVector::DistSquared(Reg->CenterOf(I), P); Near = I; } }
+			if (!Weather->StartFire(Near)) { UE_LOG(LogHabersham, Warning, TEXT("Shot %s: nothing to burn there"), *Name); }
+			More = 10.0;
+			S->TryGetNumberField(TEXT("fire_minutes"), More);
+			Weather->SkipFire(More);
+		}
+		ShotPhase = 2;
+		break;
+	}
+	case 2:   // let Lumen and the sky settle and the shaders compile, then shoot
+		if (++ShotFramesWaited < 90 || (GShaderCompilingManager && GShaderCompilingManager->IsCompiling() && ShotFramesWaited < 3000)) { break; }
+		IFileManager::Get().Delete(*Png, false, true, true);
+		FScreenshotRequest::RequestScreenshot(Png, true, false);
+		ShotPhase = 3;
+		ShotFramesWaited = 0;
+		break;
+	case 3:   // wait for the file
+		if (IFileManager::Get().FileExists(*Png) || ++ShotFramesWaited > 600)
+		{
+			if (IFileManager::Get().FileExists(*Png)) { UE_LOG(LogHabersham, Display, TEXT("shot %s"), *Name); }
+			else { UE_LOG(LogHabersham, Error, TEXT("shot %s was not written"), *Name); ++ShotListFailures; }
+			++ShotIndex;
+			ShotPhase = 0;
+			ShotFramesWaited = 0;
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void AHabersham4DGameMode::TestWeather()
+{
+	AHabershamWeather* W = Weather;
+	auto Visible = [this](const TCHAR* C)
+	{
+		int32 N = 0;
+		for (int32 I = 0; I < Reg->Num(); ++I) { if (Reg->IsVisibleRecord(I) && TestStr(Reg->Records[I], TEXT("category")) == C) { ++N; } }
+		return N;
+	};
+	switch (TestStep++)
+	{
+	case 0:   // an hour of the 100-year rain on the finished site
+	{
+		T = T1;
+		EnterFree(false);
+		Refresh();
+		TestWeatherCount = 0;
+		for (int32 I = 0; I < Reg->Num(); ++I) { TestWeatherCount += Reg->IsVisibleRecord(I) ? 1 : 0; }
+		W->SetRain(4.29);
+		const double T00 = FPlatformTime::Seconds();
+		W->SkipRain(60.0);
+		const FRunoff& R = W->Water();
+		UE_LOG(LogHabersham, Display, TEXT("an hour of storm took %.1f s to work out"), FPlatformTime::Seconds() - T00);
+		const double Sum = R.SoakedM3 + R.DrainedM3 + R.LeftM3 + R.StoredM3();
+		Check(FMath::Abs(Sum / R.RainM3 - 1.0) < 0.02, FString::Printf(TEXT("water is accounted for: %.0f m3 fell; soaked %.0f, pond outlet %.0f, off the site %.0f, standing %.0f"), R.RainM3, R.SoakedM3, R.DrainedM3, R.LeftM3, R.StoredM3()));
+		const double Full = 4.29 * 0.0254 * R.Nx * R.Nz * R.Cell * R.Cell;
+		Check(FMath::Abs(R.RainM3 / Full - 1.0) < 0.05, FString::Printf(TEXT("rain on the site %.0f m3, %.0f by area times depth"), R.RainM3, Full));
+		FString Took;
+		int32 Working = 0;
+		for (const FRunoff::FInlet& I : R.Inlets) { Took += FString::Printf(TEXT(" %s %.0f%s;"), *I.Name, I.TakenM3, I.FullSeconds > 60.0 ? *FString::Printf(TEXT(" (pipe full %.0f min)"), I.FullSeconds / 60.0) : TEXT("")); Working += I.TakenM3 > 5.0 ? 1 : 0; }
+		double WorstRim = 0.0;
+		for (const FRunoff::FInlet& I : R.Inlets)   // the finished grade meets each curb inlet's gutter, 4 in over its lip
+		{
+			if (I.CapM3s <= 0.0 || I.Openings[0].Cells.Num() == 0) { continue; }
+			const FVector2D P3 = R.PosOf(I.Openings[0].Cells[0]);
+			WorstRim = FMath::Max(WorstRim, FMath::Abs((Ground->DesignAt(P3.X, P3.Y) - I.Openings[0].Sill) / 0.3048));
+		}
+		Check(WorstRim < 0.35, FString::Printf(TEXT("ground at the new grate inlets within %.2f ft of their tops on C300"), WorstRim));
+		Check(Working >= 10, FString::Printf(TEXT("inlets working %d of %d (m3):%s"), Working, R.Inlets.Num(), *Took));
+		UE_LOG(LogHabersham, Display, TEXT("drives: deepest %.1f in at x %.1f z %.1f, %.1f%% under an inch"), W->MaxDriveDepth * 39.37, W->MaxDriveAt.X, W->MaxDriveAt.Z, W->DriveWetShare * 100.0);
+		for (int32 K = 0; K < R.Depth.Num(); ++K)   // where the drives hold water: the deep spots
+		{
+			const int32 I = K % R.Nx, J = K / R.Nx;
+			if (R.Paved[K] != 1 || R.Depth[K] < 0.10f) { continue; }
+			bool bTop = true;
+			for (int32 Dj = -4; Dj <= 4; ++Dj) { for (int32 Di = -4; Di <= 4; ++Di) { const int32 M = (J + Dj) * R.Nx + I + Di; if (M >= 0 && M < R.Depth.Num() && R.Paved[M] == 1 && R.Depth[M] > R.Depth[K]) { bTop = false; } } }
+			if (bTop) { const FVector2D P2 = R.PosOf(K); UE_LOG(LogHabersham, Display, TEXT("  ponds %.1f in at x %.1f z %.1f, grade %.1f ft"), R.Depth[K] * 39.37, P2.X, P2.Y, R.Ground[K] / 0.3048 + 310.0); }
+		}
+		Check(W->MaxDriveDepth < 0.25, TEXT("no drive holds 10 inches of water"));
+		TestWait = 30;
+		break;
+	}
+	case 1:
+		Check(!W->RainLine.IsEmpty() && !W->DrainLine.IsEmpty(), W->RainLine + TEXT(" | ") + W->DrainLine);
+		W->Reset();
+		TestWait = 5;
+		break;
+	case 2:   // wind
+	{
+		Check(W->Water().StoredM3() == 0.0, TEXT("reset dries the site"));
+		const int32 Frames = Visible(TEXT("wall_framing"));
+		W->SetWind(60.0);
+		for (int32 K = 0; K < 40; ++K) { W->SkipWind(); }
+		const int32 At60 = W->WindLost, Trees60 = W->TreesDown;
+		Check(Trees60 == 0, FString::Printf(TEXT("60 mph: %d pieces lost, %d trees down"), At60, Trees60));
+		W->SetWind(120.0);
+		for (int32 K = 0; K < 60; ++K) { W->SkipWind(); }
+		Check(W->WindLost > At60 && Visible(TEXT("wall_framing")) == Frames, FString::Printf(TEXT("120 mph (design): %d pieces lost, %d trees and poles down, %d wall frames standing"), W->WindLost, W->TreesDown, Visible(TEXT("wall_framing"))));
+		const int32 At120 = W->WindLost;
+		W->SetWind(170.0);
+		for (int32 K = 0; K < 80; ++K) { W->SkipWind(); }
+		Check(W->WindLost > At120 * 2 && Visible(TEXT("roofing")) == 0, FString::Printf(TEXT("170 mph: %d pieces lost, roofs left %d, wall frames %d"), W->WindLost, Visible(TEXT("roofing")), Visible(TEXT("wall_framing"))));
+		W->Reset();
+		TestWait = 5;
+		break;
+	}
+	case 3:   // an EF3 through building 7
+	{
+		int32 N = 0;
+		for (int32 I = 0; I < Reg->Num(); ++I) { N += Reg->IsVisibleRecord(I) ? 1 : 0; }
+		Check(N == TestWeatherCount, FString::Printf(TEXT("reset puts everything back: %d of %d"), N, TestWeatherCount));
+		W->StartTornado(3, FVector(-155.6, 0.0, 19.3));
+		W->SkipTornado(37.0);
+		TMap<int32, int32> Lost;
+		for (int32 I = 0; I < Reg->Num(); ++I) { if (Reg->IsLost(I)) { ++Lost.FindOrAdd(Reg->BuildingId[I]); } }
+		const int32 L7 = Lost.FindRef(Reg->BuildingIdOf(TEXT("7"))), L10 = Lost.FindRef(Reg->BuildingIdOf(TEXT("15")));
+		Check(L7 > 500 && L7 > L10 * 3, FString::Printf(TEXT("EF3 through building 7: it lost %d pieces, building 15 %d, in all %d and %d trees and poles"), L7, L10, W->WindLost, W->TreesDown));
+		TestWait = 90;
+		break;
+	}
+	case 4:
+		Check(!W->bTornado || W->TornadoLine.Len() > 0, W->TornadoLine);
+		W->Reset();
+		TestWait = 5;
+		break;
+	case 5:   // fire in a finished, sprinklered apartment, then in bare framing
+	case 6:
+	{
+		const bool bFrame = TestStep == 7;
+		T = bFrame ? FScheduleStore::ToUnix(TEXT("2027-03-16T12:00:00")) : T1;
+		Refresh();
+		int32 From = -1;
+		for (int32 I = 0; I < Reg->Num() && From < 0; ++I)
+		{
+			if (Reg->IsVisibleRecord(I) && Reg->BuildingNames[Reg->BuildingId[I]] == TEXT("12") && TestStr(Reg->Records[I], TEXT("category")) == (bFrame ? TEXT("wall_framing") : TEXT("carpet"))) { From = I; }
+		}
+		Check(W->StartFire(From), bFrame ? TEXT("a wall frame in building 12 lit during framing") : TEXT("the carpet in building 12 lit at the end of the job"));
+		const double T00 = FPlatformTime::Seconds();
+		W->SkipFire(45.0);
+		UE_LOG(LogHabersham, Display, TEXT("45 minutes of fire took %.1f s to work out"), FPlatformTime::Seconds() - T00);
+		if (bFrame) { Check(W->HeadsOpen == 0 && W->Burnt + W->Burning() > 200, FString::Printf(TEXT("no sprinklers: %d burnt, %d alight after 45 min"), W->Burnt, W->Burning())); }
+		else if (!Reg->Records.ContainsByPredicate([](const TSharedPtr<FJsonObject>& R) { return TestStr(R, TEXT("category")) == TEXT("sprinkler_heads"); })) { UE_LOG(LogHabersham, Display, TEXT("no sprinkler heads in the model (no drawings yet): %d burnt after 45 min"), W->Burnt); }
+		else { Check(W->HeadsOpen >= 1 && W->Burnt < 60 && W->Burning() == 0, FString::Printf(TEXT("sprinklers: %d heads opened, %d pieces burnt, %d alight after 45 min"), W->HeadsOpen, W->Burnt, W->Burning())); }
+		TestWait = 5;
+		if (!bFrame) { W->Reset(); }
+		break;
+	}
+	case 7:
+		Check(!W->FireLine.IsEmpty(), W->FireLine);
+		W->Reset();
+		TestWait = 5;
+		break;
+	case 8:
+		Check(Reg->NumLost == 0 && !W->bSetBack, TEXT("reset clears the fire"));
+		EndTest(TestFailures == 0);
+		break;
+	default:
+		break;
+	}
+}

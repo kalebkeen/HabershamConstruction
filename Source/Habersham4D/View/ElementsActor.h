@@ -1,0 +1,190 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Dom/JsonObject.h"
+#include "ElementsActor.generated.h"
+
+class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UProceduralMeshComponent;
+class UStaticMesh;
+class UTextRenderComponent;
+
+/** A schedule link on an element: role is "build" or "finish". */
+struct FElementLink
+{
+	int32 Uid = 0;
+	bool bBuild = true;
+	double Seq = 0.0;
+	bool bHasColor = false;
+	FLinearColor Color = FLinearColor::White;
+};
+
+/**
+ * Holds the element records from elements.json and draws them. Port of element_registry.gd.
+ * The records are the source of truth; the meshes are a view built from them. Elements are
+ * drawn in batches (one instanced mesh per building, level, category and shape or fixture
+ * model). Each record owns one or more instance slots (cabinet runs, trusses, studs, siding and
+ * scaffold bays repeat their model along the record): hiding a record collapses its slots to
+ * zero scale, coloring it sets the slots' custom data (red, green, blue), which the material
+ * reads. Flat site surfaces (paving, walks, curbs, subgrade, markings) are drawn draped over the
+ * finished grade instead, so they follow the ground with no seam or flicker.
+ * Positions in the records are in the data frame (meters, y up); see HabershamCoords.h.
+ */
+UCLASS()
+class HABERSHAM4D_API AHabershamElements : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AHabershamElements();
+
+	bool LoadFiles(const FString& ElementsPath, const FString& CategoriesPath, FString& OutError);
+	/** Folder of the fixture models (<name>.glb and <name>_v2.glb). Set before Build. */
+	FString FixtureDir;
+	/** Use the version 2 models where they exist (false with -assets-v1). */
+	bool bUseV2 = true;
+	void Build();
+
+	/** Ground height (data frame, meters) under x, z for the draped surfaces. Set before the first Flush. */
+	TFunction<double(double, double)> DrapeHeight;
+
+	/** Shows or hides record I with color C; queues the GPU update only when something changed. */
+	void SetState(int32 I, bool bShow, const FLinearColor& C);
+	/** Sends the queued instance changes to the renderer. Call once after a round of SetState. */
+	void Flush();
+
+	int32 Num() const { return Records.Num(); }
+	int32 LevelIdOf(const FString& Level) const { return LevelNames.IndexOfByKey(Level); }
+	int32 BuildingIdOf(const FString& B) const { return BuildingNames.IndexOfByKey(B); }
+	bool IsVisibleRecord(int32 I) const { return VisibleNow[I] != 0; }
+	FString CategoryLabel(int32 I) const;
+
+	/** Bounds in the data frame of one building, or of everything but the site work. */
+	FBox Bounds(const FString& Building = FString()) const;
+	/** Index of the nearest visible record hit by a ray (data frame), or -1. */
+	int32 Pick(const FVector& From, const FVector& Dir, double MaxDist = 1e9) const;
+
+	void SetFixturesLit(bool bOn);
+	/** 0 dry to 1 wet: darker, shinier paving, walks, roofs and siding. */
+	void SetWet(float K);
+
+	/** Storm and fire damage: a lost record stays hidden and a tinted one keeps its color whatever
+	 *  the date says, until ClearDamage (call the 4D Apply after that). */
+	void SetLost(int32 I);
+	void SetTint(int32 I, const FLinearColor& C);
+	void ClearDamage();
+	bool IsLost(int32 I) const { return Lost.Num() > 0 && Lost[I] != 0; }
+	int32 NumLost = 0;
+
+	/** Moves a record that is not draped or tiled (a door leaf): center, turn about +y and, for a
+	 *  lifting door, tilt about its own x axis, degrees. Queued like SetState; call Flush after. */
+	void SetPose(int32 I, const FVector& Center, double RotDeg, double TiltDeg);
+	const FVector& CenterOf(int32 I) const { return Centers[I]; }
+	const FVector& SizeOf(int32 I) const { return Sizes[I]; }
+	double RotOf(int32 I) const { return RotY[I]; }
+	const FTransform& TransformOf(int32 I) const { return Xforms[I]; }
+
+	/**
+	 * Collision for walking: one box per visible record in the given categories (Godot's COLLIDE
+	 * list), the record's full box as Godot's walk mode uses, not the drawn model (a stud wall's
+	 * tiles would leave gaps). Rebuilt when the date changes while walking.
+	 */
+	void BuildCollision(const TSet<FString>& CollideCategories);
+	void ClearCollision();
+	int32 NumCollisionBoxes() const;
+
+	TSharedPtr<FJsonObject> Meta;
+	TSharedPtr<FJsonObject> Categories;
+	TArray<TSharedPtr<FJsonObject>> Records;
+
+	// Per record, as in the Godot registry.
+	TArray<FLinearColor> BaseColors;
+	TArray<uint8> Skin;
+	TArray<uint8> Quiet;
+	TArray<uint8> Ceiling;
+	TArray<uint8> Wall;
+	TArray<uint8> Cover;          // ground covers and slabs, hidden to see underground
+	TArray<uint8> Temporary;
+	TMap<int32, TArray<FVector3f>> Sheets;   // paving and beds: their triangles in the unit cube, for clicks
+	TArray<uint8> Existing;   // there before the job starts: always drawn
+	TArray<uint8> HiddenFlag;
+	TArray<int32> LevelId;
+	TArray<int32> BuildingId;
+	TArray<TArray<FElementLink>> Links;
+	TArray<FBox> Boxes;
+	TArray<FString> LevelNames;
+	TArray<FString> BuildingNames;
+	int32 ModelsLoaded = 0;
+	int32 ModelsV2 = 0;
+
+private:
+	/** The texture of a category and how it lies (JobData/assets/surfaces.json). */
+	struct FSurface
+	{
+		UTexture* Texture = nullptr;   // held by the material instances that use it, and by SurfaceRefs
+		FLinearColor Mean = FLinearColor::Gray;
+		TMap<FName, float> Values;
+		float Rough = 0.85f, Spec = 0.5f;
+	};
+	TMap<FString, FSurface> Surfaces;
+	void LoadSurfaces(const FString& Path);
+	UMaterialInterface* MaterialFor(const FString& Kind, const FString& Category = FString());
+	/** The record's turn about the vertical axis (radians): the patterns follow the building. */
+	float YawOf(int32 I) const { return FMath::DegreesToRadians((float)Xforms[I].GetRotation().Rotator().Yaw); }
+	FString AssetKey(const TSharedPtr<FJsonObject>& Rec, const FString& Cat, const FVector& Size) const;
+	UStaticMesh* AssetMesh(const FString& Key);
+	void MakeSign(int32 I);
+	void RebuildDrape(int32 Section);
+
+	TArray<FTransform> Xforms;
+	TArray<int32> BatchOf;
+	TArray<int32> SlotOf;
+	TArray<int32> SlotCount;
+	TMap<int32, TArray<FTransform>> TileXforms;
+	TArray<uint8> VisibleNow;
+	TArray<uint8> Lost;
+	TMap<int32, FLinearColor> Tints;
+	float WetNow = 0.0f;
+	TArray<FLinearColor> ColorNow;
+	TArray<uint8> BatchDirty;
+
+	// Draped site surfaces: one mesh section per category.
+	TArray<int32> DrapeSectionOf;     // per record, -1 when not draped
+	TArray<FString> DrapeCategories;
+	TArray<double> DrapeTopOffset;
+	TArray<TArray<int32>> DrapeMembers;
+	TArray<uint8> DrapeDirty;
+	TArray<FVector> Sizes;
+	TArray<double> RotY;
+	TArray<FVector> Centers;
+
+	TMap<FString, UStaticMesh*> AssetMeshes;   // also held by AssetRefs
+	TSet<FString> V2Keys;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> AssetRefs;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Batches;
+
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UTextRenderComponent>> Signs;
+
+	UPROPERTY()
+	TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> Materials;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture>> SurfaceRefs;
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> DrapeMesh;
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> CollisionBoxes;
+};

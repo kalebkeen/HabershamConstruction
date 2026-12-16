@@ -1,0 +1,772 @@
+{
+ "site_grade": {
+  "label": "Graded pads",
+  "group": "site",
+  "color": "#8a7a5c",
+  "skin": false,
+  "quiet": true
+ },
+ "parking_subgrade": {
+  "label": "Parking subgrade",
+  "group": "site",
+  "color": "#9a9184",
+  "skin": false,
+  "quiet": true
+ },
+ "paving": {
+  "label": "Concrete paving",
+  "group": "site",
+  "color": "#bdbdb8",
+  "skin": false,
+  "quiet": false
+ },
+ "pavement_markings": {
+  "label": "Pavement markings",
+  "group": "site",
+  "color": "#f2f2f2",
+  "skin": false,
+  "quiet": false
+ },
+ "curbs": {
+  "label": "Curbs",
+  "group": "site",
+  "color": "#b9b6ad",
+  "skin": false,
+  "quiet": false
+ },
+ "sidewalks": {
+  "label": "Concrete walks",
+  "group": "site",
+  "color": "#c9c6bd",
+  "skin": false,
+  "quiet": false
+ },
+ "landscape": {
+  "label": "Trees and shrubs",
+  "group": "site",
+  "color": "#5f8f4e",
+  "skin": false,
+  "quiet": true
+ },
+ "light_pole_bases": {
+  "label": "Light pole bases",
+  "group": "site",
+  "color": "#a3a3a3",
+  "skin": false,
+  "quiet": false
+ },
+ "light_poles": {
+  "label": "Light poles",
+  "group": "site",
+  "color": "#3a3f45",
+  "skin": false,
+  "quiet": false
+ },
+ "mailboxes": {
+  "label": "Mailboxes",
+  "group": "site",
+  "color": "#3a3f45",
+  "skin": false,
+  "quiet": false
+ },
+ "building_pad": {
+  "label": "Building pad",
+  "group": "foundation",
+  "color": "#7d6a4d",
+  "skin": false,
+  "quiet": true
+ },
+ "footing": {
+  "label": "Footings",
+  "group": "foundation",
+  "color": "#9c9c9c",
+  "skin": false,
+  "quiet": false
+ },
+ "stem_wall": {
+  "label": "Stem wall",
+  "group": "foundation",
+  "color": "#a3a3a3",
+  "skin": false,
+  "quiet": false
+ },
+ "under_slab_plumbing": {
+  "label": "Under-slab plumbing",
+  "group": "mep",
+  "color": "#2f7fd1",
+  "skin": false,
+  "quiet": false
+ },
+ "under_slab_electrical": {
+  "label": "Under-slab electrical",
+  "group": "mep",
+  "color": "#e3b81f",
+  "skin": false,
+  "quiet": false
+ },
+ "fire_line": {
+  "label": "Fire line",
+  "group": "mep",
+  "color": "#d1342f",
+  "skin": false,
+  "quiet": false
+ },
+ "sub_base": {
+  "label": "Under-slab gravel",
+  "group": "foundation",
+  "color": "#b5a993",
+  "skin": false,
+  "quiet": false
+ },
+ "vapor_barrier": {
+  "label": "Vapor barrier",
+  "group": "foundation",
+  "color": "#3d4a3d",
+  "skin": false,
+  "quiet": false
+ },
+ "slab": {
+  "label": "Slab on grade",
+  "group": "foundation",
+  "color": "#bdbdb8",
+  "skin": false,
+  "quiet": false
+ },
+ "patio_slab": {
+  "label": "Breezeway and patio slabs",
+  "group": "foundation",
+  "color": "#c7c7c2",
+  "skin": false,
+  "quiet": false
+ },
+ "condenser_pad": {
+  "label": "Condenser pads",
+  "group": "foundation",
+  "color": "#c2c2bc",
+  "skin": false,
+  "quiet": false
+ },
+ "floor_framing": {
+  "label": "Floor framing and deck",
+  "group": "structure",
+  "color": "#d8b98a",
+  "skin": false,
+  "quiet": false
+ },
+ "wall_framing": {
+  "label": "Wall framing",
+  "group": "structure",
+  "color": "#e0c38f",
+  "skin": false,
+  "quiet": false
+ },
+ "gypcrete": {
+  "label": "Gypcrete topping",
+  "group": "structure",
+  "color": "#d9d4c8",
+  "skin": false,
+  "quiet": false
+ },
+ "windows": {
+  "label": "Windows",
+  "group": "openings",
+  "color": "#7fa7cf",
+  "skin": false,
+  "quiet": false
+ },
+ "ext_unit_doors": {
+  "label": "Unit entry doors",
+  "group": "openings",
+  "color": "#6b4a2f",
+  "skin": false,
+  "quiet": false
+ },
+ "patio_doors": {
+  "label": "Patio doors",
+  "group": "openings",
+  "color": "#4f7ea8",
+  "skin": false,
+  "quiet": false
+ },
+ "riser_door": {
+  "label": "Fire riser door",
+  "group": "openings",
+  "color": "#7a3030",
+  "skin": false,
+  "quiet": false
+ },
+ "sprinkler_piping": {
+  "label": "Sprinkler piping",
+  "group": "mep",
+  "color": "#d1342f",
+  "skin": false,
+  "quiet": false
+ },
+ "plumbing_rough": {
+  "label": "Plumbing rough-in",
+  "group": "mep",
+  "color": "#2f7fd1",
+  "skin": false,
+  "quiet": false
+ },
+ "hvac_rough": {
+  "label": "HVAC rough-in",
+  "group": "mep",
+  "color": "#8c99a6",
+  "skin": false,
+  "quiet": false
+ },
+ "electrical_rough": {
+  "label": "Electrical rough-in",
+  "group": "mep",
+  "color": "#e3b81f",
+  "skin": false,
+  "quiet": false
+ },
+ "fire_alarm_rough": {
+  "label": "Fire alarm rough-in",
+  "group": "mep",
+  "color": "#e06a2c",
+  "skin": false,
+  "quiet": false
+ },
+ "wall_insulation": {
+  "label": "Wall insulation",
+  "group": "interior",
+  "color": "#f2a7b5",
+  "skin": false,
+  "quiet": false
+ },
+ "hat_channel": {
+  "label": "Hat channel",
+  "group": "interior",
+  "color": "#a7adb3",
+  "skin": false,
+  "quiet": false
+ },
+ "drywall": {
+  "label": "Drywall",
+  "group": "interior",
+  "color": "#cfd3d6",
+  "skin": false,
+  "quiet": false
+ },
+ "interior_doors": {
+  "label": "Interior doors",
+  "group": "interior",
+  "color": "#f4efe6",
+  "skin": false,
+  "quiet": false
+ },
+ "cabinets": {
+  "label": "Cabinets",
+  "group": "interior",
+  "color": "#7a5c3e",
+  "skin": false,
+  "quiet": false
+ },
+ "countertops": {
+  "label": "Countertops",
+  "group": "interior",
+  "color": "#ebeae6",
+  "skin": false,
+  "quiet": false
+ },
+ "backsplash": {
+  "label": "Tile backsplash",
+  "group": "interior",
+  "color": "#a2a4a6",
+  "skin": false,
+  "quiet": false
+ },
+ "floor_finish": {
+  "label": "LVT flooring",
+  "group": "interior",
+  "color": "#7b6248",
+  "skin": false,
+  "quiet": false
+ },
+ "carpet": {
+  "label": "Carpet",
+  "group": "interior",
+  "color": "#8b8074",
+  "skin": false,
+  "quiet": false
+ },
+ "hvac_equipment": {
+  "label": "Registers, grilles and exhaust fans",
+  "group": "mep",
+  "color": "#6d7a87",
+  "skin": false,
+  "quiet": false
+ },
+ "electrical_devices": {
+  "label": "Light fixtures",
+  "group": "mep",
+  "color": "#f5d76e",
+  "skin": false,
+  "quiet": false
+ },
+ "fire_alarm_devices": {
+  "label": "Smoke alarms and horns",
+  "group": "mep",
+  "color": "#e06a2c",
+  "skin": false,
+  "quiet": false
+ },
+ "sprinkler_heads": {
+  "label": "Sprinkler heads",
+  "group": "mep",
+  "color": "#d1342f",
+  "skin": false,
+  "quiet": false
+ },
+ "plumbing_fixtures": {
+  "label": "Plumbing fixtures",
+  "group": "mep",
+  "color": "#f7f7f7",
+  "skin": false,
+  "quiet": false
+ },
+ "appliances": {
+  "label": "Appliances",
+  "group": "interior",
+  "color": "#d9d9d9",
+  "skin": false,
+  "quiet": false
+ },
+ "unit_signage": {
+  "label": "Unit and building signs",
+  "group": "exterior",
+  "color": "#1f2a36",
+  "skin": false,
+  "quiet": false
+ },
+ "wrb": {
+  "label": "Weather barrier (Tyvek)",
+  "group": "exterior",
+  "color": "#eef0ee",
+  "skin": true,
+  "quiet": false
+ },
+ "brick_veneer": {
+  "label": "Brick veneer",
+  "group": "exterior",
+  "color": "#7d3b2e",
+  "skin": true,
+  "quiet": false
+ },
+ "siding": {
+  "label": "Fiber cement siding",
+  "group": "exterior",
+  "color": "#b7b09f",
+  "skin": true,
+  "quiet": false
+ },
+ "fascia": {
+  "label": "Fascia",
+  "group": "exterior",
+  "color": "#efefea",
+  "skin": true,
+  "quiet": false
+ },
+ "soffit": {
+  "label": "Soffit",
+  "group": "exterior",
+  "color": "#e6e6e0",
+  "skin": true,
+  "quiet": false
+ },
+ "gutters": {
+  "label": "Gutters",
+  "group": "exterior",
+  "color": "#dcdcd6",
+  "skin": true,
+  "quiet": false
+ },
+ "downspouts": {
+  "label": "Downspouts",
+  "group": "exterior",
+  "color": "#dcdcd6",
+  "skin": true,
+  "quiet": false
+ },
+ "roof_trusses": {
+  "label": "Roof trusses",
+  "group": "roof",
+  "color": "#d8b98a",
+  "skin": true,
+  "quiet": false
+ },
+ "roof_decking": {
+  "label": "Roof decking",
+  "group": "roof",
+  "color": "#c9a66b",
+  "skin": true,
+  "quiet": false
+ },
+ "roof_underlayment": {
+  "label": "Roof underlayment",
+  "group": "roof",
+  "color": "#5b5f63",
+  "skin": true,
+  "quiet": false
+ },
+ "roofing": {
+  "label": "Shingles",
+  "group": "roof",
+  "color": "#3b3f44",
+  "skin": true,
+  "quiet": false
+ },
+ "attic_insulation": {
+  "label": "Attic insulation",
+  "group": "roof",
+  "color": "#f2d27a",
+  "skin": true,
+  "quiet": false
+ },
+ "electrical_gear": {
+  "label": "Electrical gear",
+  "group": "exterior",
+  "color": "#7f8c8d",
+  "skin": false,
+  "quiet": false
+ },
+ "stairs": {
+  "label": "Stairs",
+  "group": "exterior",
+  "color": "#8f8f8f",
+  "skin": false,
+  "quiet": false
+ },
+ "rails": {
+  "label": "Stair and balcony rails",
+  "group": "exterior",
+  "color": "#2d2d2d",
+  "skin": false,
+  "quiet": false
+ },
+ "pavilion_structure": {
+  "label": "Pavilion structure",
+  "group": "structure",
+  "color": "#6f7d8c",
+  "skin": false,
+  "quiet": false
+ },
+ "door_frames": {
+  "label": "Door frames and casing",
+  "group": "interior",
+  "color": "#edeae0",
+  "skin": false,
+  "quiet": false
+ },
+ "condensers": {
+  "label": "AC condensers",
+  "group": "mep",
+  "color": "#9a9d9e",
+  "skin": false,
+  "quiet": false
+ },
+ "site_furnishings": {
+  "label": "Site furnishings",
+  "group": "site",
+  "color": "#8a6a45",
+  "skin": false,
+  "quiet": false
+ },
+ "garage_doors": {
+  "label": "Garage doors",
+  "group": "exterior",
+  "color": "#ffffff",
+  "skin": true,
+  "quiet": false
+ },
+ "wheel_stops": {
+  "label": "Wheel stops",
+  "group": "site",
+  "color": "#8a6a45",
+  "skin": false,
+  "quiet": false
+ },
+ "carports": {
+  "label": "Carports",
+  "group": "site",
+  "color": "#9fa1a4",
+  "skin": true,
+  "quiet": false
+ },
+ "furniture": {
+  "label": "Furniture (move-in)",
+  "group": "interior",
+  "color": "#b59a7a",
+  "skin": false,
+  "quiet": false
+ },
+ "scaffolding": {
+  "label": "Scaffolding (temporary)",
+  "group": "temporary",
+  "color": "#ffffff",
+  "skin": true,
+  "quiet": true
+ },
+ "equipment": {
+  "label": "Construction equipment (temporary)",
+  "group": "temporary",
+  "color": "#ffffff",
+  "skin": false,
+  "quiet": true
+ },
+ "stucco": {
+  "label": "Stucco",
+  "group": "exterior",
+  "color": "#f0ece2",
+  "skin": true,
+  "quiet": false
+ },
+ "exterior_trim": {
+  "label": "Exterior trim",
+  "group": "exterior",
+  "color": "#ffffff",
+  "skin": true,
+  "quiet": false
+ },
+ "balcony": {
+  "label": "Balconies and brackets",
+  "group": "structure",
+  "color": "#9e7850",
+  "skin": false,
+  "quiet": false
+ },
+ "attached_structure": {
+  "label": "Golf cart bays",
+  "group": "structure",
+  "color": "#9e7850",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_footing": {
+  "label": "Structure footings",
+  "group": "foundation",
+  "color": "#9d9b96",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_slab": {
+  "label": "Structure slab",
+  "group": "foundation",
+  "color": "#bdbdb8",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_trim": {
+  "label": "Structure siding and trim",
+  "group": "exterior",
+  "color": "#ffffff",
+  "skin": true,
+  "quiet": false
+ },
+ "struct_roof": {
+  "label": "Structure roofing",
+  "group": "roof",
+  "color": "#666668",
+  "skin": true,
+  "quiet": false
+ },
+ "struct_roof_deck": {
+  "label": "Structure roof deck",
+  "group": "roof",
+  "color": "#c29e6b",
+  "skin": true,
+  "quiet": false
+ },
+ "struct_gates": {
+  "label": "Dumpster and cart gates",
+  "group": "site",
+  "color": "#9e7850",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_doors": {
+  "label": "Maintenance doors",
+  "group": "openings",
+  "color": "#5c6163",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_plumbing": {
+  "label": "Maintenance plumbing",
+  "group": "mep",
+  "color": "#f5f5f2",
+  "skin": false,
+  "quiet": false
+ },
+ "gravel_parking": {
+  "label": "Gravel parking",
+  "group": "site",
+  "color": "#b0a899",
+  "skin": false,
+  "quiet": false
+ },
+ "yard_gravel": {
+  "label": "Condenser yard gravel",
+  "group": "site",
+  "color": "#999184",
+  "skin": false,
+  "quiet": true
+ },
+ "yard_fence": {
+  "label": "Condenser yard fence",
+  "group": "site",
+  "color": "#9e7850",
+  "skin": false,
+  "quiet": false
+ },
+ "existing_paving": {
+  "label": "Existing streets and walks",
+  "group": "site",
+  "color": "#8a8780",
+  "skin": false,
+  "quiet": true
+ },
+ "existing_lawn": {
+  "label": "Existing ground",
+  "group": "site",
+  "color": "#66804a",
+  "skin": false,
+  "quiet": true
+ },
+ "existing_utilities": {
+  "label": "Existing transformers",
+  "group": "site",
+  "color": "#405c45",
+  "skin": false,
+  "quiet": true
+ },
+ "site_signs": {
+  "label": "Parking signs",
+  "group": "site",
+  "color": "#1a4d9e",
+  "skin": false,
+  "quiet": false
+ },
+ "mulch": {
+  "label": "Mulch beds",
+  "group": "site",
+  "color": "#5c402e",
+  "skin": false,
+  "quiet": false
+ },
+ "bike_racks": {
+  "label": "Bike racks",
+  "group": "site",
+  "color": "#2a2c2e",
+  "skin": false,
+  "quiet": false
+ },
+ "silt_fence": {
+  "label": "Silt fence",
+  "group": "site",
+  "color": "#1a1a1c",
+  "skin": false,
+  "quiet": true
+ },
+ "temp_fence": {
+  "label": "Construction fence",
+  "group": "site",
+  "color": "#9ea3a8",
+  "skin": false,
+  "quiet": true
+ },
+ "toilets": {
+  "label": "Toilets",
+  "group": "mep",
+  "color": "#f7f7f7",
+  "skin": false,
+  "quiet": false
+ },
+ "tubs_showers": {
+  "label": "Tubs and showers",
+  "group": "mep",
+  "color": "#f7f7f7",
+  "skin": false,
+  "quiet": false
+ },
+ "water_heaters": {
+  "label": "Water heaters",
+  "group": "mep",
+  "color": "#f7f7f7",
+  "skin": false,
+  "quiet": false
+ },
+ "electrical_trim": {
+  "label": "Outlets, switches, panels and fans",
+  "group": "mep",
+  "color": "#e9e3c4",
+  "skin": false,
+  "quiet": false
+ },
+ "mirrors": {
+  "label": "Mirrors",
+  "group": "interior",
+  "color": "#a9b9c2",
+  "skin": false,
+  "quiet": false
+ },
+ "storm_drain": {
+  "label": "Storm drain",
+  "group": "site",
+  "color": "#8a8f94",
+  "skin": false,
+  "quiet": false
+ },
+ "sanitary_sewer": {
+  "label": "Sewer mains and manholes",
+  "group": "site",
+  "color": "#5b9e61",
+  "skin": false,
+  "quiet": false
+ },
+ "sewer_services": {
+  "label": "Sewer services",
+  "group": "site",
+  "color": "#5b9e61",
+  "skin": false,
+  "quiet": false
+ },
+ "water_main": {
+  "label": "Water main",
+  "group": "site",
+  "color": "#2f6fd1",
+  "skin": false,
+  "quiet": false
+ },
+ "water_services": {
+  "label": "Water services and meters",
+  "group": "site",
+  "color": "#2f7fd1",
+  "skin": false,
+  "quiet": false
+ },
+ "hydrants": {
+  "label": "Fire hydrants and connections",
+  "group": "site",
+  "color": "#d1342f",
+  "skin": false,
+  "quiet": false
+ },
+ "site_electric": {
+  "label": "Underground electric and fiber",
+  "group": "site",
+  "color": "#e0b83c",
+  "skin": false,
+  "quiet": false
+ },
+ "transformers": {
+  "label": "Transformers",
+  "group": "site",
+  "color": "#405c45",
+  "skin": false,
+  "quiet": false
+ }
+}

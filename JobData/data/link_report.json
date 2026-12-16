@@ -1,0 +1,204 @@
+{
+ "activities": 3195,
+ "by_task_type": {
+  "construct": 1052,
+  "detail": 619,
+  "deliver": 513,
+  "inspect": 487,
+  "unclassified": 131,
+  "punch": 99,
+  "finish": 96,
+  "clean": 81,
+  "prep": 77,
+  "admin": 18,
+  "milestone": 18,
+  "grading": 4
+ },
+ "construct_or_finish": 1148,
+ "construct_or_finish_linked": 1127,
+ "construct_or_finish_unlinked": [
+  {
+   "uid": 137,
+   "building": "B15",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Layout & Footings",
+   "category": "struct_footing"
+  },
+  {
+   "uid": 6263,
+   "building": "B12",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Layout & Footings",
+   "category": "struct_footing"
+  },
+  {
+   "uid": 6255,
+   "building": "B9",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Layout & Footings",
+   "category": "struct_footing"
+  },
+  {
+   "uid": 6000,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 6093,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 5646,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 5739,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 5292,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 5385,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 4938,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 5031,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 4584,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 4677,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 4230,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 4323,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 3876,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 3969,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 3522,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 3615,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 3120,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  },
+  {
+   "uid": 222,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Fire Sprinkler R/I",
+   "category": "sprinkler_piping"
+  }
+ ],
+ "elements": 66936,
+ "elements_unlinked_groups": [],
+ "unclassified_activities": [
+  "BJWSA Water/Sewer Approval",
+  "Beaufort County Building Permit",
+  "Compaction Test (Building Pad)",
+  "Compaction Test (Footings)",
+  "Install Shower Rods",
+  "Notice of Intent / SWPPP Approval",
+  "Notice to Proceed",
+  "Owner Texture Approval",
+  "Paint Trim & Doors",
+  "Permits In Hand",
+  "Verify MEP Layout"
+ ]
+}

@@ -1,0 +1,322 @@
+{
+ "source": "C300 and C310 of 07.24.26",
+ "note": "3 x 3 ft grates, taken as 8 ft of open edge; 18 in concrete pipe running full. The existing system past the two tie-ins is not limited here.",
+ "inlets": [
+  {
+   "name": "B03.03.01.02A",
+   "rim_ft": 20.04,
+   "x": -165.35,
+   "z": -3.2,
+   "openings": [
+    {
+     "sill_ft": 20.04,
+     "width_ft": 8.0,
+     "height_ft": 0.25,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing inlet at B03.03.01.02A",
+   "pipe": "18 in RCP at 1.4%",
+   "pipe_cfs": 12.4
+  },
+  {
+   "name": "B03.03.01.01B",
+   "rim_ft": 19.34,
+   "x": -109.42,
+   "z": -6.4,
+   "openings": [
+    {
+     "sill_ft": 19.34,
+     "width_ft": 8.0,
+     "height_ft": 0.25,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing inlet at B03.03.01.01B",
+   "pipe": "18 in RCP at 0.88%",
+   "pipe_cfs": 9.9
+  },
+  {
+   "name": "B03.03.01.02B",
+   "rim_ft": 19.09,
+   "x": -51.66,
+   "z": -13.41,
+   "openings": [
+    {
+     "sill_ft": 19.09,
+     "width_ft": 8.0,
+     "height_ft": 0.25,
+     "on": "grate"
+    }
+   ],
+   "to": "B03.03.01.01B",
+   "pipe": "18 in RCP at 0.88%",
+   "pipe_cfs": 9.9
+  },
+  {
+   "name": "Existing catch basin 1",
+   "rim_ft": 18.02,
+   "x": 131.02,
+   "z": 45.66,
+   "openings": [
+    {
+     "sill_ft": 17.92,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 2",
+   "rim_ft": 18.92,
+   "x": 119.16,
+   "z": 45.97,
+   "openings": [
+    {
+     "sill_ft": 18.82,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 3",
+   "rim_ft": 18.0,
+   "x": 35.68,
+   "z": 47.64,
+   "openings": [
+    {
+     "sill_ft": 17.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 4",
+   "rim_ft": 20.05,
+   "x": -168.53,
+   "z": 51.03,
+   "openings": [
+    {
+     "sill_ft": 19.95,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 5",
+   "rim_ft": 21.0,
+   "x": -125.92,
+   "z": 50.6,
+   "openings": [
+    {
+     "sill_ft": 20.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 6",
+   "rim_ft": 20.02,
+   "x": -47.89,
+   "z": 49.41,
+   "openings": [
+    {
+     "sill_ft": 19.92,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 7",
+   "rim_ft": 20.0,
+   "x": -36.23,
+   "z": 49.12,
+   "openings": [
+    {
+     "sill_ft": 19.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 8",
+   "rim_ft": 18.0,
+   "x": 47.37,
+   "z": 47.34,
+   "openings": [
+    {
+     "sill_ft": 17.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 9",
+   "rim_ft": 18.0,
+   "x": 80.42,
+   "z": 46.37,
+   "openings": [
+    {
+     "sill_ft": 17.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 10",
+   "rim_ft": 19.0,
+   "x": 163.74,
+   "z": 44.73,
+   "openings": [
+    {
+     "sill_ft": 18.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 11",
+   "rim_ft": 19.0,
+   "x": 169.29,
+   "z": 44.78,
+   "openings": [
+    {
+     "sill_ft": 18.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 12",
+   "rim_ft": 20.0,
+   "x": 218.36,
+   "z": 30.87,
+   "openings": [
+    {
+     "sill_ft": 19.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 13",
+   "rim_ft": 20.0,
+   "x": 218.53,
+   "z": 44.35,
+   "openings": [
+    {
+     "sill_ft": 19.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  },
+  {
+   "name": "Existing catch basin 14",
+   "rim_ft": 20.0,
+   "x": -206.15,
+   "z": 50.88,
+   "openings": [
+    {
+     "sill_ft": 19.9,
+     "width_ft": 6.0,
+     "height_ft": 0.33,
+     "on": "grate"
+    }
+   ],
+   "to": "Existing storm system",
+   "pipe": "size not in the set: 8 cfs assumed",
+   "pipe_cfs": 8.0
+  }
+ ],
+ "outfalls": [
+  {
+   "name": "Existing inlet at B03.03.01.02A",
+   "x": -153.47,
+   "z": -22.4
+  },
+  {
+   "name": "Existing inlet at B03.03.01.01B",
+   "x": -112.62,
+   "z": -28.04
+  },
+  {
+   "name": "Existing storm system",
+   "x": -165.0,
+   "z": -60.0
+  }
+ ],
+ "pond_outlet": {
+  "x": 0,
+  "z": 0,
+  "openings": []
+ },
+ "installed_by": [
+  107
+ ],
+ "curb_openings": [],
+ "flumes": []
+}

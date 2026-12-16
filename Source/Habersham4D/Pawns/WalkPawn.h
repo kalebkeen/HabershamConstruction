@@ -1,0 +1,70 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "WalkPawn.generated.h"
+
+class UCameraComponent;
+class USpotLightComponent;
+
+/**
+ * First-person camera with two modes, switched with V. Port of walk_controller.gd.
+ *   free cam (flying): WASD or arrows move where you look, E / Q rise and sink, Shift for speed,
+ *                      the mouse wheel sets the speed; passes through everything.
+ *   walking:           eye-height walk with gravity and steps; collides with whatever is built on
+ *                      the current date (the game mode rebuilds the collision when needed).
+ * Esc frees the mouse (click the view to look again); Esc with the mouse free leaves.
+ * Positions, yaw and pitch are kept in the data frame (meters, radians, Godot's conventions):
+ * yaw 0 looks along -z, the feet are the bottom of the capsule.
+ */
+UCLASS()
+class HABERSHAM4D_API AHabershamWalkPawn : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	static constexpr double Eye = 1.62;
+	static constexpr double WalkSpeed = 1.5;
+	static constexpr double RunSpeed = 3.4;
+	static constexpr double Radius = 0.28;
+	// Lower than a person: a capsule rides above the treads, so at 1.75 its head caught the floor over the stairs.
+	static constexpr double Height = 1.5;
+
+	AHabershamWalkPawn();
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Walking with the feet at At (data frame), looking along LookDir. */
+	void Start(const FVector& At, const FVector& LookDir, bool bCaptureMouse);
+	/** Free cam: the eye goes exactly to EyePos, looking along LookDir (pitch included). */
+	void StartFly(const FVector& EyePos, const FVector& LookDir, bool bCaptureMouse);
+	void SetFlying(bool bOn);
+	void Stop();
+	void TurnTo(double YawDeg, double PitchDeg = -3.0);
+
+	FVector FeetPosition() const;
+	void SetFeetPosition(const FVector& Feet);
+	FVector EyePosition() const;
+	FVector LookVector() const;
+	double VerticalFov() const { return 72.0; }
+
+	double Yaw = 0.0;
+	double Pitch = 0.0;
+	bool bActive = false;
+	bool bFlying = false;
+	double FlySpeed = 12.0;
+	/** Mouse look sensitivity in radians per unit of Unreal's mouse axis (-looksens=). */
+	double LookSensitivity = 0.043;
+
+	TFunction<void()> OnExited;
+	TFunction<void(bool)> OnModeChanged;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UCameraComponent> Camera;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USpotLightComponent> Flashlight;
+
+private:
+	void ApplyLook();
+	int32 SnapTries = 0;
+};
