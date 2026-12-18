@@ -134,6 +134,8 @@ public:
 	void EnterFree(bool bCaptureMouse);
 	void LeaveWalk();
 	void TogglePanels();
+	bool bFastPicture = false;
+	void SetFastPicture(bool bOn, bool bSave = true);
 	/** Saves the frame on screen (with a red cross at its center) and a .json of where the camera is,
 	 * then opens the bug note box (bAskNote false: the shot only, as the screenshot hook does). */
 	void SaveBugShot(bool bAskNote = true);
@@ -324,8 +326,9 @@ private:
 	TArray<FFixture> Fixtures;
 	TArray<FVector> PlanFc;            // ES1.2: x, z (data frame), footcandles
 	int32 FansNoLight = 0;
-	int32 MaxRoomLights = 40;
-	int32 MaxShadowLights = 8;
+	int32 MaxRoomLights = 20;          // lamps lit at once (-maxlights=); 40 and 8 shadows took 22 ms more at 4K
+	int32 MaxShadowLights = 2;         // strongest lamps that cast shadows (-shadowlights=)
+	int32 MaxShadowLightsNight = 8;    // outside at night: with 2 the breezeway lights shine through walls onto the lawn
 	int32 LightsLit = 0;
 	float BounceLux = 0.0f;            // room light returned by walls and ceilings, engine lux
 	FVector LightsAt = FVector(1e9);
@@ -404,6 +407,7 @@ private:
 	void BuildCarts();
 	void TickCarts(float DeltaSeconds);
 	void SettleCarts();
+	double CartsT = TNumericLimits<double>::Lowest();   // the date the carts were last set on the ground
 	UPROPERTY()
 	TArray<TObjectPtr<AHabershamCartPawn>> Carts;
 	TArray<int32> CartLight;              // the type M light record over each cart's stall
@@ -483,6 +487,8 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<ADirectionalLight> Sun;
+	UPROPERTY()
+	TObjectPtr<class USkyAtmosphereComponent> Atmosphere;
 
 	UPROPERTY()
 	TObjectPtr<ASkyLight> Sky;
@@ -520,6 +526,8 @@ private:
 	bool bSkyShadow = true;
 	FString DefaultAA = TEXT("tsr");
 	void ApplyAntiAliasing();
+	/** Fast picture: draws at 67 % of the window and upscales. R or the check box; remembered; -picture=fast|full. */
+	void ReadPicture();
 
 	bool bReady = false;
 	bool bDirty = true;

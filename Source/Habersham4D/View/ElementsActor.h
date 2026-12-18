@@ -66,6 +66,8 @@ public:
 	FBox Bounds(const FString& Building = FString()) const;
 	/** Index of the nearest visible record hit by a ray (data frame), or -1. */
 	int32 Pick(const FVector& From, const FVector& Dir, double MaxDist = 1e9) const;
+	/** Top of the paving or gravel standing at a point today (data frame), if it lies within 0.4 m over the ground; else GroundY. */
+	double PavedTop(double X, double Z, double GroundY) const;
 	/** Anything shown, but Except, in the way within MaxDist; boxes turned as their records are. */
 	bool IsBlocked(const FVector& From, const FVector& Dir, double MaxDist, int32 Except) const;
 

@@ -84,7 +84,7 @@ void AHabersham4DGameMode::BuildFixtures()
 	}
 	const TCHAR* Cmd = FCommandLine::Get();
 	FParse::Value(Cmd, TEXT("maxlights="), MaxRoomLights);
-	FParse::Value(Cmd, TEXT("shadowlights="), MaxShadowLights);
+	if (FParse::Value(Cmd, TEXT("shadowlights="), MaxShadowLights)) { MaxShadowLightsNight = MaxShadowLights; }
 	TMap<FString, int32> ByName;
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : J->GetObjectField(TEXT("types"))->Values)
 	{
@@ -242,8 +242,10 @@ void AHabersham4DGameMode::UpdateFixtureLights(bool bForce)
 		}
 	}
 	Rooms.Sort([](const FPick& A, const FPick& B) { return A.Score > B.Score; });
-	if (Rooms.Num() > MaxRoomLights) { Rooms.SetNum(MaxRoomLights); }
-	Want.Append(Rooms);
+	// Only the strongest few are lit (each costs time on the graphics card); the light bounced off the walls
+	// below still counts the nearest 40, so a room does not darken with the limit.
+	if (Rooms.Num() > 40) { Rooms.SetNum(40); }
+	Want.Append(Rooms.GetData(), FMath::Min(Rooms.Num(), MaxRoomLights));
 	Want.Sort([](const FPick& A, const FPick& B) { return A.Score > B.Score; });
 
 	TMap<int32, int32> Slot;             // fixture -> the component already lighting it
@@ -254,6 +256,7 @@ void AHabersham4DGameMode::UpdateFixtureLights(bool bForce)
 	{
 		if (Keep.Contains(LightFixture[S])) { Slot.Add(LightFixture[S], S); } else { Free.Add(S); }
 	}
+	const int32 ShadowMax = bOutside && !Here.bInside ? MaxShadowLightsNight : MaxShadowLights;
 	for (int32 N = 0; N < Want.Num(); ++N)
 	{
 		const FFixture& F = Fixtures[Want[N].I];
@@ -292,7 +295,7 @@ void AHabersham4DGameMode::UpdateFixtureLights(bool bForce)
 			const FVector AimUE = HabershamCoords::DirToUE(F.Aim).GetSafeNormal();
 			L->SetWorldLocationAndRotation(HabershamCoords::ToUE(F.At), FRotationMatrix::MakeFromXY(FVector(0, 0, -1), -AimUE).ToQuat());
 		}
-		const bool bShadow = N < MaxShadowLights;
+		const bool bShadow = N < ShadowMax;
 		if (Lights[S]->CastShadows != bShadow) { Lights[S]->SetCastShadows(bShadow); }
 		if (!Lights[S]->IsVisible()) { Lights[S]->SetVisibility(true); }
 	}

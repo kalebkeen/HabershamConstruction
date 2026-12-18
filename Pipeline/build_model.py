@@ -192,18 +192,30 @@ for p in civil:
     if p[1] != 'insert' or not p[3][0].startswith('LAFX'): continue
     q = pts(p)[0]; n = p[3][0][5:]
     if X0 + 2 < q[0] < X1 - 2 and -Z1 < q[1] < -Z0: plant(*PLANTS[n], q); spots.append(q)
-# Asiatic jasmine in the hatched groundcover beds, 18 in on center, staggered (schedule: 1,013)
-S18, seen, jas = 18 * .0254, set(), 0
-for a in sorted(hat('LP-PATT-GRND'), key=area, reverse=True):
-    if not inlot(*a.mean(0)): continue
-    for j in range(int(a[:, 1].min() / (S18 * .866)), int(a[:, 1].max() / (S18 * .866)) + 2):
-        for i in range(int(a[:, 0].min() / S18) - 1, int(a[:, 0].max() / S18) + 2):
-            q = np.array([(i + .5 * (j % 2)) * S18, j * S18 * .866])
-            if (i, j) in seen or not inside(a, *q) or min((np.hypot(*(q - s)) for s in spots), default=9) < .28: continue
-            seen.add((i, j)); plant('TRAA', 24, 7, q); jas += 1
+# Asiatic jasmine in the hatched groundcover beds: the plant schedule's 1,013 (owner, 2026-12-18), spread evenly and staggered
+# over all of them. At the schedule's 18 in on center the beds would take about 2,450, so the plants stand farther apart.
+JASMINE, beds = 1013, [a for a in sorted(hat('LP-PATT-GRND'), key=area, reverse=True) if inlot(*a.mean(0))]
+def jasmine(S):
+    out = {}
+    for a in beds:
+        for j in range(int(a[:, 1].min() / (S * .866)) - 1, int(a[:, 1].max() / (S * .866)) + 2):
+            for i in range(int(a[:, 0].min() / S) - 1, int(a[:, 0].max() / S) + 2):
+                q = np.array([(i + .5 * (j % 2)) * S, j * S * .866])
+                if (i, j) not in out and inside(a, *q) and min((np.hypot(*(q - s)) for s in spots), default=9) >= .28: out[i, j] = q
+    return list(out.values())
+gap = 48 * .0254; row = jasmine(gap)
+while len(row) < JASMINE: gap -= .05 * .0254; row = jasmine(gap)
+skip = {round((k + .5) * len(row) / (len(row) - JASMINE)) for k in range(len(row) - JASMINE)}      # the few over the count, left out evenly
+row = [q for k, q in enumerate(row) if k not in skip]; jas = len(row)
+for q in row: plant('TRAA', 24, 7, q)
+print('jasmine spacing', round(gap / .0254, 1), 'in')
 print('plants', len(spots), 'jasmine', jas)
 for a in hat('L-MULCH-AREA'):
     if area(a) > 25 and inlot(*a.mean(0)): smesh('mulch', drape(a, .065), (.36, .25, .18, 1)); paved.append(a)
+# L100 hatches no mulch under about half of the jasmine beds; the owner wants it there too (2026-12-18), so it is marked assumed
+drawn = [a for a in hat('L-MULCH-AREA') if area(a) > 25 and inlot(*a.mean(0))]
+for a in beds:
+    if area(a) > 10 and not any(inside(m, *a.mean(0)) for m in drawn): smesh('mulch', drape(a, .065), (.36, .25, .18, 1)); R[-1]['trust'] = 'assumed'; paved.append(a)
 
 site_mep.build(smesh, one, inlot)
 

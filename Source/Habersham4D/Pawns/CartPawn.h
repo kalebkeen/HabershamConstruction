@@ -44,6 +44,10 @@ public:
 	void Setup(UStaticMesh* Mesh, UMaterialInterface* Material, const FVector& Ground, double YawDeg);
 	/** Drops the cart onto what is below it now (after the collision is rebuilt). */
 	void Settle();
+	/** Height (Unreal cm) of the ground or paving drawn at a point; set by the game mode. */
+	TFunction<double(const FVector&)> PavedZ;
+	/** False while the walking collision is not built for the date shown: only PavedZ is used. */
+	bool bCollisionReady = false;
 	void SetDriving(bool bOn);
 	bool IsDriving() const { return bDriving; }
 	/** Gas, reverse and steering from the keys (or a test): -1..1. */

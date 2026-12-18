@@ -243,12 +243,10 @@ def make_sky():
     m, path = fresh_material("M_Sky")
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
-    # A sky material: the atmosphere's aerial perspective (haze) is not laid over it. Without this
-    # the dome, 10 km out, came out a flat grey instead of Godot's sky and ground colors.
-    try:
-        m.set_editor_property("is_sky", True)
-    except Exception as ex:
-        log(f"could not mark M_Sky as a sky material: {ex}")
+    # NOT marked as a sky material (is_sky). With one in the scene, the sky light captures only the sky-marked
+    # meshes; the dome is kept out of that capture, so nothing was captured and shade went near black in the
+    # packaged program (the editor build kept a stale capture from its first frames, which hid it).
+    # The haze that once greyed the dome is off (SetAerialPespectiveViewDistanceScale 0, Habersham4DGameMode.cpp).
     cam = expr(m, unreal.MaterialExpressionCameraVectorWS, -700, 0)
     custom = expr(m, unreal.MaterialExpressionCustom, -300, 0, code=SKY_HLSL,
                   output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3, description="SkyGradient")
@@ -455,6 +453,8 @@ def make_map():
 import os
 if os.environ.get("ONLY") == "lights":      # just the light profiles, after a change to make_photometrics.py
     make_lights()
+elif os.environ.get("ONLY") == "sky":
+    make_sky()
 else:
     make_element()
     make_glass()

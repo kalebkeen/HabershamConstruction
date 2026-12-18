@@ -87,8 +87,9 @@ void AHabersham4DGameMode::BuildCarts()
 			const FVector P = D - Row * FVector::DotProduct(D, Row);
 			if (P.Size() > 0.05) { Nose = P.GetSafeNormal(); Out = P.Size(); }
 		}
-		// Nose in toward the charger, stopping just past the line of stub ups.
-		const FVector At = C + Nose * (Out + 0.15 - HalfLen);
+		// Nose in toward the charger, 45 cm past the line of stub ups (they stand beside the cart): the tail is clear of
+		// Structure D's gates and the nose of the condensers at buildings 12 and 13.
+		const FVector At = C + Nose * (Out + 0.45 - HalfLen);
 		FVector G(At.X, C.Y - 3.0, At.Z);
 		FVector Hit;
 		if (Ground && Ground->RayHit(FVector(At.X, C.Y - 0.3, At.Z), FVector(0, -1, 0), 20.0, Hit)) { G.Y = Hit.Y; }
@@ -96,6 +97,12 @@ void AHabersham4DGameMode::BuildCarts()
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		AHabershamCartPawn* Ca = GetWorld()->SpawnActor<AHabershamCartPawn>(AHabershamCartPawn::StaticClass(), HabershamCoords::ToUE(G), FRotator::ZeroRotator, SP);
 		if (!Ca) { continue; }
+		Ca->PavedZ = [this](const FVector& W)
+		{
+			const FVector D = HabershamCoords::FromUE(W);
+			if (!Ground || !Ground->IsBuilt()) { return W.Z; }
+			return HabershamCoords::ToUE(D.X, Reg->PavedTop(D.X, D.Z, Ground->HeightAt(D.X, D.Z)), D.Z).Z;
+		};
 		Ca->Setup(Mesh, Mat, HabershamCoords::ToUE(G), HabershamCoords::DirToUE(Nose).Rotation().Yaw);
 		Carts.Add(Ca);
 		CartLight.Add(I);
@@ -105,9 +112,12 @@ void AHabersham4DGameMode::BuildCarts()
 
 void AHabersham4DGameMode::SettleCarts()
 {
+	CartsT = T;
 	for (int32 K = 0; K < Carts.Num(); ++K)
 	{
-		if (K != Driving && Carts[K]) { Carts[K]->Settle(); }
+		if (!Carts[K]) { continue; }
+		Carts[K]->bCollisionReady = T == CollisionT;
+		if (K != Driving) { Carts[K]->Settle(); }
 	}
 }
 

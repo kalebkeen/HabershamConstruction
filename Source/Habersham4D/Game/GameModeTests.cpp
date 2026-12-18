@@ -21,6 +21,7 @@
 #include "Pawns/WalkPawn.h"
 #include "Game/HabershamPlayerController.h"
 #include "Pawns/CartPawn.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -1268,6 +1269,15 @@ void AHabersham4DGameMode::TestCarts()
 		if (NumCarts() < 7 || Apartments.Num() == 0) { EndTest(false); return; }
 		T = T1;
 		Refresh();
+		{
+			double Worst = 0.0;   // from the air, before any walking collision is built
+			for (int32 K = 0; K < NumCarts(); ++K)
+			{
+				const FVector L = Cart(K)->GetActorLocation();
+				Worst = FMath::Max(Worst, FMath::Abs(Cart(K)->FindComponentByClass<UStaticMeshComponent>()->Bounds.GetBox().Min.Z - Cart(K)->PavedZ(L)));
+			}
+			Check(Worst < 6.0, FString::Printf(TEXT("from the air, tires on the paving: within %.1f cm"), Worst));
+		}
 		EnterWalk(0, false);   // walking: the collision is built and the carts settle on it
 		TestWait = 5;
 		break;
@@ -1276,6 +1286,17 @@ void AHabersham4DGameMode::TestCarts()
 		int32 Shown = 0;
 		for (int32 K = 0; K < NumCarts(); ++K) { Shown += Cart(K)->IsHidden() ? 0 : 1; }
 		Check(Shown == NumCarts(), FString::Printf(TEXT("all shown once built: %d"), Shown));
+		double WorstTire = 0.0;   // the model's lowest point against the floor under the cart, cm
+		for (int32 K = 0; K < NumCarts(); ++K)
+		{
+			const FVector L = Cart(K)->GetActorLocation();
+			FHitResult Under;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(CartTest), false, Cart(K));
+			const bool bFloor = GetWorld()->LineTraceSingleByChannel(Under, L + FVector(0, 0, 90.0), L - FVector(0, 0, 400.0), ECC_Pawn, Q);
+			const double Bottom = Cart(K)->FindComponentByClass<UStaticMeshComponent>()->Bounds.GetBox().Min.Z;
+			WorstTire = FMath::Max(WorstTire, bFloor ? FMath::Abs(Bottom - FMath::Max(Under.ImpactPoint.Z, Cart(K)->PavedZ(L))) : 999.0);
+		}
+		Check(WorstTire < 6.0, FString::Printf(TEXT("tires on the floor: within %.1f cm"), WorstTire));
 		T = T0;
 		TickCarts(0.f);
 		Check(Cart(0)->IsHidden(), TEXT("hidden before the stalls are built"));

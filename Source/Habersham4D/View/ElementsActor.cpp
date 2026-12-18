@@ -784,6 +784,28 @@ FBox AHabershamElements::Bounds(const FString& Building) const
 	return Box;
 }
 
+double AHabershamElements::PavedTop(double X, double Z, double GroundY) const
+{
+	double Top = GroundY;
+	const FVector From(X, GroundY + 0.4, Z), End(X, GroundY, Z);
+	for (const auto& S : Sheets)
+	{
+		const int32 I = S.Key;
+		const FBox& B = Boxes[I];
+		if (!VisibleNow[I] || X < B.Min.X || X > B.Max.X || Z < B.Min.Z || Z > B.Max.Z || B.Max.Y <= Top || B.Min.Y > From.Y) { continue; }
+		const FTransform F(FQuat(FVector(0.0, 1.0, 0.0), FMath::DegreesToRadians(RotY[I])), Centers[I], Sizes[I]);
+		for (int32 K = 0; K + 2 < S.Value.Num(); K += 3)
+		{
+			FVector P, Nm;
+			if (FMath::SegmentTriangleIntersection(From, End, F.TransformPosition(FVector(S.Value[K])), F.TransformPosition(FVector(S.Value[K + 1])), F.TransformPosition(FVector(S.Value[K + 2])), P, Nm))
+			{
+				Top = FMath::Max(Top, P.Y);
+			}
+		}
+	}
+	return Top;
+}
+
 int32 AHabershamElements::Pick(const FVector& From, const FVector& Dir, double MaxDist) const
 {
 	int32 Best = -1;

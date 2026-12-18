@@ -20,6 +20,8 @@ AHabershamCartPawn::AHabershamCartPawn()
 	// The model's front is its +Y (the data's +z); turned to face the actor's +X.
 	Body->SetRelativeRotation(FRotator(0.0, -90.0, 0.0));
 	Body->SetRelativeScale3D(FVector(Width, Length, Height) / 100.0);
+	// The model is centered on its middle; the actor stands on the ground, at the bottom of the tires.
+	Body->SetRelativeLocation(FVector(0.0, 0.0, Height / 2.0));
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
 	Camera->SetUsingAbsoluteLocation(true);
@@ -48,11 +50,16 @@ bool AHabershamCartPawn::GroundAt(const FVector& Loc, double AtYaw, double& Z, d
 		const FVector W = Loc + F * ((K < 2 ? 0.5 : -0.5) * Wheelbase) + Rt * ((K % 2 == 0 ? -0.5 : 0.5) * Track);
 		FHitResult Hit;
 		// From a little above a curb's height down: a roof or a balcony overhead is never the ground.
-		if (GetWorld()->LineTraceSingleByChannel(Hit, W + FVector(0, 0, MaxStep + 60.0), W - FVector(0, 0, 400.0), ECC_Pawn, Q))
+		if (bCollisionReady && GetWorld()->LineTraceSingleByChannel(Hit, W + FVector(0, 0, MaxStep + 60.0), W - FVector(0, 0, 400.0), ECC_Pawn, Q))
 		{
-			H[K] = Hit.ImpactPoint.Z;
+			H[K] = PavedZ ? FMath::Max(Hit.ImpactPoint.Z, PavedZ(W)) : Hit.ImpactPoint.Z;   // paving has a thickness the collision leaves out
 			++Hits;
 			if (bCheckStep && H[K] > Loc.Z + MaxStep) { return false; }
+		}
+		else if (PavedZ)
+		{
+			H[K] = PavedZ(W);
+			++Hits;
 		}
 		else
 		{

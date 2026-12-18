@@ -458,6 +458,8 @@ TSharedRef<SWidget> SHabershamPanels::ConditionsPanel()
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[ Check(TEXT("Day and night pass while the timelapse plays"), [Gm]() { return Gm() && Gm()->bCycleDay; }, [Gm](bool B) { if (Gm()) { Gm()->bCycleDay = B; } }) ]
+		+ SVerticalBox::Slot().AutoHeight()
+		[ Check(TEXT("Faster picture, a little softer (R)"), [Gm]() { return Gm() && Gm()->bFastPicture; }, [Gm](bool B) { if (Gm()) { Gm()->SetFastPicture(B); } }) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 		[
 			SNew(SHorizontalBox)

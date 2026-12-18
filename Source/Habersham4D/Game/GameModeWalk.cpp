@@ -11,6 +11,7 @@
 #include "Engine/SkyLight.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -202,6 +203,8 @@ void AHabersham4DGameMode::ApplyLighting()
 		Sun->GetLightComponent()->SetIntensity(SunLux * SunK * (1.0f - 0.96f * GloomShown));
 		const FVector Shine = HabershamCoords::DirToUE(-SunNow.ToSun).GetSafeNormal();
 		if (!Shine.Equals(Sun->GetLightComponent()->GetForwardVector(), 1e-5)) { Sun->GetLightComponent()->SetWorldRotation(Shine.Rotation()); }
+		// The air's tint on sunlight (orange when low). The engine only does this for the atmosphere's own light.
+		if (Atmosphere) { Sun->GetLightComponent()->SetLightColor(Atmosphere->GetAtmosphereTransmitanceOnGroundAtPlanetTop(Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))); }
 	}
 	if (Sky) { Sky->GetLightComponent()->SetIntensity(SkyIntensity * AmbientK * (1.0f - 0.35f * GloomShown)); }
 	if (SkyDome)

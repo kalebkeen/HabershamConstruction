@@ -84,9 +84,9 @@ namespace
 	}
 }
 
-const TCHAR* AHabersham4DGameMode::OrbitHelp = TEXT("<help>Left-click an element to see its schedule links.  Right-drag to orbit, middle-drag to pan, wheel to zoom.  Space plays, arrow keys step a week.  H hides the panels, T the FPS counter.  Shift+I saves a bug shot and asks for a note for Claude, F5 reloads the scene.  L lists quantities, Z looks through the security cameras.</>");
-const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair, P changes its color, Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter.  Esc frees the mouse for the panels; Esc again for the overview.</>");
-const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at, P changes its color.  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
+const TCHAR* AHabersham4DGameMode::OrbitHelp = TEXT("<help>Left-click an element to see its schedule links.  Right-drag to orbit, middle-drag to pan, wheel to zoom.  Space plays, arrow keys step a week.  H hides the panels, T the FPS counter, R switches to a faster, softer picture.  Shift+I saves a bug shot and asks for a note for Claude, F5 reloads the scene.  L lists quantities, Z looks through the security cameras.</>");
+const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair, P changes its color, Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter, R switches to a faster, softer picture.  Esc frees the mouse for the panels; Esc again for the overview.</>");
+const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at, P changes its color.  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter, R a faster, softer picture.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
 
 const TArray<TPair<FString, double>>& AHabersham4DGameMode::Speeds()
 {
@@ -263,19 +263,36 @@ void AHabersham4DGameMode::MakeEnvironment()
 	if (UDirectionalLightComponent* L = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
 	{
 		L->SetIntensity(SunLux);
-		L->SetAtmosphereSunLight(true);
+		L->SetAtmosphereSunLight(false);   // SkySource below lights the atmosphere
 		L->SetDynamicShadowDistanceMovableLight(60000.0f);
 	}
 	Sun->FinishSpawning(SunXf);
 	// The light's default component rotation is combined with the spawn rotation, which turned the
 	// sun to a different direction (shadows fell the wrong way). Set the final rotation directly.
 	Sun->GetLightComponent()->SetWorldRotation(SunDir.Rotation());
+	// What lights the atmosphere, and so the color of the sky light's fill: the standard sun at any hour.
+	// ApplyLighting dims and tints by the clock itself; an atmosphere that followed the sun as well dimmed
+	// dawn and dusk twice. It is a thousandth of the sun (the sky luminance below makes up for it), so it
+	// lights nothing on the site.
+	constexpr float SkySourceScale = 0.001f;
+	ADirectionalLight* SkySource = W->SpawnActorDeferred<ADirectionalLight>(ADirectionalLight::StaticClass(), SunXf);
+	SkySource->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+	if (UDirectionalLightComponent* L = Cast<UDirectionalLightComponent>(SkySource->GetLightComponent()))
+	{
+		L->SetIntensity(SunLux * SkySourceScale);
+		L->SetAtmosphereSunLight(true);
+		L->SetCastShadows(false);
+		L->SetLightingChannels(false, false, false);
+	}
+	SkySource->FinishSpawning(SunXf);
+	SkySource->GetLightComponent()->SetWorldRotation(SunDir.Rotation());
 	ASkyAtmosphere* Atmos = W->SpawnActor<ASkyAtmosphere>();
 	if (USkyAtmosphereComponent* AC = Atmos ? Atmos->GetComponent() : nullptr)
 	{
+		Atmosphere = AC;
 		// The plain atmosphere left the sky, and so the sky light's fill, near black next to the
 		// sunlit ground; Godot fills shadows with a flat ambient of about 0.7 x the sun.
-		AC->SetSkyLuminanceFactor(FLinearColor(SkyLum, SkyLum, SkyLum));
+		AC->SetSkyLuminanceFactor(FLinearColor(SkyLum, SkyLum, SkyLum) * (1.0f / SkySourceScale));
 		// Godot draws no haze. The atmosphere's aerial perspective blended the far buildings, roofs
 		// and ground toward the bright sky in the overview (sheathing and framing turned white), so
 		// it is off by default. -aerial= (distance scale, 1 = Unreal's default) brings it back.
@@ -384,6 +401,30 @@ void AHabersham4DGameMode::MakeEnvironment()
 	bSkyShadow = SkyShadow != 0;
 	if (Sky) { Sky->GetLightComponent()->SetCastShadows(bSkyShadow); }
 	ApplyAntiAliasing();
+	ReadPicture();
+}
+
+void AHabersham4DGameMode::ReadPicture()
+{
+	bool bFast = false;
+	GConfig->GetBool(TEXT("Habersham4D"), TEXT("FastPicture"), bFast, GGameUserSettingsIni);
+	FString Arg;
+	if (FParse::Value(FCommandLine::Get(), TEXT("picture="), Arg)) { bFast = Arg == TEXT("fast"); }
+	SetFastPicture(bFast, false);
+}
+
+void AHabersham4DGameMode::SetFastPicture(bool bOn, bool bSave)
+{
+	bFastPicture = bOn;
+	if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+	{
+		V->Set(bOn ? 67.0f : 100.0f, ECVF_SetByCode);
+	}
+	if (bSave)
+	{
+		GConfig->SetBool(TEXT("Habersham4D"), TEXT("FastPicture"), bOn, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
 }
 
 void AHabersham4DGameMode::ApplyAntiAliasing()
@@ -744,6 +785,7 @@ void AHabersham4DGameMode::HandleKeys(AHabershamPlayerController* PC)
 	if (Pressed(EKeys::L)) { ToggleTakeoff(); }
 	if (Pressed(EKeys::Z)) { if (bShift) { ViewCamera(-1); } else { NextCamera(); } }
 	if (Pressed(EKeys::T)) { bShowFps = !bShowFps; }
+	if (Pressed(EKeys::R)) { SetFastPicture(!bFastPicture); ShowToast(bFastPicture ? TEXT("Faster picture (a little softer)") : TEXT("Full sharpness")); }
 	if (Pressed(EKeys::RightBracket)) { StepWeek(1); }
 	if (Pressed(EKeys::LeftBracket)) { StepWeek(-1); }
 	if (Pressed(EKeys::Period)) { SetHour(bSunClock ? Hour + 0.5 : Hour); ShowToast(ClockText(Hour)); }
@@ -936,6 +978,7 @@ void AHabersham4DGameMode::Refresh()
 	{
 		BuildCollision();
 	}
+	if (T != CartsT) { SettleCarts(); }
 	ShowActive();
 }
 
