@@ -262,7 +262,7 @@ namespace
 	}
 }
 
-void AHabersham4DGameMode::SaveBugShot()
+void AHabersham4DGameMode::SaveBugShot(bool bAskNote)
 {
 	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("bug_reports")));
 	IFileManager::Get().MakeDirectory(*Dir, true);
@@ -276,6 +276,18 @@ void AHabersham4DGameMode::SaveBugShot()
 	Info->SetStringField(TEXT("image"), FPaths::GetCleanFilename(Base) + TEXT(".png"));
 	const FString Json = PrettyJson(MakeShared<FJsonValueObject>(Info), 0) + TEXT("\n");
 	FFileHelper::SaveStringToFile(Json, *(Base + TEXT(".json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	if (bAskNote)
+	{
+		// The note box: the shot is saved already, and only a shot with a note goes to Claude.
+		NoteBase = Base;
+		NoteInfo = Info;
+		bNoteOpen = true;
+		++NoteSerial;
+		if (AHabershamPlayerController* PC = Controller())
+		{
+			if (PC->IsLookCaptured()) { PC->SetLookCaptured(false); }   // the mouse is needed for the buttons
+		}
+	}
 
 	// The frame comes back from the renderer a frame later; draw the cross on it and save it.
 	const FString Png = Base + TEXT(".png");
@@ -293,4 +305,46 @@ void AHabersham4DGameMode::SaveBugShot()
 		ShotHandle.Reset();
 	});
 	FScreenshotRequest::RequestScreenshot(Png, true, false);
+}
+
+void AHabersham4DGameMode::SubmitBugNote(const FString& Note)
+{
+	const FString Text = Note.TrimStartAndEnd();
+	if (!bNoteOpen || Text.IsEmpty())
+	{
+		CancelBugNote();
+		return;
+	}
+	bNoteOpen = false;
+	const FString Path = NoteBase + TEXT(".json");
+	const TSharedPtr<FJsonObject> Info = NoteInfo;
+	NoteInfo.Reset();
+	if (!Info.IsValid() || !FPaths::FileExists(Path))
+	{
+		ShowToast(TEXT("Could not add the note: ") + Path + TEXT(" is missing"));
+		return;
+	}
+	Info->SetStringField(TEXT("note"), Text);
+	// Written beside it and moved over, so the helper never reads half a file.
+	const FString Tmp = NoteBase + TEXT(".json.tmp");
+	if (!FFileHelper::SaveStringToFile(PrettyJson(MakeShared<FJsonValueObject>(Info), 0) + TEXT("\n"), *Tmp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
+		|| !IFileManager::Get().Move(*Path, *Tmp, true, true))
+	{
+		ShowToast(TEXT("Could not add the note to ") + Path);
+		return;
+	}
+	FBugRow Row;
+	Row.Base = NoteBase;
+	Row.Note = Text;
+	BugRows.Insert(Row, 0);
+	++BugSerial;
+	BugPollLeft = 0.0;
+	ShowToast(TEXT("Note sent to Claude"));
+}
+
+void AHabersham4DGameMode::CancelBugNote()
+{
+	if (bNoteOpen) { ShowToast(FString::Printf(TEXT("Bug shot saved without a note: %s"), *FPaths::GetBaseFilename(NoteBase))); }
+	bNoteOpen = false;
+	NoteInfo.Reset();
 }

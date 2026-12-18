@@ -5,6 +5,7 @@
 #include "HabershamHUD.generated.h"
 
 class SHabershamPanels;
+class SHabershamTools;
 
 /** Puts the Slate panels (SHabershamPanels, the port of hud.gd) over the game viewport. */
 UCLASS()
@@ -19,4 +20,5 @@ public:
 
 private:
 	TSharedPtr<SHabershamPanels> Panels;
+	TSharedPtr<SHabershamTools> Tools;
 };

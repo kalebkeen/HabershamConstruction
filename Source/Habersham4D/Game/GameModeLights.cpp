@@ -133,7 +133,7 @@ void AHabersham4DGameMode::BuildFixtures()
 		const int32* Ti = ByName.Find(Type);
 		if (!Ti) { ++FansNoLight; continue; }   // type X, emergency heads: dark until the power fails
 		F.Type = *Ti;
-		F.bOutside = Type == TEXT("A") || Type == TEXT("Q") || Type.StartsWith(TEXT("W"));
+		F.bOutside = Type == TEXT("A") || Type == TEXT("Q") || Type == TEXT("M") || Type.StartsWith(TEXT("W"));   // M: the cart stalls, on the photocell
 		const TArray<TSharedPtr<FJsonValue>>* DA = nullptr;
 		if ((*Lt)->TryGetArrayField(TEXT("dir"), DA) && DA->Num() >= 2)
 		{

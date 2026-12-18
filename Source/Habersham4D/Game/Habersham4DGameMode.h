@@ -10,6 +10,7 @@ class AHabershamElements;
 class AHabershamGround;
 class AHabershamOrbitPawn;
 class AHabershamWalkPawn;
+class AHabershamCartPawn;
 class AHabershamPlayerController;
 class ADirectionalLight;
 class AHabershamWeather;
@@ -67,6 +68,7 @@ public:
 	static const TCHAR* OrbitHelp;
 	static const TCHAR* FreeHelp;
 	static const TCHAR* WalkHelp;
+	static const TCHAR* CartHelp;
 
 	// ---- read by the panels. Rich text uses <b>, <grey>, <orange>, <cut>, <fill>, <help> tags.
 	FString Title;
@@ -132,8 +134,9 @@ public:
 	void EnterFree(bool bCaptureMouse);
 	void LeaveWalk();
 	void TogglePanels();
-	/** Saves the frame on screen (with a red cross at its center) and a .json of where the camera is. */
-	void SaveBugShot();
+	/** Saves the frame on screen (with a red cross at its center) and a .json of where the camera is,
+	 * then opens the bug note box (bAskNote false: the shot only, as the screenshot hook does). */
+	void SaveBugShot(bool bAskNote = true);
 	void SetHour(double NewHour);
 	void UseStandardLight();
 	void SetEvening(bool bOn) { bEvening = bOn; if (bOn) { bSunClock = false; } bDirty = true; }
@@ -155,6 +158,96 @@ public:
 	void SendTornado(int32 Ef);
 	void LightFire();
 	double TimeFraction() const { return T1 > T0 ? (T - T0) / (T1 - T0) : 0.0; }
+
+	// ---- tools (UI/HabershamTools reads these and calls the actions)
+	int32 SelectedRecord() const { return Engine.Selected; }
+	bool IsWalkingOrFree() const { return Walking >= 0 || bRoaming; }
+
+	/** Color picker (GameModeColors.cpp): P on what is in the crosshair, or Change color on a clicked element. */
+	bool bColorOpen = false;
+	int32 ColorRecord = -1;
+	int32 ColorScope = 0;                 // 0 this one, 1 all like it in the apartment, 2 in the building, 3 on the site
+	FLinearColor ColorHsv = FLinearColor(0.f, 0.f, 1.f, 1.f);   // hue (0-360), saturation, value
+	int32 ColorTargets = 0;               // records the current scope covers
+	FString ColorTitle;
+	FString ColorScopeLabel(int32 Scope) const;
+	bool ColorScopeAvailable(int32 Scope) const;
+	void OpenColorFor(int32 Record);
+	void CloseColor();
+	void SetColorScope(int32 Scope);
+	/** Paints the scope with this color (linear); Hsv keeps the wheel where the user put it. */
+	void ApplyColor(const FLinearColor& Linear, const FLinearColor& Hsv);
+	void ResetColor();                    // back to the plans' color, for the whole scope
+	int32 NumUserColors() const { return Engine.UserColors.Num(); }
+	FString UserColorsPath() const;
+	bool SaveUserColors() const;
+	int32 LoadUserColors();
+
+	/** Quantities (GameModeTakeoff.cpp): L, or the Quantities button. */
+	struct FTakeoffRow { FString Category; FString Label; int32 Count = 0; double Amount = 0.0; FString Unit; };
+	bool bTakeoffOpen = false;
+	int32 TakeoffScope = 1;               // 0 apartment, 1 building, 2 site
+	bool bTakeoffBuiltOnly = false;       // only what is in place on the current date
+	TArray<FTakeoffRow> TakeoffRows;
+	FString TakeoffTitle;
+	int32 TakeoffSerial = 0;              // bumped when the rows change
+	FString TakeoffUnit;                  // the apartment and building the scope uses
+	FString TakeoffBuilding;
+	void ToggleTakeoff();
+	void SetTakeoffScope(int32 Scope);
+	void SetTakeoffBuiltOnly(bool bOn);
+	void ComputeTakeoff();
+	/** Writes the rows to Saved/Takeoffs/<name>.csv; returns the path, or empty. */
+	FString ExportTakeoff();
+
+	/** Security cameras (GameModeCameras.cpp): Z looks through the next one, Shift+Z goes back. */
+	int32 NumCameras() const { return Cams.Num(); }
+	int32 CamViewing = -1;
+	bool bCamCoverage = false;
+	FString CamLabel;
+	void ViewCamera(int32 Index);         // -1: back to your own view
+	void NextCamera();
+	void SetCamCoverage(bool bOn);
+	/** Assumed camera (no submittal): a 4 MP bullet with a 2.8 mm lens. */
+	static constexpr double CamHFov = 102.0;      // degrees, horizontal
+	static constexpr double CamAspect = 16.0 / 9.0;
+	static constexpr double CamTilt = 15.0;       // degrees below level
+	static constexpr double CamIrRange = 30.0;    // meters of night vision
+	static constexpr double CamRange = 40.0;      // meters the coverage cone is drawn to
+
+	/** Bug notes (GameModeBugStatus.cpp): after Shift+I a box asks what is wrong. The note goes into the
+	 * shot's .json, and Scripts/bugwatch.bat hands it to Claude Code, which writes shot_<stamp>.status.json
+	 * as it works. The corner list shows this session's notes; F5 reloads the scene to see a fix. */
+	bool bNoteOpen = false;
+	FString NoteBase;                     // bug_reports/shot_<stamp>, without .json
+	TSharedPtr<FJsonObject> NoteInfo;     // what that .json holds, to write it again with the note
+	int32 NoteSerial = 0;                 // bumped each time the box opens (the box clears and takes the keys)
+	void SubmitBugNote(const FString& Note);   // empty: same as Cancel
+	void CancelBugNote();                 // the shot stays saved, without a note, and Claude leaves it alone
+	struct FBugRow { FString Base; FString Note; FString State; FString Summary; };
+	TArray<FBugRow> BugRows;              // newest first
+	int32 BugSerial = 0;                  // bumped when the rows change
+	void ClearBugRows() { BugRows.Reset(); ++BugSerial; }
+	static FString BugStateLabel(const FString& State);
+	/** Reads each row's status file again (every 2 s while there are rows). */
+	void PollBugStatus();
+	/** F5: loads the job data again by reopening the level, with the same date, view and level filter. */
+	void ReloadScene();
+	/** The command line for the reload: Original without its view and test arguments, then Repro. */
+	static FString ReloadCommandLine(const FString& Original, const FString& Repro);
+
+	/** Golf carts (GameModeCarts.cpp): one in each cart stall (under each type M light), shown once the stall
+	 * is built. E beside one while walking drives it; E or Esc gets out beside it. */
+	int32 NumCarts() const { return Carts.Num(); }
+	int32 Driving = -1;                   // the cart being driven
+	int32 CartNear = -1;                  // the cart close enough to get in
+	void EnterCart(int32 Index);
+	void ExitCart();
+	AHabershamCartPawn* Cart(int32 Index) const;
+
+	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
+	int32 MirrorActive = -1;
+	bool bMirrors = true;                 // -nomirrors turns them off
 
 private:
 	FString DataDir() const;
@@ -280,6 +373,58 @@ private:
 	TSharedPtr<FJsonObject> BugShotInfo();
 	TSharedPtr<FJsonObject> RecInfo(int32 I, const FVector& Eye) const;
 	void CameraView(FVector& Eye, FVector& Look, double& VFov) const;
+
+	// colors (GameModeColors.cpp)
+	TMap<FString, int32> RecordById;
+	TArray<int32> ColorTargetList;
+	double TakeoffT = -1.0;
+	double TakeoffWait = 0.0;
+	bool bColorsUnsaved = false;
+	double ColorSaveLeft = 0.0;
+	void BuildRecordIndex();
+	void FindColorTargets();
+	void TickColors(float DeltaSeconds);
+
+	// cameras (GameModeCameras.cpp)
+	struct FCam { int32 Record = -1; FVector At = FVector::ZeroVector; FVector Aim = FVector::ZeroVector; FString Building; };
+	TArray<FCam> Cams;
+	UPROPERTY()
+	TObjectPtr<class ACameraActor> CamActor;
+	UPROPERTY()
+	TObjectPtr<class UProceduralMeshComponent> CamMesh;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> CamMat;
+	bool bCamMeshDirty = true;
+	double CamMeshT = -1.0;
+	void BuildCameras();
+	void TickCameras(float DeltaSeconds);
+	void TickBugStatus(float DeltaSeconds);
+	void BuildCarts();
+	void TickCarts(float DeltaSeconds);
+	void SettleCarts();
+	UPROPERTY()
+	TArray<TObjectPtr<AHabershamCartPawn>> Carts;
+	TArray<int32> CartLight;              // the type M light record over each cart's stall
+	double BugPollLeft = 0.0;
+	void BuildCoverage();
+	double RayHitDistance(const FVector& From, const FVector& Dir, double MaxDist) const;
+
+	// mirrors (GameModeMirrors.cpp)
+	TArray<int32> MirrorRecords;
+	UPROPERTY()
+	TObjectPtr<class APlanarReflection> Reflection;
+	void BuildMirrors();
+	void TickMirrors(float DeltaSeconds);
+	void SetReflection(int32 Record);
+
+	void TestMirrors();
+	void TestColors();
+	void TestTakeoff();
+	void TestCameras();
+	void TestBugNote();
+	void TestBugStatus();
+	void TestReload();
+	void TestCarts();
 
 	// automated tests and shot lists (GameModeTests.cpp): -test=smoke|freecam|grades, -shotlist=<json> -out=<folder>
 	void ReadTestArgs();

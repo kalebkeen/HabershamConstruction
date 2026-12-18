@@ -5,6 +5,7 @@
 #include "View/GlbMeshes.h"
 #include "Sim/FourD.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -490,7 +491,17 @@ void AHabershamElements::Build()
 	{
 		const FGroup& G = Groups[Key];
 		const FString CompName = FString::Printf(TEXT("B%04d_%s"), Batches.Num(), *Key.Replace(TEXT("|"), TEXT("_")).Replace(TEXT("."), TEXT("_")).Replace(TEXT(" "), TEXT("_")).Replace(TEXT(":"), TEXT("_")));
-		UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this, *CompName);
+		// Plants draw as foliage: the hierarchical component picks the near or far model (GlbMeshes, LOD 1) for each
+		// small cluster of plants, and groundcover and shrubs stop drawing far away (heights in meters).
+		const bool bPlant = G.Mesh.StartsWith(TEXT("asset:plant_"));
+		UInstancedStaticMeshComponent* ISM = bPlant ? NewObject<UHierarchicalInstancedStaticMeshComponent>(this, *CompName)
+			: NewObject<UInstancedStaticMeshComponent>(this, *CompName);
+		if (bPlant && G.Slots.Num() > 0)
+		{
+			const double H = Sizes[G.Slots[0]].Y;
+			if (H < 0.3) { ISM->SetCullDistances(12000, 15000); }        // groundcover: gone past about 150 m
+			else if (H < 1.5) { ISM->SetCullDistances(25000, 30000); }   // shrubs: past about 300 m
+		}
 		ISM->SetupAttachment(Root);
 		ISM->SetMobility(EComponentMobility::Movable);
 		ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -848,6 +859,12 @@ void AHabershamElements::BuildCollision(const TSet<FString>& CollideCategories)
 	}
 	CollisionBoxes->AddInstances(X, false, true);
 	UE_LOG(LogHabersham, Log, TEXT("Walk collision: %d boxes"), X.Num());
+}
+
+UStaticMesh* AHabershamElements::ModelMesh(const FString& Name, UMaterialInterface*& Material)
+{
+	Material = MaterialFor(TEXT("unlit"), TEXT("golf_carts"));
+	return AssetMesh(Name);
 }
 
 void AHabershamElements::ClearCollision()

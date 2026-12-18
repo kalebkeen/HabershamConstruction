@@ -93,6 +93,9 @@ public:
 	 * tiles would leave gaps). Rebuilt when the date changes while walking.
 	 */
 	void BuildCollision(const TSet<FString>& CollideCategories);
+	/** A model from the fixture folder for an actor of the game's own (the golf carts), with the material the
+	 *  fixtures without glow use. Null when the file is missing. */
+	UStaticMesh* ModelMesh(const FString& Name, UMaterialInterface*& Material);
 	void ClearCollision();
 	int32 NumCollisionBoxes() const;
 

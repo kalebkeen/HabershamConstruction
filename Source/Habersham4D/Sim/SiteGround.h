@@ -52,6 +52,8 @@ public:
 	/** How far the red / blue tint goes toward full color (Godot 0.8; Unreal's lighting needs more). -cutfill= tunes it. */
 	float CutFillStrength = 0.95f;
 	bool bShowGrades = false;
+	/** The zoysia tuft model (grass_tuft_v2.glb in the fixtures); set before Build. Empty or -no-grass: no blades. */
+	FString TuftModel;
 
 private:
 	struct FSection
@@ -69,6 +71,8 @@ private:
 	void UpdateSection(int32 Index, const FSection& S, bool bCreate);
 	void SetBlend(double B, bool bForce = false);
 	void BuildOverlay(const TArray<TSharedPtr<FJsonValue>>* Floors);
+	/** Grass blades on the sod: tufts scattered over the lawn, drawn near the camera only. */
+	void BuildGrass(const TArray<uint8>& Lawn);
 	void UpdateStakes();
 	void DrawContours();
 	FVector Pt(int32 I, int32 J, double Lift) const;
@@ -87,6 +91,8 @@ private:
 	TArray<FGrading> Grading;
 	FSection GroundSection;
 	FSection LawnSection;
+	bool bLawnShown = false;
+	bool bGroundHidden = false;
 
 	struct FSpot { double X; double Z; double Ft; FString Label; };   // Ft is the ground there: a top of curb's label is 0.5 higher
 	/** Contour segments (data frame, 6 cm over the finished grade) and whether each is a 5 ft line. */
@@ -104,6 +110,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> CollisionMesh;
+
+	UPROPERTY()
+	TObjectPtr<class UHierarchicalInstancedStaticMeshComponent> Grass;
 
 	UPROPERTY()
 	TObjectPtr<ULineBatchComponent> Contours;

@@ -35,6 +35,55 @@ class Builder:
         s.e.append(dict(level=level, category=cat, shape='box', c=tuple(c), size=(z[0], z[2], z[1]), rot=0, fixture=n, **k))
 
 def groups_of(part, colors=COL): return [(t, colors.get(m, (.8, .8, .8, 1))) for m, t in part['tris'].items()]
+
+
+def seat_windows(parts, W, D):
+    """The architect's model sets each gable-end window inside out and one opening width along the wall from its
+    rough opening (the Sill_ part under it), so the opening stood empty and the window straddled the bedroom wall.
+    Mirrors those windows through the wall and centers them on their opening, standing as far into the room as the
+    model's own long-wall windows do. Returns the parts, with fixed copies in place of the misplaced windows."""
+    sills = [bb(p) for p in parts if p['name'].startswith('Sill_')]
+    wins = [p for p in parts if p['name'].startswith('Window')]
+    def geo(p):
+        mn, mx = bb(p); ax = 0 if mx[0] - mn[0] < mx[1] - mn[1] else 1; al = 1 - ax
+        inward = 1 if (mn[ax] + mx[ax]) / 2 < (W if ax == 0 else D) / 2 else -1
+        return mn, mx, ax, al, inward
+    def facing(w, s, ax, al): return abs((w[0][ax] + w[1][ax]) / 2 - (s[0][ax] + s[1][ax]) / 2) < .3 and s[1][al] - s[0][al] < s[1][ax] - s[0][ax] + 3
+    seated, wrong = [], []
+    for p in wins:
+        mn, mx, ax, al, inward = geo(p); c = (mn[al] + mx[al]) / 2
+        hit = [s for s in sills if (s[1][ax] - s[0][ax]) < .3 and facing((mn, mx), s, ax, al) and abs((s[0][al] + s[1][al]) / 2 - c) < .05]
+        (seated if hit else wrong).append(p)
+    if not wrong: return parts
+    # how far the correctly set windows stand into the room past the rough opening's inner face
+    proud = []
+    for p in seated:
+        mn, mx, ax, al, inward = geo(p)
+        for s in sills:
+            if s[1][ax] - s[0][ax] < .3 and facing((mn, mx), s, ax, al) and abs((s[0][al] + s[1][al]) / 2 - (mn[al] + mx[al]) / 2) < .05:
+                proud.append((mx[ax] - s[1][ax]) if inward < 0 else (s[0][ax] - mn[ax]))
+    room = float(np.median(proud)) if proud else .038
+    taken = set()
+    fixed = {}
+    for p in wrong:
+        mn, mx, ax, al, inward = geo(p); c = (mn[al] + mx[al]) / 2; span = mx[al] - mn[al]
+        cand = [s for s in sills if s[1][ax] - s[0][ax] < .3 and facing((mn, mx), s, ax, al) and id(s) not in taken
+                and abs((s[1][al] - s[0][al]) - (span - .216)) < .04 and abs(abs((s[0][al] + s[1][al]) / 2 - c) - (s[1][al] - s[0][al])) < .05]
+        if len(cand) != 1: continue
+        s = cand[0]; taken.add(id(s))
+        sc = (s[0][al] + s[1][al]) / 2
+        inner = s[1][ax] if inward < 0 else s[0][ax]       # the opening's room-side face
+        face = inner - inward * room                          # where the window's room-side face goes
+        mid = (mn[ax] + mx[ax]) / 2; depth = mx[ax] - mn[ax]
+        target = face + inward * depth / 2                    # the window's new center through the wall
+        def move(t):
+            t = np.array(t, float); q = t.reshape(-1, 3)
+            q[:, ax] = 2 * mid - q[:, ax]                     # inside out -> right way round
+            q[:, ax] += target - mid
+            q[:, al] += sc - c
+            return t[:, ::-1] if t.ndim == 3 else t          # mirrored: keep the triangles facing out
+        fixed[id(p)] = dict(p, tris={m: move(t) for m, t in p['tris'].items()})
+    return [fixed.get(id(p), p) for p in parts]
 def bb(part):
     a = np.concatenate([t.reshape(-1, 3) for t in part['tris'].values()]); return a.min(0), a.max(0)
 def split(a0, a1, step):
@@ -141,13 +190,21 @@ def build(model, doors, store, appendage=None):
         for r, ar in ins.items():
             carpet = 12 < ar < 14.5 or 2.6 < ar < 3.06        # bedrooms and walk-in closets, sheets A2.0 and A2.1
             rooms.append((F.cent[r], ar, carpet))
-            for x0, y0, x1, y1 in F.rects(F.room == r):
+            M = F.room == r
+            for x0, y0, x1, y1 in F.rects(M):
                 n = max(1, round((y1 - y0) / .61))
                 for k in range(n):
                     y = y0 + (k + .5) * (y1 - y0) / n; s.box(L, 'hat_channel', x0, y - .032, F.ceil - .019, x1, y + .032, F.ceil, trust='plans', tags=['ceiling'])
                 s.box(L, 'drywall', x0, y0, F.ceil - .019 - GYP, x1, y1, F.ceil - .019, trust='plans', tags=['ceiling'])
                 t = .011 if carpet else .006
-                s.box(L, 'carpet' if carpet else 'floor_finish', x0 + .016, y0 + .016, z0, x1 - .016, y1 - .016, z0 + t, trust='plans')
+                # inset only at edges that border a wall, not a seam between two rects of the same room's cover
+                i0, i1 = np.searchsorted(F.xs, x0), np.searchsorted(F.xs, x1)
+                j0, j1 = np.searchsorted(F.ys, y0), np.searchsorted(F.ys, y1)
+                gx0 = 0.0 if i0 > 0 and M[i0 - 1, j0:j1].all() else .016
+                gx1 = 0.0 if i1 < M.shape[0] and M[i1, j0:j1].all() else .016
+                gy0 = 0.0 if j0 > 0 and M[i0:i1, j0 - 1].all() else .016
+                gy1 = 0.0 if j1 < M.shape[1] and M[i0:i1, j1].all() else .016
+                s.box(L, 'carpet' if carpet else 'floor_finish', x0 + gx0, y0 + gy0, z0, x1 - gx1, y1 - gy1, z0 + t, trust='plans')
         info['rooms'][lv] = rooms; info.setdefault('levels', {})[lv] = (z0, F.ceil)
         # --- interior and Building 7 entry doors at the model's doorways, hung as the plan shows
         ways = doors.get(lv, [])

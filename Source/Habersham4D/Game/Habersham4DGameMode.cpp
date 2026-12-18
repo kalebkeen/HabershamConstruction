@@ -84,9 +84,9 @@ namespace
 	}
 }
 
-const TCHAR* AHabersham4DGameMode::OrbitHelp = TEXT("<help>Left-click an element to see its schedule links.  Right-drag to orbit, middle-drag to pan, wheel to zoom.  Space plays, arrow keys step a week.  H hides the panels, T the FPS counter.  Shift+I saves a bug shot.</>");
-const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair, Shift+I saves a bug shot.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter.  Esc frees the mouse for the panels; Esc again for the overview.</>");
-const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door.  I inspects what you are looking at.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter.  Shift+I saves a bug shot.  Esc frees the mouse; Esc again leaves.</>");
+const TCHAR* AHabersham4DGameMode::OrbitHelp = TEXT("<help>Left-click an element to see its schedule links.  Right-drag to orbit, middle-drag to pan, wheel to zoom.  Space plays, arrow keys step a week.  H hides the panels, T the FPS counter.  Shift+I saves a bug shot and asks for a note for Claude, F5 reloads the scene.  L lists quantities, Z looks through the security cameras.</>");
+const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair, P changes its color, Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter.  Esc frees the mouse for the panels; Esc again for the overview.</>");
+const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at, P changes its color.  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
 
 const TArray<TPair<FString, double>>& AHabersham4DGameMode::Speeds()
 {
@@ -164,6 +164,7 @@ void AHabersham4DGameMode::StartPlay()
 	if (Reg->Meta.IsValid() && Reg->Meta->TryGetObjectField(TEXT("terrain"), Terrain))
 	{
 		FParse::Value(FCommandLine::Get(), TEXT("cutfill="), Ground->CutFillStrength);
+		Ground->TuftModel = FPaths::Combine(Reg->FixtureDir, TEXT("grass_tuft_v2.glb"));
 		Ground->Build(*Terrain);
 		AHabershamGround* G = Ground;
 		Reg->DrapeHeight = [G](double X, double Z) { return G->DesignAt(X, Z); };
@@ -216,6 +217,11 @@ void AHabersham4DGameMode::StartPlay()
 	BuildDoors();
 	BuildFixtures();
 	BuildWeather();
+	BuildRecordIndex();
+	if (const int32 Picked = LoadUserColors()) { UE_LOG(LogHabersham, Log, TEXT("Picked colors: %d"), Picked); }
+	BuildMirrors();
+	BuildCameras();
+	BuildCarts();
 
 	const FVector2D R = Store.RangeFor(FScheduleStore::EMode::Actual);
 	T0 = R.X;
@@ -676,6 +682,16 @@ void AHabersham4DGameMode::Tick(float DeltaSeconds)
 	TickDoors(DeltaSeconds);
 	TickLights(DeltaSeconds);
 	TickWeather(DeltaSeconds);
+	TickColors(DeltaSeconds);
+	TickMirrors(DeltaSeconds);
+	TickCameras(DeltaSeconds);
+	TickBugStatus(DeltaSeconds);
+	TickCarts(DeltaSeconds);
+	if (bTakeoffOpen && bTakeoffBuiltOnly && T != TakeoffT)
+	{
+		TakeoffWait -= DeltaSeconds;
+		if (TakeoffWait <= 0.0) { TakeoffT = T; TakeoffWait = 0.5; ComputeTakeoff(); }
+	}
 	UpdateHeader();
 	if (IsTesting()) { TickTests(); }
 	if (ToastLeft > 0.0)
@@ -692,7 +708,7 @@ void AHabersham4DGameMode::Tick(float DeltaSeconds)
 		++ShotFrames;
 		if (bBugShotHook && ShotFrames == 100)   // test hook: also save a Shift+I bug shot
 		{
-			SaveBugShot();
+			SaveBugShot(false);
 		}
 		// Give Lumen and the sky capture time to settle before the shot, and wait for shaders still
 		// compiling (a material used for the first time, such as the labels after make_assets, was
@@ -717,20 +733,37 @@ void AHabersham4DGameMode::HandleKeys(AHabershamPlayerController* PC)
 {
 	auto Pressed = [PC](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
 	const bool bShift = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+	if (bNoteOpen) { return; }   // the note box has the keys: typing must not work the shortcuts
 	if (Pressed(EKeys::I) && bShift)
 	{
 		SaveBugShot();
 		return;
 	}
+	if (Pressed(EKeys::F5)) { ReloadScene(); return; }
 	if (Pressed(EKeys::H)) { TogglePanels(); }
+	if (Pressed(EKeys::L)) { ToggleTakeoff(); }
+	if (Pressed(EKeys::Z)) { if (bShift) { ViewCamera(-1); } else { NextCamera(); } }
 	if (Pressed(EKeys::T)) { bShowFps = !bShowFps; }
 	if (Pressed(EKeys::RightBracket)) { StepWeek(1); }
 	if (Pressed(EKeys::LeftBracket)) { StepWeek(-1); }
 	if (Pressed(EKeys::Period)) { SetHour(bSunClock ? Hour + 0.5 : Hour); ShowToast(ClockText(Hour)); }
 	if (Pressed(EKeys::Comma)) { SetHour(bSunClock ? Hour - 0.5 : Hour); ShowToast(ClockText(Hour)); }
+	if (Driving >= 0)
+	{
+		if (Pressed(EKeys::E) || Pressed(EKeys::Escape)) { ExitCart(); }   // the cart reads its own driving keys
+		return;
+	}
 	if (Walking >= 0 || bRoaming)
 	{
+		if (Pressed(EKeys::E) && !Walker->bFlying && CartNear >= 0) { EnterCart(CartNear); return; }
 		if (Pressed(EKeys::O) || (Pressed(EKeys::E) && !Walker->bFlying)) { UseDoor(DoorAimed); }
+		if (Pressed(EKeys::P) && PC->PlayerCameraManager)
+		{
+			// Color what is in the crosshair: 8 m when walking, any distance in free cam.
+			const FVector From = HabershamCoords::FromUE(PC->PlayerCameraManager->GetCameraLocation());
+			const FVector Dir = HabershamCoords::DirFromUE(PC->PlayerCameraManager->GetCameraRotation().Vector()).GetSafeNormal();
+			OpenColorFor(Reg->Pick(From, Dir, Walker->bFlying ? 1e9 : 8.0));
+		}
 		if (Pressed(EKeys::I) && PC->PlayerCameraManager)
 		{
 			// What is in the crosshair: 8 m when walking, any distance in free cam.

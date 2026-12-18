@@ -239,6 +239,7 @@ meta = dict(project='Habersham Row Phase 2', units='meters', up_axis='y', origin
             terrain=dict(origin_m=[X0, Z0], cell_m=CELL, nx=nx, nz=nz, heights_m=[round(float(v), 3) for v in HF.ravel()], existing_m=[round(float(v), 3) for v in HE.ravel()], lawn=np.packbits(lawn.ravel().astype(np.uint8)).tolist(),
                          lawn_activities=[], grading=[], datum_ft=DATUM, spots=[], floor_levels=[[round(float(footp[b].mean(0)[0]), 2), round(float(-footp[b].mean(0)[1]), 2), FFE[b], b] for b in FFE]),
             note="Walls, doors, windows, roofs, stairs and balconies from the architect's SketchUp models; site from the civil drawing; structures A to D from their sheets. Trust on each record: model, plans or assumed.")
+import door_hardware; door_hardware.apply(R)      # door, frame and entry door model names (Pipeline/blender/doors.py)
 json.dump(dict(meta=meta, elements=R), open(sys.argv[1], 'w'))
 print(len(R), 'records', len(store.seen), 'models', store.tris, 'model triangles', len(apartments), 'apartments; height', HF.min().round(2), HF.max().round(2), 'cut/fill', (HF - HE).min().round(2), (HF - HE).max().round(2))
 print(dict(collections.Counter(r['category'] for r in R)))

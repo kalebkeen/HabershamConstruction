@@ -1,22 +1,30 @@
 {
  "activities": 3195,
  "by_task_type": {
-  "construct": 1052,
-  "detail": 619,
+  "construct": 1260,
   "deliver": 513,
   "inspect": 487,
-  "unclassified": 131,
+  "detail": 438,
+  "finish": 123,
   "punch": 99,
-  "finish": 96,
   "clean": 81,
+  "unclassified": 77,
   "prep": 77,
   "admin": 18,
   "milestone": 18,
   "grading": 4
  },
- "construct_or_finish": 1148,
+ "construct_or_finish": 1383,
  "construct_or_finish_linked": 1127,
  "construct_or_finish_unlinked": [
+  {
+   "uid": 134,
+   "building": "A15",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Electrical Rough & Trim",
+   "category": "struct_lights;struct_electric"
+  },
   {
    "uid": 137,
    "building": "B15",
@@ -24,6 +32,62 @@
    "floor": null,
    "name": "Layout & Footings",
    "category": "struct_footing"
+  },
+  {
+   "uid": 3304,
+   "building": "M15",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Electric Trim out",
+   "category": "struct_lights;struct_electric"
+  },
+  {
+   "uid": 3303,
+   "building": "M15",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "HVAC Trim out",
+   "category": "struct_hvac"
+  },
+  {
+   "uid": 3316,
+   "building": "M15",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Install CCTV",
+   "category": "struct_cctv"
+  },
+  {
+   "uid": 3338,
+   "building": "M14",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Electric Trim out",
+   "category": "struct_lights;struct_electric"
+  },
+  {
+   "uid": 3339,
+   "building": "M14",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "HVAC Trim out",
+   "category": "struct_hvac"
+  },
+  {
+   "uid": 3343,
+   "building": "M14",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Install CCTV",
+   "category": "struct_cctv"
+  },
+  {
+   "uid": 6223,
+   "building": "A12",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Electrical Rough & Trim",
+   "category": "struct_lights;struct_electric"
   },
   {
    "uid": 6263,
@@ -42,12 +106,156 @@
    "category": "struct_footing"
   },
   {
+   "uid": 150,
+   "building": "C",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Electrical Rough & Trim",
+   "category": "struct_lights;struct_electric"
+  },
+  {
+   "uid": 158,
+   "building": "D",
+   "zone": "STRUCTURE",
+   "floor": null,
+   "name": "Electrical Rough & Trim",
+   "category": "struct_lights;struct_electric"
+  },
+  {
+   "uid": 5948,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 5950,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 5951,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 5952,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 5953,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 5967,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 5968,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5969,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 6000,
    "building": "15",
    "zone": "FLOOR",
    "floor": 2,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 6041,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 6043,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 6044,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 6045,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 6046,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 6060,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 6061,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 6062,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
   },
   {
    "uid": 6093,
@@ -58,12 +266,212 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 6134,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 6136,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 6137,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 6138,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 6139,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 6153,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 6154,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 6155,
+   "building": "15",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 6188,
+   "building": "15",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
+  },
+  {
+   "uid": 5594,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 5596,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 5597,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 5598,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 5599,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 5613,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 5614,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5615,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 5646,
    "building": "14",
    "zone": "FLOOR",
    "floor": 2,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 5687,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 5689,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 5690,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 5691,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 5692,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 5706,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 5707,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5708,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
   },
   {
    "uid": 5739,
@@ -74,12 +482,212 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 5780,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 5782,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 5783,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 5784,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 5785,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 5799,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 5800,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5801,
+   "building": "14",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 5834,
+   "building": "14",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
+  },
+  {
+   "uid": 5240,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 5242,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 5243,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 5244,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 5245,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 5259,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 5260,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5261,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 5292,
    "building": "13",
    "zone": "FLOOR",
    "floor": 2,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 5333,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 5335,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 5336,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 5337,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 5338,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 5352,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 5353,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5354,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
   },
   {
    "uid": 5385,
@@ -90,12 +698,212 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 5426,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 5428,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 5429,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 5430,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 5431,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 5445,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 5446,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5447,
+   "building": "13",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 5480,
+   "building": "13",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
+  },
+  {
+   "uid": 4886,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4888,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4889,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4890,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4891,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4905,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4906,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 4907,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 4938,
    "building": "12",
    "zone": "FLOOR",
    "floor": 2,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 4979,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4981,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4982,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4983,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4984,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4998,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4999,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5000,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
   },
   {
    "uid": 5031,
@@ -106,12 +914,212 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 5072,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 5074,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 5075,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 5076,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 5077,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 5091,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 5092,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 5093,
+   "building": "12",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 5126,
+   "building": "12",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
+  },
+  {
+   "uid": 4532,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4534,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4535,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4536,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4537,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4551,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4552,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 4553,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 4584,
    "building": "11",
    "zone": "FLOOR",
    "floor": 2,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 4625,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4627,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4628,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4629,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4630,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4644,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4645,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 4646,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
   },
   {
    "uid": 4677,
@@ -122,12 +1130,212 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 4718,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4720,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4721,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4722,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4723,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4737,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4738,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 4739,
+   "building": "11",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 4772,
+   "building": "11",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
+  },
+  {
+   "uid": 4178,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4180,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4181,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4182,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4183,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4197,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4198,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 4199,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 4230,
    "building": "10",
    "zone": "FLOOR",
    "floor": 2,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 4271,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4273,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4274,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4275,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4276,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4290,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4291,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 4292,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
   },
   {
    "uid": 4323,
@@ -138,12 +1346,212 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 4364,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4366,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4367,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4368,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4369,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4383,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4384,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 4385,
+   "building": "10",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 4418,
+   "building": "10",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
+  },
+  {
+   "uid": 3824,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 3826,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 3827,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 3828,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 3829,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 3843,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 3844,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 3845,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 3876,
    "building": "9",
    "zone": "FLOOR",
    "floor": 2,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 3917,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 3919,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 3920,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 3921,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 3922,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 3936,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 3937,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 3938,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
   },
   {
    "uid": 3969,
@@ -154,12 +1562,212 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 4010,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 4012,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 4013,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 4014,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 4015,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 4029,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 4030,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 4031,
+   "building": "9",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 4064,
+   "building": "9",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
+  },
+  {
+   "uid": 3470,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 3472,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 3473,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 3474,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 3475,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 3489,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 3490,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 3491,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 3522,
    "building": "8",
    "zone": "FLOOR",
    "floor": 2,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 3563,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 3565,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 3566,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 3567,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 3568,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 3582,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 3583,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 3584,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
   },
   {
    "uid": 3615,
@@ -170,6 +1778,142 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 3656,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 3658,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 3659,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 3660,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 3661,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 3675,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 3676,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 3677,
+   "building": "8",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 3710,
+   "building": "8",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
+  },
+  {
+   "uid": 3251,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 3253,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 3254,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 3255,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 3256,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 3270,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 3271,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 3272,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 1,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 3120,
    "building": "7",
    "zone": "FLOOR",
@@ -178,12 +1922,148 @@
    "category": "sprinkler_piping"
   },
   {
+   "uid": 3160,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 3162,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 3163,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 3164,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 3165,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 3179,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 3180,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 3181,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 2,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
    "uid": 222,
    "building": "7",
    "zone": "FLOOR",
    "floor": 3,
    "name": "Fire Sprinkler R/I",
    "category": "sprinkler_piping"
+  },
+  {
+   "uid": 250,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Paint Trim & Doors",
+   "category": "baseboard;base_shoe"
+  },
+  {
+   "uid": 272,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Toilet Paper Holders",
+   "category": "paper_holders"
+  },
+  {
+   "uid": 273,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Towel Bar/Rings",
+   "category": "towel_bars"
+  },
+  {
+   "uid": 274,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Shower Rods",
+   "category": "shower_rods"
+  },
+  {
+   "uid": 275,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Grab Bars",
+   "category": "grab_bars"
+  },
+  {
+   "uid": 267,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Base Shoe",
+   "category": "base_shoe"
+  },
+  {
+   "uid": 266,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Install Wire Shelving",
+   "category": "closet_shelving"
+  },
+  {
+   "uid": 280,
+   "building": "7",
+   "zone": "FLOOR",
+   "floor": 3,
+   "name": "Installation of Window Blinds",
+   "category": "blinds"
+  },
+  {
+   "uid": 481,
+   "building": "7",
+   "zone": "EXTERIOR",
+   "floor": null,
+   "name": "Install Attic Access Door",
+   "category": "attic_access"
   }
  ],
  "elements": 66936,
@@ -193,11 +2073,9 @@
   "Beaufort County Building Permit",
   "Compaction Test (Building Pad)",
   "Compaction Test (Footings)",
-  "Install Shower Rods",
   "Notice of Intent / SWPPP Approval",
   "Notice to Proceed",
   "Owner Texture Approval",
-  "Paint Trim & Doors",
   "Permits In Hand",
   "Verify MEP Layout"
  ]

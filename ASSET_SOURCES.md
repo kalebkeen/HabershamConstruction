@@ -10,9 +10,14 @@ A search found no free model of the submitted appliances, fixtures or plant vari
 | Bath and kitchen fixtures | ProFlo PF1501WH and PF1503WH toilets, Sterling 71340122, 72480100 and 62070115, Pfister faucets and shower trim, Bradford White RE240L6 | Phase 2 fixture submittal, Nov 4, 2026 |
 | Cabinets | 24 sizes, recessed panel, Dover White | Sheets A6.0 to A6.2 and G1.1 |
 | Plants | 19 species | Planting schedule, sheets L100, L101, L200 |
-| Other models | Doors, windows, lights, gutters, condenser, site items: the earlier geometry saved as v2 files, not rebuilt | Architect's models and plans |
+| Windows and patio doors | Andersen 200 Series double hung, 4 over 4 simulated divided lites with shadow bar, locks, lift handles, opening control devices, half screen; exterior and interior trim. Fiberglass French patio doors, 3/4 glass with divided lites, raised panel, satin nickel lever and deadbolt, ADA threshold. One model for each opening shape in the architect's model, fitted to it | Window and door schedules and details A5.4, A5.5; WOCD submittal (Phase 1) |
+| Doors | Masonite Riverside 5-panel interior doors (lever on floor 1, knob on floors 2 and 3), steel 2-panel unit entry doors in each building's color with the Saffire LX-D reader deadbolt, viewer and hinges, door frames with 1x4/1x6 casing, entry frames with the breezeway trim. Made at each door's own size | Door schedule and notes A5.5, finish schedules G1.1 |
+| Light fixtures | E5.1 types A, C, L, P, Q, T, WP, WP1, X and the type H fan (Kichler 330016WH) | Lighting fixture schedule E5.1 |
+| Pantries, draftstops, project sign | Vinyl coated wire pantry shelves (A6.0/A6.1 detail 14); 1/2 in. gypsum draftstops and Cendrex PFI 24x48 access doors (A4.0, A5.2); Habersham Row sign (C820, Wood Concepts drawing) and Barn Light bullet lights, type S (E5.1) | Plans; sign detail C820. The bullet light has no cut sheet: shape by eye |
+| Equipment | Goodman GLZS4 heat pump condenser; Salsbury 3300 cluster box units (four 3316 at Structure C; a 3306 and a 3316 at each Structure A) | Heat pump schedule M1.1; signed mailbox layout, Aug 13, 2026 |
+| Other models | Gutters, downspouts, rails, site items and the rest: the earlier geometry saved as v2 files, not rebuilt | Architect's models and plans |
 
-Sizes come from the submittals. Small details (knobs, buttons, handle shapes) were modeled by eye from the submittal pictures. Plant leaves are drawn somewhat larger than life so the plants look full.
+Sizes come from the submittals. Small details (knobs, buttons, handle shapes) were modeled by eye from the submittal pictures. The light fixtures, door hardware, condenser and mailboxes have no Phase 2 submittal: their shapes follow the products the schedules name, from general knowledge of those product lines, not from cut sheets. Plant leaves are drawn somewhat larger than life so the plants look full.
 
 ## Textures (`Textures_v2`)
 - From polyhaven.com, license CC0 (free for any use), 1K size: white_stucco, concrete_floor_02, brushed_concrete, clean_asphalt, asphalt_02, gravel_floor_02, laminate_floor_02, oriented_strand_board, forrest_ground_03.

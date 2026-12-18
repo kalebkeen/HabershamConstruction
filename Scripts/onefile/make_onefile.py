@@ -10,7 +10,7 @@ with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as a:
     for d, subs, files in os.walk(src):
         subs[:] = [s for s in subs if s not in ("Saved", "bug_reports")]
         for f in files:
-            if not f.startswith("Manifest_"): p = os.path.join(d, f); a.write(p, os.path.relpath(p, src))
+            if not f.startswith("Manifest_") and f != "user_colors.json": p = os.path.join(d, f); a.write(p, os.path.relpath(p, src))
 with open(out, "wb") as o:
     for p in (stub, z):
         with open(p, "rb") as i:

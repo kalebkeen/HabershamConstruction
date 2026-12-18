@@ -63,6 +63,15 @@ void FFourD::Setup(const FScheduleStore* InStore, AHabershamElements* InReg)
 	}
 }
 
+bool FFourD::IsBuiltAt(int32 I, double T, FScheduleStore::EMode Mode) const
+{
+	if (Reg->Existing[I]) { return true; }
+	if (!Linked[I]) { return false; }
+	const int32 M = Mode == FScheduleStore::EMode::Baseline ? 1 : 0;
+	if (T < Reveal[M][I]) { return false; }
+	return !(Reg->Temporary[I] && T >= Finish[M][I]);
+}
+
 FHabershamStats FFourD::Apply(double T, const FHabershamOptions& O)
 {
 	FHabershamStats Stats;
@@ -105,7 +114,8 @@ FHabershamStats FFourD::Apply(double T, const FHabershamOptions& O)
 				continue;
 			}
 			Stats.Built++;
-			Reg->SetState(I, !bFiltered, I == Selected ? SelectedColor : Reg->BaseColors[I]);
+			const FLinearColor* U = UserColors.Find(I);
+			Reg->SetState(I, !bFiltered, I == Selected ? SelectedColor : U ? *U : Reg->BaseColors[I]);
 			continue;
 		}
 		FLinearColor Color = Reg->BaseColors[I];
@@ -136,6 +146,10 @@ FHabershamStats FFourD::Apply(double T, const FHabershamOptions& O)
 			{
 				Color = Fin[I] > BaseFinish[I] + LateTolerance ? BehindColor : OnTimeColor;
 			}
+		}
+		if (T >= Fin[I] && !(O.bVariance && M == 0 && !Reg->Quiet[I]))
+		{
+			if (const FLinearColor* U = UserColors.Find(I)) { Color = *U; }
 		}
 		if (I == Selected) { Color = SelectedColor; }
 		Reg->SetState(I, !bFiltered, Color);

@@ -8,7 +8,7 @@ class MeshStore:
         s.folder = folder; s.seen = {}; s.tris = 0
         os.makedirs(folder, exist_ok=True)
         for f in os.listdir(folder):
-            if f[:3] in ('hg-', 'hm-', 'hf-') and f.endswith('.glb'): os.remove(os.path.join(folder, f))
+            if f[:3] in ('hg-', 'hm-', 'hf-') and f.endswith('.glb') and not f.endswith('_v2.glb'): os.remove(os.path.join(folder, f))      # fine-detail models (Pipeline/blender) stay
 
     def add(s, kind, groups, uniform=False):
         """kind: 'hg' has glass, 'hm' matte, 'hf' fixture. groups: [(tris (n,3,3) model frame z up, (r,g,b,a) 0-1)].

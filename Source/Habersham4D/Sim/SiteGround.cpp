@@ -9,10 +9,14 @@
 #include "Components/LineBatchComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "SceneManagement.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "View/GlbMeshes.h"
 
 namespace
 {
 	const TCHAR* GroundMaterialPath = TEXT("/Game/Habersham4D/Materials/M_GroundV2.M_GroundV2");
+	const TCHAR* PlantMaterialPath = TEXT("/Game/Habersham4D/Materials/M_PlantV2.M_PlantV2");
 	const FLinearColor CutTint(0.62f, 0.11f, 0.07f);
 	const FLinearColor FillTint(0.08f, 0.2f, 0.68f);
 	const FLinearColor CutLine = FLinearColor(FColor::FromHex(TEXT("d0442f")));
@@ -93,6 +97,7 @@ void AHabershamGround::Build(const TSharedPtr<FJsonObject>& Terrain)
 		UE_LOG(LogHabersham, Error, TEXT("Missing material %s: run Scripts\\make_materials_v2.bat once"), GroundMaterialPath);
 	}
 	Mesh->SetMeshSectionVisible(1, false);
+	BuildGrass(Lawn);
 	SetBlend(Grading.Num() > 0 ? 0.0 : 1.0, true);
 	const TArray<TSharedPtr<FJsonValue>>* SpotArr = nullptr;
 	if (Terrain->TryGetArrayField(TEXT("spots"), SpotArr))
@@ -107,6 +112,47 @@ void AHabershamGround::Build(const TSharedPtr<FJsonObject>& Terrain)
 	const TArray<TSharedPtr<FJsonValue>>* Floors = nullptr;
 	Terrain->TryGetArrayField(TEXT("floor_levels"), Floors);
 	BuildOverlay(Floors);
+}
+
+void AHabershamGround::BuildGrass(const TArray<uint8>& Lawn)
+{
+	if (TuftModel.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("no-grass"))) { return; }
+	UStaticMesh* Tuft = HabershamGlb::Load(TuftModel, this);
+	if (Tuft == nullptr) { return; }
+	Grass = NewObject<UHierarchicalInstancedStaticMeshComponent>(this, TEXT("GrassTufts"));
+	Grass->SetupAttachment(RootComponent);
+	Grass->SetMobility(EComponentMobility::Movable);
+	Grass->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Grass->SetCastShadow(false);
+	Grass->SetStaticMesh(Tuft);
+	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, PlantMaterialPath)) { Grass->SetMaterial(0, M); }
+	Grass->SetCullDistances(3000, 4000);      // blades fade out by 40 m; the lawn texture carries on beyond
+	Grass->RegisterComponent();
+	// A tuft about every 35 cm in each cell whose four corners are sod, on the finished grade.
+	FRandomStream R(1084);
+	TArray<FTransform> Xf;
+	const double Step = 0.35;
+	for (int32 I = 0; I + 1 < Nz; ++I)
+	{
+		for (int32 J = 0; J + 1 < Nx; ++J)
+		{
+			if (!Lawn[I * Nx + J] || !Lawn[I * Nx + J + 1] || !Lawn[(I + 1) * Nx + J] || !Lawn[(I + 1) * Nx + J + 1]) { continue; }
+			for (double A = 0.0; A < Cell - 1e-6; A += Step)
+			{
+				for (double B = 0.0; B < Cell - 1e-6; B += Step)
+				{
+					const double X = Origin.X + J * Cell + A + R.FRand() * Step;
+					const double Z = Origin.Y + I * Cell + B + R.FRand() * Step;
+					const float S = R.FRandRange(0.8f, 1.25f);
+					const double Y = Sample(Finished, X, Z) + LawnSection.Lift - 0.01 + 0.0375 * S;   // the model is centered in its box
+					Xf.Add(FTransform(FRotator(0.0, R.FRandRange(0.f, 360.f), 0.0), HabershamCoords::ToUE(FVector(X, Y, Z)), FVector(0.40 * S, 0.40 * S, 0.075 * S)));
+				}
+			}
+		}
+	}
+	Grass->AddInstances(Xf, false, true);
+	Grass->SetVisibility(false);
+	UE_LOG(LogHabersham, Log, TEXT("Grass: %d tufts on the sod"), Xf.Num());
 }
 
 FVector AHabershamGround::Pt(int32 I, int32 J, double Lift) const
@@ -284,6 +330,8 @@ void AHabershamGround::UpdateStakes()
 void AHabershamGround::SetDisplay(bool bGrades, bool bInCutFill, bool bHide)
 {
 	if (Mesh) { Mesh->SetVisibility(!bHide); }
+	bGroundHidden = bHide;
+	if (Grass) { Grass->SetVisibility(bLawnShown && !bHide); }
 	SetCutFill(bInCutFill);
 	if (bGrades == bShowGrades) { return; }
 	bShowGrades = bGrades;
@@ -502,6 +550,8 @@ void AHabershamGround::Apply(double T, const FScheduleStore& Store, FScheduleSto
 		if (Store.Has(Uid) && T >= Store.Span(Uid, Mode).Y) { bDone = true; }
 	}
 	Mesh->SetMeshSectionVisible(1, bDone);
+	bLawnShown = bDone;
+	if (Grass) { Grass->SetVisibility(bLawnShown && !bGroundHidden); }
 	double B = Grading.Num() == 0 ? 1.0 : 0.0;
 	for (const FGrading& G : Grading)
 	{

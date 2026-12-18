@@ -768,5 +768,194 @@
   "color": "#405c45",
   "skin": false,
   "quiet": false
+ },
+ "shower_doors": {
+  "label": "Shower doors and rods",
+  "group": "interior",
+  "color": "#cfd8dc",
+  "skin": false,
+  "quiet": false
+ },
+ "paper_holders": {
+  "label": "Paper holders",
+  "group": "interior",
+  "color": "#b4b2ab",
+  "skin": false,
+  "quiet": false
+ },
+ "towel_bars": {
+  "label": "Towel bars and rings",
+  "group": "interior",
+  "color": "#b4b2ab",
+  "skin": false,
+  "quiet": false
+ },
+ "blinds": {
+  "label": "Window blinds",
+  "group": "interior",
+  "color": "#f2f0ea",
+  "skin": false,
+  "quiet": false
+ },
+ "closet_shelving": {
+  "label": "Wire shelving",
+  "group": "interior",
+  "color": "#f2f2f0",
+  "skin": false,
+  "quiet": false
+ },
+ "baseboard": {
+  "label": "Baseboard",
+  "group": "interior",
+  "color": "#edeae0",
+  "skin": false,
+  "quiet": false
+ },
+ "attic_access": {
+  "label": "Attic access doors",
+  "group": "interior",
+  "color": "#f2f2f0",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_lights": {
+  "label": "Structure lights",
+  "group": "site",
+  "color": "#f2f2f0",
+  "skin": false,
+  "quiet": false
+ },
+ "draftstops": {
+  "label": "Attic draftstops",
+  "group": "interior",
+  "color": "#e6e4dc",
+  "skin": false,
+  "quiet": false
+ },
+ "project_sign": {
+  "label": "Project sign and lights",
+  "group": "site",
+  "color": "#9fab8c",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_electric": {
+  "label": "Structure receptacles, switches and panels",
+  "group": "site",
+  "color": "#f2f2ef",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_hvac": {
+  "label": "Structure HVAC",
+  "group": "site",
+  "color": "#f4f4f2",
+  "skin": false,
+  "quiet": false
+ },
+ "struct_cctv": {
+  "label": "Structure cameras",
+  "group": "site",
+  "color": "#f4f4f2",
+  "skin": false,
+  "quiet": false
+ },
+ "shower_rods": {
+  "label": "Shower rods and curtains",
+  "group": "interior",
+  "color": "#cfd8dc",
+  "skin": false,
+  "quiet": false
+ },
+ "base_shoe": {
+  "label": "Base shoe",
+  "group": "interior",
+  "color": "#f3f3f0",
+  "skin": false,
+  "quiet": false
+ },
+ "grab_bars": {
+  "label": "Grab bars",
+  "group": "interior",
+  "color": "#b9bcbf",
+  "skin": false,
+  "quiet": false
+ },
+ "grab_bar_blocking": {
+  "label": "Grab bar blocking",
+  "group": "interior",
+  "color": "#c9a56b",
+  "skin": false,
+  "quiet": false
+ },
+ "footing_trench": {
+  "label": "Footing trenches",
+  "group": "site",
+  "color": "#5a4a38",
+  "skin": false,
+  "quiet": false
+ },
+ "footing_rebar": {
+  "label": "Footing rebar",
+  "group": "site",
+  "color": "#7a4a2e",
+  "skin": false,
+  "quiet": false
+ },
+ "slab_forms": {
+  "label": "Slab edge forms",
+  "group": "site",
+  "color": "#b08850",
+  "skin": false,
+  "quiet": false
+ },
+ "wire_mesh": {
+  "label": "Slab wire mesh",
+  "group": "site",
+  "color": "#6f6a64",
+  "skin": false,
+  "quiet": false
+ },
+ "termite_treatment": {
+  "label": "Termite treatment",
+  "group": "site",
+  "color": "#8fa35a",
+  "skin": false,
+  "quiet": false
+ },
+ "deliveries": {
+  "label": "Material on site (deliveries)",
+  "group": "site",
+  "color": "#c8a26a",
+  "skin": false,
+  "quiet": false
+ },
+ "inspections": {
+  "label": "Inspections and meetings",
+  "group": "site",
+  "color": "#f2c230",
+  "skin": false,
+  "quiet": false
+ },
+ "cleaning": {
+  "label": "Cleans",
+  "group": "site",
+  "color": "#3f8fd6",
+  "skin": false,
+  "quiet": false
+ },
+ "punch_lists": {
+  "label": "Punch lists",
+  "group": "site",
+  "color": "#ef7d22",
+  "skin": false,
+  "quiet": false
+ },
+ "floor_transitions": {
+  "label": "Floor transitions",
+  "group": "interior",
+  "color": "#8f7a63",
+  "skin": false,
+  "quiet": false
  }
 }

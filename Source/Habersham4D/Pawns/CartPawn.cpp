@@ -1,0 +1,180 @@
+#include "Pawns/CartPawn.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SceneComponent.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "CollisionQueryParams.h"
+
+AHabershamCartPawn::AHabershamCartPawn()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
+	Body->SetupAttachment(Root);
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetCastShadow(true);
+	// The model's front is its +Y (the data's +z); turned to face the actor's +X.
+	Body->SetRelativeRotation(FRotator(0.0, -90.0, 0.0));
+	Body->SetRelativeScale3D(FVector(Width, Length, Height) / 100.0);
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(Root);
+	Camera->SetUsingAbsoluteLocation(true);
+	Camera->SetUsingAbsoluteRotation(true);
+	Camera->SetFieldOfView(80.f);
+	SetActorEnableCollision(false);
+}
+
+void AHabershamCartPawn::Setup(UStaticMesh* Mesh, UMaterialInterface* Material, const FVector& Ground, double YawDeg)
+{
+	Body->SetStaticMesh(Mesh);
+	if (Material) { Body->SetMaterial(0, Material); }
+	Yaw = YawDeg;
+	SetActorLocationAndRotation(Ground, FRotator(0.0, Yaw, 0.0));
+}
+
+bool AHabershamCartPawn::GroundAt(const FVector& Loc, double AtYaw, double& Z, double& Pitch, double& Roll, bool bCheckStep) const
+{
+	const FRotator R(0.0, AtYaw, 0.0);
+	const FVector F = R.Vector(), Rt = FRotator(0.0, AtYaw + 90.0, 0.0).Vector();
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CartGround), false, this);
+	double H[4];
+	int32 Hits = 0;
+	for (int32 K = 0; K < 4; ++K)
+	{
+		const FVector W = Loc + F * ((K < 2 ? 0.5 : -0.5) * Wheelbase) + Rt * ((K % 2 == 0 ? -0.5 : 0.5) * Track);
+		FHitResult Hit;
+		// From a little above a curb's height down: a roof or a balcony overhead is never the ground.
+		if (GetWorld()->LineTraceSingleByChannel(Hit, W + FVector(0, 0, MaxStep + 60.0), W - FVector(0, 0, 400.0), ECC_Pawn, Q))
+		{
+			H[K] = Hit.ImpactPoint.Z;
+			++Hits;
+			if (bCheckStep && H[K] > Loc.Z + MaxStep) { return false; }
+		}
+		else
+		{
+			H[K] = Loc.Z;   // nothing below (off the collision): keep the height
+		}
+	}
+	if (Hits == 0) { Z = Loc.Z; Pitch = 0.0; Roll = 0.0; return true; }
+	Z = (H[0] + H[1] + H[2] + H[3]) / 4.0;
+	Pitch = FMath::RadiansToDegrees(FMath::Atan2((H[0] + H[1]) / 2.0 - (H[2] + H[3]) / 2.0, Wheelbase));
+	Roll = FMath::RadiansToDegrees(FMath::Atan2((H[1] + H[3]) / 2.0 - (H[0] + H[2]) / 2.0, Track));
+	Pitch = FMath::Clamp(Pitch, -25.0, 25.0);
+	Roll = FMath::Clamp(Roll, -25.0, 25.0);
+	return true;
+}
+
+void AHabershamCartPawn::Settle()
+{
+	FVector L = GetActorLocation();
+	double Z = L.Z, P = 0.0, Rl = 0.0;
+	GroundAt(L, Yaw, Z, P, Rl, false);
+	L.Z = Z;
+	PitchNow = P;
+	RollNow = Rl;
+	SetActorLocationAndRotation(L, FRotator(PitchNow, Yaw, -RollNow));
+}
+
+void AHabershamCartPawn::SetDriving(bool bOn)
+{
+	bDriving = bOn;
+	Speed = 0.0;
+	Throttle = Steering = 0.0;
+	bBrake = false;
+	SteerNow = 0.0;
+	if (bOn) { Settle(); PlaceCamera(0.f, true); }
+}
+
+void AHabershamCartPawn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bDriving) { return; }
+	const double Dt = FMath::Min((double)DeltaSeconds, 0.05);
+	if (bReadKeys)
+	{
+		if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); };
+			Throttle = (Down(EKeys::W) || Down(EKeys::Up) ? 1.0 : 0.0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1.0 : 0.0);
+			Steering = (Down(EKeys::D) || Down(EKeys::Right) ? 1.0 : 0.0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1.0 : 0.0);
+			bBrake = Down(EKeys::SpaceBar);
+			if (PC->WasInputKeyJustPressed(EKeys::V)) { bDriverView = !bDriverView; PlaceCamera(0.f, true); }
+		}
+	}
+	// Speed: gas toward the top speed, reverse when stopped or rolling back, brake, or coast down.
+	if (bBrake) { Speed = FMath::FInterpConstantTo(Speed, 0.0, Dt, BrakeDecel); }
+	else if (Throttle > 0.0) { Speed = Speed < 0.0 ? FMath::Min(0.0, Speed + BrakeDecel * Dt) : FMath::Min(TopSpeed, Speed + Accel * Throttle * Dt); }
+	else if (Throttle < 0.0) { Speed = Speed > 0.0 ? FMath::Max(0.0, Speed - BrakeDecel * Dt) : FMath::Max(-ReverseSpeed, Speed + Accel * Throttle * Dt); }
+	else { Speed = FMath::FInterpConstantTo(Speed, 0.0, Dt, Coast); }
+	// Steering eases in, and turns less at speed so it stays drivable.
+	const double SteerMax = MaxSteerDeg * FMath::Lerp(1.0, 0.45, FMath::Clamp(FMath::Abs(Speed) / TopSpeed, 0.0, 1.0));
+	SteerNow = FMath::FInterpConstantTo(SteerNow, Steering * SteerMax, Dt, 90.0);
+	const double Dist = Speed * Dt;
+	const double NewYaw = Yaw + FMath::RadiansToDegrees(Dist / Wheelbase * FMath::Tan(FMath::DegreesToRadians(SteerNow)));
+	const FVector From = GetActorLocation();
+	FVector To = From + FRotator(0.0, (Yaw + NewYaw) / 2.0, 0.0).Vector() * Dist;
+	bBumped = false;
+	if (FMath::Abs(Dist) > KINDA_SMALL_NUMBER)
+	{
+		// The body: from just above a curb to the roof, so the ground and steps don't stop it but walls and posts do.
+		const double Lift = MaxStep + 5.0, Tall = Height - Lift;
+		const FCollisionShape Box = FCollisionShape::MakeBox(FVector(Length / 2.0, Width / 2.0, Tall / 2.0));
+		const FVector Up(0, 0, Lift + Tall / 2.0);
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(CartMove), false, this);
+		FHitResult Hit;
+		const FQuat Rot = FRotator(0.0, NewYaw, 0.0).Quaternion();
+		if (GetWorld()->SweepSingleByChannel(Hit, From + Up, To + Up, Rot, ECC_Pawn, Box, Q) && !Hit.bStartPenetrating)
+		{
+			To = From + (To - From) * FMath::Max(0.0, Hit.Time - 0.02);
+			Speed = -Speed * 0.15;      // a small bounce back
+			bBumped = true;
+		}
+	}
+	double Z = To.Z, P = PitchNow, Rl = RollNow;
+	if (!GroundAt(To, NewYaw, Z, P, Rl, true))
+	{
+		To = From;                       // a step too high: stopped as if by a wall
+		Z = From.Z;
+		Speed = 0.0;
+		bBumped = true;
+	}
+	else
+	{
+		Yaw = NewYaw;
+	}
+	To.Z = Z;
+	PitchNow = FMath::FInterpTo(PitchNow, P, Dt, 10.0);
+	RollNow = FMath::FInterpTo(RollNow, Rl, Dt, 10.0);
+	SetActorLocationAndRotation(To, FRotator(PitchNow, Yaw, -RollNow));
+	PlaceCamera(Dt, false);
+}
+
+void AHabershamCartPawn::PlaceCamera(float DeltaSeconds, bool bSnap)
+{
+	const FVector L = GetActorLocation();
+	const FRotator R = GetActorRotation();
+	if (bDriverView)
+	{
+		// The driver's eyes: on the left of the bench, about 5 ft off the ground.
+		const FVector Eye = L + R.RotateVector(FVector(-25.0, -24.0, 152.0));
+		Camera->SetWorldLocationAndRotation(Eye, FRotator(R.Pitch - 6.0, R.Yaw, 0.0));
+		CamAt = Eye;
+		return;
+	}
+	const FRotator Flat(0.0, Yaw, 0.0);
+	const FVector Look = L + FVector(0, 0, 120.0);
+	FVector Want = L - Flat.Vector() * 560.0 + FVector(0, 0, 250.0);
+	// Pulled in when a wall is between the cart and the camera.
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CartCamera), false, this);
+	if (GetWorld()->SweepSingleByChannel(Hit, Look, Want, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(15.0), Q))
+	{
+		Want = Hit.Location;
+	}
+	CamAt = bSnap ? Want : FMath::VInterpTo(CamAt, Want, DeltaSeconds, 6.0);
+	Camera->SetWorldLocationAndRotation(CamAt, (Look - CamAt).Rotation());
+}

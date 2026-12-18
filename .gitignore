@@ -13,3 +13,6 @@ tools/
 # Working notes, kept on the build computer only
 HANDOFF.md
 OPEN_ITEMS.md
+# Colors picked while playing, and design notes: kept on the build computer only
+JobData/data/user_colors.json
+docs/superpowers/

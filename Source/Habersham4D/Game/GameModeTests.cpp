@@ -20,6 +20,8 @@
 #include "Pawns/OrbitPawn.h"
 #include "Pawns/WalkPawn.h"
 #include "Game/HabershamPlayerController.h"
+#include "Pawns/CartPawn.h"
+#include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerInput.h"
@@ -36,6 +38,9 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "ProceduralMeshComponent.h"
 
 namespace
 {
@@ -162,6 +167,14 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("walk")) { TestWalk(); }
 	else if (TestName == TEXT("lights")) { TestLights(); }
 	else if (TestName == TEXT("weather")) { TestWeather(); }
+	else if (TestName == TEXT("mirrors")) { TestMirrors(); }
+	else if (TestName == TEXT("colors")) { TestColors(); }
+	else if (TestName == TEXT("takeoff")) { TestTakeoff(); }
+	else if (TestName == TEXT("cameras")) { TestCameras(); }
+	else if (TestName == TEXT("bugnote")) { TestBugNote(); }
+	else if (TestName == TEXT("bugstatus")) { TestBugStatus(); }
+	else if (TestName == TEXT("reload")) { TestReload(); }
+	else if (TestName == TEXT("carts")) { TestCarts(); }
 	else if (!TestName.IsEmpty())
 	{
 		UE_LOG(LogHabersham, Error, TEXT("Unknown test '%s' (smoke, freecam or grades)"), *TestName);
@@ -632,7 +645,7 @@ void AHabersham4DGameMode::TestLights()
 	{
 	case 0:
 	{
-		Check(LightTypes.Num() == 8 && !Profiles.Contains(nullptr), FString::Printf(TEXT("fixture types with a light profile: %d"), LightTypes.Num()));
+		Check(LightTypes.Num() == 9 && !Profiles.Contains(nullptr), FString::Printf(TEXT("fixture types with a light profile: %d"), LightTypes.Num()));
 		// The table's own lumens, summed over the sphere, must be the submitted lumens.
 		for (const FLightType& Ty : LightTypes)
 		{
@@ -645,7 +658,10 @@ void AHabersham4DGameMode::TestLights()
 		}
 		int32 Outside = 0, Packs = 0;
 		for (const FFixture& F : Fixtures) { Outside += F.bOutside ? 1 : 0; Packs += LightTypes[F.Type].Name == TEXT("WP1") ? 1 : 0; }
-		Check(Outside == 216 + 20 + 81 + 18 && Packs == 81 && FansNoLight == 27, FString::Printf(TEXT("outside fixtures %d (%d of them breezeway wall packs WP1), emergency heads %d"), Outside, Packs, FansNoLight));
+		// Outside: 216 type A on the apartments + 2 on the maintenance buildings (E2.20), 20 Q, 81 WP1, 18 WP,
+		// 12 type M over the golf cart stalls (6 at Structure D, 3 each at buildings 12 and 13).
+		// No light profile: the 27 type X emergency heads.
+		Check(Outside == 218 + 20 + 81 + 18 + 12 && Packs == 81 && FansNoLight == 27, FString::Printf(TEXT("outside fixtures %d (%d of them breezeway wall packs WP1), emergency heads %d"), Outside, Packs, FansNoLight));
 		T = T1;
 		EnterFree(false);
 		Refresh();
@@ -952,5 +968,401 @@ void AHabersham4DGameMode::TestWeather()
 		break;
 	default:
 		break;
+	}
+}
+
+// ---------------------------------------------------------------- mirrors, colors, quantities, cameras
+
+void AHabersham4DGameMode::TestMirrors()
+{
+	// Standing in front of a bath mirror at the end of the job turns its reflection on; walking away turns it off.
+	static int32 M = -1;
+	switch (TestStep++)
+	{
+	case 0:
+		Check(MirrorRecords.Num() >= 100, FString::Printf(TEXT("bath mirrors: %d"), MirrorRecords.Num()));
+		Check(Reflection != nullptr, TEXT("the planar reflection is made"));
+		if (MirrorRecords.Num() == 0 || !Reflection) { EndTest(false); return; }
+		T = T1;
+		EnterFree(false);
+		Refresh();
+		TestWait = 30;
+		break;
+	case 1:
+	{
+		M = MirrorRecords[MirrorRecords.Num() / 2];
+		const double R = FMath::DegreesToRadians(Reg->RotOf(M));
+		const FVector N(FMath::Sin(R), 0.0, FMath::Cos(R));
+		Walker->SetFeetPosition(Reg->CenterOf(M) + N * 1.2 - FVector(0.0, AHabershamWalkPawn::Eye, 0.0));
+		Walker->TurnTo(FMath::RadiansToDegrees(FMath::Atan2(N.X, N.Z)), 0.0);   // facing the glass
+		TestWait = 20;
+		break;
+	}
+	case 2:
+		Check(MirrorActive == M, FString::Printf(TEXT("the mirror in front reflects (active %d, expected %d)"), MirrorActive, M));
+		Walker->SetFeetPosition(Walker->FeetPosition() + FVector(0.0, 30.0, 0.0));
+		TestWait = 20;
+		break;
+	case 3:
+		Check(MirrorActive < 0, TEXT("away from the mirrors, no reflection is drawn"));
+		EndTest(TestFailures == 0);
+		break;
+	}
+}
+
+void AHabersham4DGameMode::TestColors()
+{
+	// Paint the drywall of one apartment, save, load back, then go back to the plans' color.
+	static FString Saved;
+	static bool bHadFile = false;
+	switch (TestStep++)
+	{
+	case 0:
+	{
+		bHadFile = FFileHelper::LoadFileToString(Saved, *UserColorsPath());
+		T = T1;
+		Refresh();
+		int32 Wall = -1;
+		for (int32 I = 0; I < Reg->Num() && Wall < 0; ++I)
+		{
+			if (TestStr(Reg->Records[I], TEXT("category")) == TEXT("drywall") && !TestStr(Reg->Records[I], TEXT("unit")).IsEmpty()) { Wall = I; }
+		}
+		if (Wall < 0) { Check(false, TEXT("an apartment wall to paint")); EndTest(false); return; }
+		OpenColorFor(Wall);
+		Check(bColorOpen && ColorRecord == Wall, TEXT("the color window opens on the wall"));
+		SetColorScope(1);
+		Check(ColorTargets > 5, FString::Printf(TEXT("walls like it in the apartment: %d"), ColorTargets));
+		const int32 Apt = ColorTargets;
+		SetColorScope(2);
+		Check(ColorTargets > Apt, FString::Printf(TEXT("more in the building (%d) than the apartment (%d)"), ColorTargets, Apt));
+		SetColorScope(1);
+		const FLinearColor Red = FLinearColor(FColor::FromHex(TEXT("B03A2E")));
+		ApplyColor(Red, Red.LinearRGBToHSV());
+		Refresh();
+		int32 Painted = 0;
+		for (const TPair<int32, FLinearColor>& KV : Engine.UserColors) { Painted += KV.Value.Equals(Red, 0.01f) ? 1 : 0; }
+		Check(Painted == Apt, FString::Printf(TEXT("painted %d of %d"), Painted, Apt));
+		Check(SaveUserColors(), TEXT("user_colors.json saved"));
+		const int32 Before = Engine.UserColors.Num();
+		Check(LoadUserColors() == Before, FString::Printf(TEXT("loaded back: %d of %d"), Engine.UserColors.Num(), Before));
+		ResetColor();
+		Check(Engine.UserColors.Num() == Before - Apt, TEXT("Back to the plans' color removes them"));
+		CloseColor();
+		Check(!bColorOpen, TEXT("Done closes the window"));
+		// Leave the job data as it was.
+		if (bHadFile) { FFileHelper::SaveStringToFile(Saved, *UserColorsPath()); } else { IFileManager::Get().Delete(*UserColorsPath(), false, true, true); }
+		LoadUserColors();
+		EndTest(TestFailures == 0);
+		break;
+	}
+	}
+}
+
+void AHabersham4DGameMode::TestTakeoff()
+{
+	// Quantities for one apartment, its building and the site; export writes a .csv.
+	if (Apartments.Num() == 0) { Check(false, TEXT("apartments in the data")); EndTest(false); return; }
+	auto Find = [this](const TCHAR* Cat) -> const FTakeoffRow* { return TakeoffRows.FindByPredicate([Cat](const FTakeoffRow& R) { return R.Category == Cat; }); };
+	TakeoffUnit = TestStr(Apartments[0], TEXT("unit"));
+	TakeoffBuilding = TestStr(Apartments[0], TEXT("building"));
+	bTakeoffBuiltOnly = false;
+	SetTakeoffScope(0);
+	const FTakeoffRow* Dw = Find(TEXT("drywall"));
+	const FTakeoffRow* Pl = Find(TEXT("electrical_trim"));
+	Check(TakeoffRows.Num() > 15, FString::Printf(TEXT("apartment %s: %d categories"), *TakeoffUnit, TakeoffRows.Num()));
+	Check(Dw && Dw->Unit == TEXT("sf") && Dw->Amount > 500.0, FString::Printf(TEXT("drywall in square feet: %.0f"), Dw ? Dw->Amount : 0.0));
+	Check(Pl && Pl->Count > 20, FString::Printf(TEXT("outlets, switches and plates counted: %d"), Pl ? Pl->Count : 0));
+	const double AptDw = Dw ? Dw->Amount : 0.0;
+	SetTakeoffScope(1);
+	Dw = Find(TEXT("drywall"));
+	Check(Dw && Dw->Amount > AptDw * 5.0, FString::Printf(TEXT("building %s drywall: %.0f sf"), *TakeoffBuilding, Dw ? Dw->Amount : 0.0));
+	const FTakeoffRow* Bb = Find(TEXT("baseboard"));
+	Check(Bb && Bb->Unit == TEXT("lf"), FString::Printf(TEXT("baseboard in linear feet: %.0f"), Bb ? Bb->Amount : 0.0));
+	T = T0;
+	SetTakeoffBuiltOnly(true);
+	Check(Find(TEXT("drywall")) == nullptr, TEXT("nothing is built on the first day"));
+	SetTakeoffBuiltOnly(false);
+	SetTakeoffScope(2);
+	const FString Path = ExportTakeoff();
+	Check(!Path.IsEmpty() && IFileManager::Get().FileSize(*Path) > 500, TEXT("Export writes the spreadsheet: ") + Path);
+	if (!Path.IsEmpty()) { IFileManager::Get().Delete(*Path, false, true, true); }
+	EndTest(TestFailures == 0);
+}
+
+void AHabersham4DGameMode::TestCameras()
+{
+	switch (TestStep++)
+	{
+	case 0:
+		Check(NumCameras() == 4, FString::Printf(TEXT("security cameras: %d"), NumCameras()));
+		if (NumCameras() == 0 || !CamActor) { EndTest(false); return; }
+		T = T1;
+		Refresh();
+		NextCamera();
+		TestWait = 5;
+		break;
+	case 1:
+	{
+		const AHabershamPlayerController* PC = Controller();
+		Check(CamViewing == 0 && PC && PC->GetViewTarget() == CamActor, TEXT("Z looks through the first camera"));
+		Check(FMath::IsNearlyEqual(CamActor->GetCameraComponent()->FieldOfView, (float)CamHFov, 0.5f), TEXT("its view is 102 degrees wide"));
+		Check(CamLabel.Contains(TEXT("Camera 1 of 4")), TEXT("label: ") + CamLabel);
+		for (int32 K = 0; K < NumCameras(); ++K) { NextCamera(); }
+		Check(CamViewing == -1 && PC && PC->GetViewTarget() != CamActor, TEXT("after the last camera, Z goes back to your own view"));
+		SetCamCoverage(true);
+		TestWait = 5;
+		break;
+	}
+	case 2:
+		Check(CamMesh != nullptr && CamMesh->GetNumSections() > 0, TEXT("coverage is drawn on the ground"));
+		SetCamCoverage(false);
+		EndTest(TestFailures == 0);
+		break;
+	}
+}
+
+namespace
+{
+	int32 CountShots()
+	{
+		TArray<FString> Found;
+		IFileManager::Get().FindFiles(Found, *FPaths::Combine(FPaths::ProjectDir(), TEXT("bug_reports"), TEXT("shot_*.json")), true, false);
+		return Found.Num();
+	}
+
+	TSharedPtr<FJsonObject> ReadJson(const FString& Path)
+	{
+		FString S;
+		TSharedPtr<FJsonObject> O;
+		if (FFileHelper::LoadFileToString(S, *Path)) { FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S), O); }
+		return O;
+	}
+
+	void DeleteShot(const FString& Base)
+	{
+		for (const TCHAR* Ext : { TEXT(".json"), TEXT(".png"), TEXT(".json.tmp"), TEXT(".status.json") }) { IFileManager::Get().Delete(*(Base + Ext), false, true, true); }
+	}
+}
+
+void AHabersham4DGameMode::TestBugNote()
+{
+	// Shift+I opens the note box; keys do nothing while it is open; the note lands in the .json as typed.
+	static FString First, Second;
+	static int32 Shots = 0;
+	static bool bPanels = false;
+	switch (TestStep++)
+	{
+	case 0:
+		Shots = CountShots();
+		SaveBugShot();
+		First = NoteBase;
+		Check(bNoteOpen && !First.IsEmpty(), TEXT("Shift+I opens the note box"));
+		Check(CountShots() == Shots + 1, TEXT("the shot is saved before the note"));
+		Check(ReadJson(First + TEXT(".json")).IsValid() && !ReadJson(First + TEXT(".json"))->HasField(TEXT("note")), TEXT("and has no note yet, so Claude leaves it alone"));
+		bPanels = bLeftPanel;
+		TestKey(EKeys::LeftShift, true);
+		TestTap(EKeys::I);
+		TestTap(EKeys::H);
+		TestTap(EKeys::L);
+		TestWait = 3;
+		break;
+	case 1:
+	{
+		TestKey(EKeys::LeftShift, false);
+		Check(CountShots() == Shots + 1 && NoteBase == First, TEXT("Shift+I while typing saves no second shot"));
+		Check(bLeftPanel == bPanels && !bTakeoffOpen, TEXT("H and L while typing do nothing"));
+		const FString Note = TEXT("He said \"move it\"\nback 2 in. \u00E9 \u2713");
+		SubmitBugNote(TEXT("  ") + Note + TEXT("  "));
+		Check(!bNoteOpen, TEXT("Send closes the box"));
+		const TSharedPtr<FJsonObject> J = ReadJson(First + TEXT(".json"));
+		FString Got, Image;
+		Check(J.IsValid() && J->TryGetStringField(TEXT("note"), Got) && Got == Note, TEXT("the note is in the .json as typed (quotes, new line, accents): ") + Got);
+		Check(J.IsValid() && J->TryGetStringField(TEXT("image"), Image) && Image == FPaths::GetCleanFilename(First) + TEXT(".png"), TEXT("the rest of the shot is kept"));
+		Check(!FPaths::FileExists(First + TEXT(".json.tmp")), TEXT("no temporary file is left"));
+		Check(BugRows.Num() == 1 && BugRows[0].Base == First && BugRows[0].Note == Note && BugRows[0].State.IsEmpty(), TEXT("the note is listed"));
+		// Cancel, and an empty note, keep the shot without a note.
+		SaveBugShot();
+		Second = NoteBase;
+		CancelBugNote();
+		Check(!bNoteOpen && !ReadJson(Second + TEXT(".json"))->HasField(TEXT("note")), TEXT("Just keep the shot: saved, no note"));
+		DeleteShot(Second);
+		SaveBugShot();
+		Second = NoteBase;
+		SubmitBugNote(TEXT("   "));
+		Check(!bNoteOpen && !ReadJson(Second + TEXT(".json"))->HasField(TEXT("note")) && BugRows.Num() == 1, TEXT("an empty note sends nothing"));
+		DeleteShot(Second);
+		DeleteShot(First);
+		ClearBugRows();
+		EndTest(TestFailures == 0);
+		break;
+	}
+	}
+}
+
+void AHabersham4DGameMode::TestBugStatus()
+{
+	// The corner list follows the status file the helper writes.
+	const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("bugtest"));
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	const FString Base = FPaths::Combine(Dir, TEXT("shot_test"));
+	const FString Status = Base + TEXT(".status.json");
+	auto Write = [&Status](const FString& Text) { FFileHelper::SaveStringToFile(Text, *Status, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); };
+	IFileManager::Get().Delete(*Status, false, true, true);
+	ClearBugRows();
+	TickBugStatus(5.f);   // no rows: nothing to read
+	FBugRow Row;
+	Row.Base = Base;
+	Row.Note = TEXT("test");
+	BugRows.Add(Row);
+	PollBugStatus();
+	Check(BugRows[0].State.IsEmpty() && BugStateLabel(BugRows[0].State).Contains(TEXT("bugwatch.bat")), TEXT("before the helper answers: ") + BugStateLabel(BugRows[0].State));
+	Write(TEXT("{\"state\": \"working\", \"summary\": \"Claude is on it\", \"updated\": \"2026-12-17T10:00:00\"}"));
+	int32 Serial = BugSerial;
+	PollBugStatus();
+	Check(BugRows[0].State == TEXT("working") && BugSerial > Serial, TEXT("working shows"));
+	Write(TEXT("{\"state\": \"wor"));   // half written
+	PollBugStatus();
+	Check(BugRows[0].State == TEXT("working"), TEXT("a half-written status file is skipped"));
+	Write(TEXT("{\"state\": \"fixed\", \"summary\": \"Moved the outlet \\u00E9\", \"updated\": \"2026-12-17T10:05:00\"}"));
+	PollBugStatus();
+	Check(BugRows[0].State == TEXT("fixed") && BugRows[0].Summary == TEXT("Moved the outlet \u00E9"), TEXT("fixed shows with Claude's summary: ") + BugRows[0].Summary);
+	Check(ToastText.Contains(TEXT("Moved the outlet")), TEXT("and pops up: ") + ToastText);
+	Check(BugStateLabel(TEXT("fixed")).Contains(TEXT("F5")) && BugStateLabel(TEXT("fixed_restart")).Contains(TEXT("build.bat")), TEXT("the labels say what to do"));
+	Write(TEXT("{\"state\": \"working\", \"summary\": \"\", \"updated\": \"2026-12-17T10:06:00\"}"));
+	PollBugStatus();
+	Check(BugRows[0].State == TEXT("fixed"), TEXT("a finished note is not read again"));
+	IFileManager::Get().Delete(*Status, false, true, true);
+	ClearBugRows();
+	Check(BugRows.Num() == 0, TEXT("Clear empties the list"));
+	EndTest(TestFailures == 0);
+}
+
+void AHabersham4DGameMode::TestReload()
+{
+	// F5 reopens the level with the view and date on screen; the launch arguments that set a view or
+	// start a test are replaced. (Reopening the level itself ends a test run, so it is tried by hand.)
+	const FString Got = ReloadCommandLine(
+		TEXT("\"C:\\My Projects\\Habersham 4D.uproject\" -game -date=2026-01-05 -fly=1,2,3,4,5 -test=reload -level=L2 -no-skin -overview -baseline -building=7 -atlas=1"),
+		TEXT(" -date=2026-03-02 -orbit=1,2,3,40,30,25 "));
+	const FString Want = TEXT("\"C:\\My Projects\\Habersham 4D.uproject\" -game -no-skin -atlas=1 -date=2026-03-02 -orbit=1,2,3,40,30,25");
+	Check(Got == Want, TEXT("reload command line: ") + Got);
+	Check(ReloadCommandLine(TEXT("-game"), TEXT("")) == TEXT("-game"), TEXT("nothing to add"));
+	bNoteOpen = true;
+	ReloadScene();   // ignored while the note box is open (it would end this test otherwise)
+	bNoteOpen = false;
+	Check(bReady, TEXT("F5 waits while the note box is open"));
+	EndTest(TestFailures == 0);
+}
+
+void AHabersham4DGameMode::TestCarts()
+{
+	// A cart in each of the 12 stalls; get in, back out, turn, brake, get out; a wall stops it.
+	static FVector Start;
+	static double StartYaw = 0.0, WallD = 0.0;
+	static FVector WallN, WallC;
+	AHabershamCartPawn* C = Cart(6);   // building 12's first bay
+	switch (TestStep++)
+	{
+	case 0:
+		Check(NumCarts() == 12, FString::Printf(TEXT("golf carts in the stalls: %d"), NumCarts()));
+		if (NumCarts() < 7 || Apartments.Num() == 0) { EndTest(false); return; }
+		T = T1;
+		Refresh();
+		EnterWalk(0, false);   // walking: the collision is built and the carts settle on it
+		TestWait = 5;
+		break;
+	case 1:
+	{
+		int32 Shown = 0;
+		for (int32 K = 0; K < NumCarts(); ++K) { Shown += Cart(K)->IsHidden() ? 0 : 1; }
+		Check(Shown == NumCarts(), FString::Printf(TEXT("all shown once built: %d"), Shown));
+		T = T0;
+		TickCarts(0.f);
+		Check(Cart(0)->IsHidden(), TEXT("hidden before the stalls are built"));
+		T = T1;
+		TickCarts(0.f);
+		EnterCart(6);
+		Check(Driving == 6 && Controller() && Controller()->GetPawn() == C, TEXT("E gets in"));
+		C->bReadKeys = false;
+		C->Throttle = -1.0;
+		Start = C->GetActorLocation();
+		StartYaw = C->Yaw;
+		TestWait = 90;
+		break;
+	}
+	case 2:
+	{
+		const double Moved = FVector::Dist2D(C->GetActorLocation(), Start);
+		Check(Moved > 100.0, FString::Printf(TEXT("backs out of the stall: %.0f cm"), Moved));
+		Check(FMath::Abs(C->GetActorLocation().Z - Start.Z) < 100.0, FString::Printf(TEXT("stays on the ground: %.0f cm up or down"), C->GetActorLocation().Z - Start.Z));
+		C->Throttle = 1.0;
+		C->Steering = 1.0;
+		TestWait = 120;
+		break;
+	}
+	case 3:
+		Check(FMath::Abs(FRotator::NormalizeAxis(C->Yaw - StartYaw)) > 20.0, FString::Printf(TEXT("steers: turned %.0f degrees"), FRotator::NormalizeAxis(C->Yaw - StartYaw)));
+		C->Throttle = 0.0;
+		C->Steering = 0.0;
+		C->bBrake = true;
+		TestWait = 60;
+		break;
+	case 4:
+	{
+		Check(FMath::Abs(C->Speed) < 1.0, FString::Printf(TEXT("Space stops it: %.1f cm/s"), C->Speed));
+		const FVector Parked = C->GetActorLocation();
+		ExitCart();
+		Check(Driving == -1 && Controller() && Controller()->GetPawn() == Walker && Walker->bActive && !Walker->bFlying, TEXT("E gets out, walking"));
+		Check(C->GetActorLocation().Equals(Parked, 1.0), TEXT("the cart stays where it was left"));
+		Check(FVector::Dist(HabershamCoords::ToUE(Walker->FeetPosition()), Parked) < 300.0, TEXT("out beside it"));
+		// A long first-floor wall of building 12: put the cart 4 m from it, facing it, and drive.
+		int32 Wall = -1;
+		for (int32 I = 0; I < Reg->Num(); ++I)
+		{
+			const TSharedPtr<FJsonObject>& R = Reg->Records[I];
+			if (TestStr(R, TEXT("category")) != TEXT("wall_framing") || TestStr(R, TEXT("building")) != TEXT("12") || TestStr(R, TEXT("level")) != TEXT("L1")) { continue; }
+			if (!Reg->IsVisibleRecord(I) || Reg->SizeOf(I).Z > 0.3 || Reg->SizeOf(I).X < 2.0) { continue; }
+			if (Wall < 0 || Reg->SizeOf(I).X > Reg->SizeOf(Wall).X) { Wall = I; }
+		}
+		if (Wall < 0) { Check(false, TEXT("a wall to drive into")); EndTest(false); return; }
+		const double Rot = FMath::DegreesToRadians(Reg->RotOf(Wall));
+		WallN = HabershamCoords::DirToUE(FVector(FMath::Sin(Rot), 0.0, FMath::Cos(Rot)));
+		WallC = HabershamCoords::ToUE(Reg->CenterOf(Wall));
+		WallD = Reg->SizeOf(Wall).Z * 50.0;   // half its thickness, cm
+		// The side with ground about at the wall's foot.
+		const double Foot = WallC.Z - Reg->SizeOf(Wall).Y * 50.0;
+		FVector Spot = WallC + WallN * 400.0;
+		for (const double Sg : { 1.0, -1.0 })
+		{
+			FHitResult H;
+			const FVector P = WallC + WallN * (Sg * 400.0);
+			FCollisionQueryParams Q;
+			Q.AddIgnoredActor(C);
+			if (GetWorld()->LineTraceSingleByChannel(H, FVector(P.X, P.Y, Foot + 150.0), FVector(P.X, P.Y, Foot - 300.0), ECC_Pawn, Q) && H.ImpactPoint.Z < Foot + 60.0)
+			{
+				Spot = FVector(P.X, P.Y, H.ImpactPoint.Z);
+				if (Sg < 0) { WallN = -WallN; }
+				break;
+			}
+		}
+		C->SetActorLocation(Spot);
+		C->Yaw = (-WallN).Rotation().Yaw;
+		EnterCart(6);
+		C->bReadKeys = false;
+		C->Throttle = 1.0;
+		TestWait = 240;
+		break;
+	}
+	case 5:
+	{
+		// How far the cart's nose is in front of the wall's face (negative: through it).
+		const double Front = FVector::DotProduct(C->GetActorLocation() - WallC, WallN) - WallD - AHabershamCartPawn::Length / 2.0;
+		Check(Front > -10.0, FString::Printf(TEXT("a wall stops it: nose %.0f cm in front of the wall"), Front));
+		Check(Front < 300.0, FString::Printf(TEXT("and it drove up to it: %.0f cm left"), Front));
+		ExitCart();
+		C->bReadKeys = true;
+		EndTest(TestFailures == 0);
+		break;
+	}
 	}
 }

@@ -5,7 +5,7 @@ call "%~dp0env.bat"
 set STAGE=%~dp0..\Saved\Package
 set OUT=%~dp0..\..\habershamExe
 call "%UE%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%PROJ%" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -prereqs -nodebuginfo -utf8output -unattended -stagingdirectory="%STAGE%" -applocaldirectory="%UE%\Engine\Binaries\ThirdParty\AppLocalDependencies"
-if errorlevel 1 exit /b 1
+if not "%ERRORLEVEL%"=="0" (echo Package FAILED - nothing was copied. & exit /b 1)
 robocopy "%STAGE%\Windows" "%OUT%" /E /NFL /NDL /NJH /NP
 rem The job data and the settings the program reads as plain files.
 robocopy "%~dp0..\JobData" "%OUT%\Habersham4D\JobData" /E /NFL /NDL /NJH /NP

@@ -161,6 +161,7 @@ void AHabersham4DGameMode::BuildCollision()
 	Reg->BuildCollision(Collide);
 	Ground->BuildCollision();
 	bDoorCollisionDirty = true;
+	SettleCarts();   // parked carts sit on what is built today
 }
 
 void AHabersham4DGameMode::MakeFills()

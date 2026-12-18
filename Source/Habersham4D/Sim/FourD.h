@@ -49,6 +49,11 @@ public:
 	static constexpr double LateTolerance = 86400.0;
 
 	int32 Selected = -1;
+	/** Colors picked in the viewer (P / Change color), by record: they replace the planned color once
+	 *  the record is built or finished. Saved in user_colors.json beside the data. */
+	TMap<int32, FLinearColor> UserColors;
+	/** True when record I is in place on date T (existing work, or a build link that has started). */
+	bool IsBuiltAt(int32 I, double T, FScheduleStore::EMode Mode) const;
 
 	void Setup(const FScheduleStore* InStore, AHabershamElements* InReg);
 	bool IsLinked(int32 I) const { return Linked[I] != 0; }
