@@ -72,7 +72,7 @@ private:
 	void SetBlend(double B, bool bForce = false);
 	void BuildOverlay(const TArray<TSharedPtr<FJsonValue>>* Floors);
 	/** Grass blades on the sod: tufts scattered over the lawn, drawn near the camera only. */
-	void BuildGrass(const TArray<uint8>& Lawn);
+	void BuildGrass(const TArray<uint8>& Lawn, const TSharedPtr<class FJsonObject>& TerrainData);
 	void UpdateStakes();
 	void DrawContours();
 	FVector Pt(int32 I, int32 J, double Lift) const;

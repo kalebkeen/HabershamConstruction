@@ -179,7 +179,11 @@ def build(E):
     # baseboard on the apartments' wall faces, stopped at the door frames
     for (b, lv), recs in by.items():
         if lv not in ('L1', 'L2', 'L3'): continue
-        dw = [e for e in recs if e['category'] == 'drywall' and e.get('unit') and e['size'][2] < .03 and e['size'][1] > 1.5]
+        wins = [(np.array(w['center']), w['size']) for w in recs if w['category'] == 'windows']
+        def under_window(e):      # the short piece of wall below a window's sill
+            c = np.array(e['center']); ux, uz = axes(e['rot_y'])
+            return any(abs((w - c) @ ux) < .12 and abs((w - c) @ uz) < .3 and w[1] - z[1] / 2 < c[1] + e['size'][1] / 2 + .3 < w[1] for w, z in wins)
+        dw = [e for e in recs if e['category'] == 'drywall' and e.get('unit') and e['size'][2] < .03 and (e['size'][1] > 1.5 or e['size'][1] > .3 and under_window(e))]
         if not dw: continue
         floor = min(e['center'][1] - e['size'][1] / 2 for e in dw); H = (5.5 if lv == 'L1' else 3.5) * IN
         frs = frames[(b, lv)]

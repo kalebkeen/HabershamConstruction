@@ -97,7 +97,7 @@ void AHabershamGround::Build(const TSharedPtr<FJsonObject>& Terrain)
 		UE_LOG(LogHabersham, Error, TEXT("Missing material %s: run Scripts\\make_materials_v2.bat once"), GroundMaterialPath);
 	}
 	Mesh->SetMeshSectionVisible(1, false);
-	BuildGrass(Lawn);
+	BuildGrass(Lawn, Terrain);
 	SetBlend(Grading.Num() > 0 ? 0.0 : 1.0, true);
 	const TArray<TSharedPtr<FJsonValue>>* SpotArr = nullptr;
 	if (Terrain->TryGetArrayField(TEXT("spots"), SpotArr))
@@ -114,7 +114,7 @@ void AHabershamGround::Build(const TSharedPtr<FJsonObject>& Terrain)
 	BuildOverlay(Floors);
 }
 
-void AHabershamGround::BuildGrass(const TArray<uint8>& Lawn)
+void AHabershamGround::BuildGrass(const TArray<uint8>& Lawn, const TSharedPtr<FJsonObject>& TerrainData)
 {
 	if (TuftModel.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("no-grass"))) { return; }
 	UStaticMesh* Tuft = HabershamGlb::Load(TuftModel, this);
@@ -128,6 +128,21 @@ void AHabershamGround::BuildGrass(const TArray<uint8>& Lawn)
 	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, PlantMaterialPath)) { Grass->SetMaterial(0, M); }
 	Grass->SetCullDistances(3000, 4000);      // blades fade out by 40 m; the lawn texture carries on beyond
 	Grass->RegisterComponent();
+	// The finer mask of where no blades stand: planting beds, paving, walks and slabs inside the sod's 1.2 m cells.
+	TArray<uint8> Bare;
+	int32 Bx = 0, Bz = 0;
+	double BCell = 0.0;
+	const TSharedPtr<FJsonObject>* NG = nullptr;
+	if (TerrainData.IsValid() && TerrainData->TryGetObjectField(TEXT("no_grass"), NG))
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Bits = nullptr;
+		if ((*NG)->TryGetNumberField(TEXT("cell_m"), BCell) && (*NG)->TryGetNumberField(TEXT("nx"), Bx) && (*NG)->TryGetNumberField(TEXT("nz"), Bz)
+			&& (*NG)->TryGetArrayField(TEXT("bits"), Bits) && BCell > 0.0 && Bits->Num() * 8 >= Bx * Bz)
+		{
+			Bare.SetNumZeroed(Bx * Bz);
+			for (int32 K = 0; K < Bx * Bz; ++K) { Bare[K] = ((int32)(*Bits)[K >> 3]->AsNumber() >> (7 - (K & 7))) & 1; }
+		}
+	}
 	// A tuft about every 35 cm in each cell whose four corners are sod, on the finished grade.
 	FRandomStream R(1084);
 	TArray<FTransform> Xf;
@@ -144,8 +159,14 @@ void AHabershamGround::BuildGrass(const TArray<uint8>& Lawn)
 					const double X = Origin.X + J * Cell + A + R.FRand() * Step;
 					const double Z = Origin.Y + I * Cell + B + R.FRand() * Step;
 					const float S = R.FRandRange(0.8f, 1.25f);
+					const float Spin = R.FRandRange(0.f, 360.f);
+					if (Bare.Num() > 0)
+					{
+						const int32 Cx = FMath::FloorToInt32((X - Origin.X) / BCell), Cz = FMath::FloorToInt32((Z - Origin.Y) / BCell);
+						if (Cx >= 0 && Cx < Bx && Cz >= 0 && Cz < Bz && Bare[Cz * Bx + Cx]) { continue; }
+					}
 					const double Y = Sample(Finished, X, Z) + LawnSection.Lift - 0.01 + 0.0375 * S;   // the model is centered in its box
-					Xf.Add(FTransform(FRotator(0.0, R.FRandRange(0.f, 360.f), 0.0), HabershamCoords::ToUE(FVector(X, Y, Z)), FVector(0.40 * S, 0.40 * S, 0.075 * S)));
+					Xf.Add(FTransform(FRotator(0.0, Spin, 0.0), HabershamCoords::ToUE(FVector(X, Y, Z)), FVector(0.40 * S, 0.40 * S, 0.075 * S)));
 				}
 			}
 		}

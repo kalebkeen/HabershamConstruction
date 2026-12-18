@@ -131,6 +131,11 @@ def build(model, doors, store, appendage=None):
     two_bed = max(bb(p)[1][0] for p in wallp[1]) > 26
     W = max(bb(p)[1][0] for p in wallp[1] if p['name'].startswith('ExtWall')); D = max(bb(p)[1][1] for p in wallp[1] if p['name'].startswith('ExtWall'))
     info.update(width=W, depth=D, two_bed=two_bed)
+    seated = {}      # the model's misplaced gable-end windows, floor by floor (a window may only take an opening on its own floor)
+    for g in LV:
+        fl = [p for p in body if p['group'] == g]
+        seated.update({id(p): q for p, q in zip(fl, seat_windows(fl, W, D)) if q is not p})
+    body = [seated.get(id(p), p) for p in body]; info['seated'] = len(seated)
     for lv in (1, 2, 3):
         L = f'L{lv}'; F = Floor(wallp[lv], lv); F.door_h = 2.032; z0, zt = F.z0, F.zt
         # --- framing, with the openings' sills and headers
@@ -349,6 +354,7 @@ def roof(s, parts, info):
             s.mesh('EX', cat, 'hm', [(T + [0, 0, dz], col)], trust='model')
         top, bot = T[n[:, 2] > .2], T[n[:, 2] < -.2]
         slabs.append((p['name'], top, bot, shed))
+        if shed: info.setdefault('shed_bottoms', []).append(bot)
     def zat(tris, x, y):
         best = None
         for t in tris:
@@ -374,8 +380,10 @@ def roof(s, parts, info):
                 cy = m[1]; W_, D_ = info['width'], info['depth']
                 if 0 < m[0] < W_ and 0 < m[1] < D_: continue
                 if abs(d[0]) > abs(d[1]) and min(abs(a[1]), abs(a[1] - D_)) < .1: continue
-            off = np.array([*(o * .0125), 0]); drop = np.array([0, 0, -.095])
-            s.mesh('EX', 'fascia', 'hm', [(beam_tris(a + off + drop, b + off + drop, .184, .019), WHITE)], trust='plans', color=PRIMED)
+            deep = .184 if shed else .281 * L / np.linalg.norm(b - a)      # the architect's main roof is a 10 in thick slab: the fascia covers its whole edge
+            off = np.array([*(o * .0125), 0]); drop = np.array([0, 0, -.095 if shed else -.1435])
+            s.mesh('EX', 'fascia', 'hm', [(beam_tris(a + off + drop, b + off + drop, deep, .019), WHITE)], trust='plans', color=PRIMED)
+            if not shed: info.setdefault('edges', []).append((a, b, o))
             if abs(a[2] - b[2]) < .02:
                 g0, g1 = a + [*(o * .10), -.06], b + [*(o * .10), -.06]
                 s.mesh('EX', 'gutters', 'hf', [(half_pipe(g0, g1, .076), (.90, .90, .89, 1))], trust='plans')
@@ -422,6 +430,23 @@ def emit_truss(s, run, chunk):
             for u, v in (((a, base + .05), (m, zs(m) - .08)), ((m, zs(m) - .08), (b, base + .05))):
                 if zs(m) - base > .35: T.append(beam_tris(f(*u), f(*v), .064, .038))
     s.mesh('EX', 'roof_trusses', 'hm', [(np.concatenate(T), WOOD)], trust='assumed', tags=['truss'])
+
+def edge_soffits(s, info):
+    """Closes what the flat eave soffits leave open, so no decking shows from below: the sloped overhangs at the gable ends, from
+    the fascia back into the gable wall, and the few inches behind the eave fascia where the thick roof slab hangs below the
+    flat soffit. Added last, so the soffits made before keep their numbers."""
+    for a, b, o in info.get('edges', []):
+        rake = abs(a[2] - b[2]) >= .02; i = np.array([*(-o * (.50 if rake else .14)), 0]); u, d = np.array([0, 0, -.274 if rake else -.189]), np.array([0, 0, -.282])
+        s.mesh('EX', 'soffit', 'hm', [(hexa([a + d, b + d, b + i + d, a + i + d], [a + u, b + u, b + i + u, a + i + u]), WHITE)], trust='plans', color=PRIMED, tags=['Rake soffit' if rake else 'Eave soffit, behind the fascia'])
+    for T in info.get('shed_bottoms', []):
+        lo, hi = T - [0, 0, .026], T - [0, 0, .018]
+        s.mesh('EX', 'soffit', 'hm', [(np.concatenate([lo, hi[:, ::-1]]), WHITE)], trust='assumed', color=PRIMED, tags=['Balcony roof soffit'])
+
+def hexa(lo, hi):
+    """A six-sided solid from its bottom and top outlines, its faces turned out."""
+    v = np.array([*lo, *hi], float); q = [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    T = v[np.array([t for a, b, c, d in q for t in ((a, b, c), (a, c, d))])]; N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    f = (N * (T.mean(1) - v.mean(0))).sum(1) < 0; T[f] = T[f][:, ::-1]; return T
 
 def half_pipe(a, b, r, n=8):
     a, b = np.asarray(a, float), np.asarray(b, float); d = b - a; d /= np.linalg.norm(d); o = np.array([d[1], -d[0], 0]); u = np.array([0, 0, 1.]); Q = []

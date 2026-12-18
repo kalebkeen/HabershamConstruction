@@ -421,12 +421,9 @@ def run():
     for e in E:
         a = math.radians(e['rot_y']); d = np.array(e['center']) - mid[e['building']]; e['_out'] = 1 if d[0] * math.sin(a) + d[2] * math.cos(a) > 0 else -1
         f = e.get('fixture', ''); c = e['category']
-        if f in seen or c not in ('riser_door', 'struct_doors', 'garage_doors'): continue
+        if f in seen or c not in ('struct_doors', 'garage_doors'): continue      # the riser room door: doors.py
         seen.add(f); reset(); s = e['size']
-        if c == 'riser_door':      # thin along x; the lever and sign were on +x
-            steel_door(36, 84, 1.75, True, 1, sign=True); lo, hi = bounds(); shift(0, -(lo[1] + hi[1]) / 2, 0)
-            t += save_fit(f, s, 'x', 1, G, 'Sprinkler riser room door, steel 2 raised panels, 1 hr (A5.5 d0)', blend_name='riser_door')
-        elif c == 'struct_doors':
+        if c == 'struct_doors':
             out = e.get('_out', 1); steel_door(36, 80, 1.75, False, out, color='ssteel'); lo, hi = bounds(); shift(0, -(lo[1] + hi[1]) / 2, 0)
             t += save_fit(f, s, 'z', out, G, 'Maintenance building door, steel, flush', blend_name='maintenance_door')
         else:
@@ -435,6 +432,16 @@ def run():
     print('FINISH-OUT models,', t, 'triangles')
 
 
+def run_blinds():
+    """Only the blinds whose model is missing (after windows changed shape)."""
+    t = 0; seen = set()
+    for e in elements():
+        f = e.get('fixture', '')
+        if e['category'] == 'windows' and f not in seen and not os.path.exists(os.path.join(lib.GLB, v2_name('blinds__' + f[3:]) + '.glb')): seen.add(f); reset(); t += blinds(f, e['size'])
+    print('BLINDS', len(seen), 'models,', t, 'triangles')
+
+
 if __name__ == '__main__':
+    if '--' in sys.argv and 'blinds' in sys.argv[sys.argv.index('--') + 1:]: run_blinds(); sys.exit()
     if 'new' in sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else False: run_new(elements())
     else: run(); run_new(elements())

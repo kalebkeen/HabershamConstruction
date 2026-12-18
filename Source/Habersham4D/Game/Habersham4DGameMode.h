@@ -284,6 +284,8 @@ private:
 	{
 		int32 Record = -1;
 		bool bGarage = false;
+		bool bDrawnClosed = false;  // swings open about Hinge by SwingDeg from where it is drawn
+		double SwingDeg = 0.0;
 		FVector Hinge = FVector::ZeroVector;
 		FVector OpenAt = FVector::ZeroVector;
 		FVector ClosedAt = FVector::ZeroVector;

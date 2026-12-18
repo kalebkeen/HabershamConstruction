@@ -1,7 +1,8 @@
 // Opening and closing doors. The model draws every swing door standing open, as the plans show
 // its swing: the leaf's local +x runs from the hinge to the free edge, and its frame (host_id)
 // stands in the opening. Closing turns the leaf about the hinge into the frame. Garage doors are
-// drawn closed and lift under the ceiling.
+// drawn closed and lift under the ceiling. A leaf with "swing_deg" (the sprinkler riser room doors) is
+// drawn closed too, its local -z to the outside, and turns that many degrees to stand open outside.
 #include "Game/Habersham4DGameMode.h"
 #include "Habersham4D.h"
 #include "Data/HabershamCoords.h"
@@ -43,7 +44,12 @@ void AHabersham4DGameMode::BuildDoors()
 	TArray<int32> Frames;
 	for (int32 I = 0; I < Reg->Num(); ++I)
 	{
-		if (Field(Reg->Records[I], TEXT("category")) != TEXT("door_frames") || Reg->HiddenFlag[I]) { continue; }
+		const FString Cat = Field(Reg->Records[I], TEXT("category"));
+		if (Cat == TEXT("riser_door") && !Reg->HiddenFlag[I] && !Field(Reg->Records[I], TEXT("host_id")).IsEmpty())
+		{
+			FrameOf.Add(Field(Reg->Records[I], TEXT("host_id")), I);
+		}
+		if (Cat != TEXT("door_frames") || Reg->HiddenFlag[I]) { continue; }
 		Frames.Add(I);
 		FrameOf.Add(Field(Reg->Records[I], TEXT("host_id")), I);
 	}
@@ -51,7 +57,9 @@ void AHabersham4DGameMode::BuildDoors()
 	{
 		const FString Cat = Field(Reg->Records[I], TEXT("category"));
 		const bool bGarage = Cat == TEXT("garage_doors");
-		if ((!bGarage && !Leaves.Contains(Cat)) || Reg->HiddenFlag[I]) { continue; }
+		double Swing = 0.0;
+		const bool bDrawnClosed = Reg->Records[I]->TryGetNumberField(TEXT("swing_deg"), Swing) && Swing != 0.0;
+		if ((!bGarage && !bDrawnClosed && !Leaves.Contains(Cat)) || Reg->HiddenFlag[I]) { continue; }
 		FDoor D;
 		D.Record = I;
 		D.bGarage = bGarage;
@@ -68,6 +76,22 @@ void AHabersham4DGameMode::BuildDoors()
 			const FVector In = Reg->Bounds(Field(Reg->Records[I], TEXT("building"))).GetCenter() - D.OpenAt;
 			D.Inward = FVector::DotProduct(N, In) > 0.0 ? N : -N;
 			D.Opening = Reg->Boxes[I];
+			Doors.Add(D);
+			continue;
+		}
+		if (bDrawnClosed)
+		{
+			D.bDrawnClosed = true;
+			D.SwingDeg = Swing;
+			D.ClosedAt = D.OpenAt;
+			D.ClosedRot = D.OpenRot;
+			D.OpenRot = D.ClosedRot + Swing;
+			D.Open = D.Target = 0.0;
+			// The hinge pins are on the outside face, so the open leaf stands clear of the trim.
+			const double R = FMath::DegreesToRadians(D.ClosedRot);
+			D.Hinge = D.ClosedAt - AxisX(D.ClosedRot) * Size.X * 0.5 - FVector(FMath::Sin(R), 0.0, FMath::Cos(R)) * Size.Z * 0.5;
+			const int32* Around = FrameOf.Find(Field(Reg->Records[I], TEXT("id")));
+			D.Opening = Reg->Boxes[Around ? *Around : I];
 			Doors.Add(D);
 			continue;
 		}
@@ -123,6 +147,12 @@ void AHabersham4DGameMode::PoseDoor(FDoor& D)
 		const FVector N(FMath::Sin(FMath::DegreesToRadians(D.ClosedRot)), 0.0, FMath::Cos(FMath::DegreesToRadians(D.ClosedRot)));
 		const double Sign = FVector::DotProduct(N, D.Inward) > 0.0 ? 1.0 : -1.0;
 		Reg->SetPose(D.Record, At, D.ClosedRot, Sign * FMath::RadiansToDegrees(A));
+		return;
+	}
+	if (D.bDrawnClosed)
+	{
+		const FQuat Turn(FVector(0.0, 1.0, 0.0), FMath::DegreesToRadians(D.SwingDeg * K));
+		Reg->SetPose(D.Record, D.Hinge + Turn.RotateVector(D.ClosedAt - D.Hinge), D.ClosedRot + D.SwingDeg * K, 0.0);
 		return;
 	}
 	const double Rot = FMath::Lerp(D.ClosedRot, D.OpenRot, K);
@@ -198,8 +228,8 @@ int32 AHabersham4DGameMode::AimedDoor() const
 	}
 	if (Best >= 0)
 	{
-		const int32 First = Reg->Pick(From, Dir, FMath::Max(BestD - 0.15, 0.01));
-		if (First >= 0 && First != Doors[Best].Record && !Reg->Boxes[First].IsInside(From)) { return -1; }
+		// Their own turned boxes, not the upright ones around them: a long wall of a turned building fills a wide one.
+		if (Reg->IsBlocked(From, Dir, FMath::Max(BestD - 0.15, 0.01), Doors[Best].Record)) { return -1; }
 	}
 	return Best;
 }

@@ -25,7 +25,7 @@ def put(e, bld, org, th, z0, unit=None):
     r = dict(id=f'{bld}.{e["level"]}.{e["category"]}.{n:04d}', building=bld, level=e['level'], category=e['category'], discipline='site' if bld == 'SITE' else 'building',
              shape=e['shape'], center=[round(float(E), 4), round(float(z + z0), 4), round(float(-N), 4)], size=[round(float(max(v, .001)), 4) for v in e['size']],
              rot_y=round(e.get('rot', 0) + math.degrees(th), 3), host_id=None, source='plans', trust=e.get('trust', 'plans'), tags=e.get('tags', []))
-    for f in ('fixture', 'color', 'paint_color', 'temporary', 'existing', 'plant', 'on', 'light'):
+    for f in ('fixture', 'color', 'paint_color', 'temporary', 'existing', 'plant', 'on', 'light', 'swing_deg'):
         if e.get(f): r[f] = e[f]
     if 'solid' in e: r['solid'] = [round(max(v, .001), 4) for v in e['solid']]
     if unit: r['unit'] = unit
@@ -110,6 +110,7 @@ for b in FFE:
             at = next((o for o in (.75, .65, .9, 1.05, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.1, 3.4, 3.7, 4) if o < n_ / 2 and clash(o) > .16), .75)
             a = p + q * at - [0, 0, .07]; c = p + q * at + nrm * .55
             s.mesh('EX', 'downspouts', 'hf', [(np.concatenate([box_tris(c[0] - .05, c[1] - .05, .05, c[0] + .05, c[1] + .05, c[2] - .42), beam_tris((c[0], c[1], c[2] - .42), a, .09, .09)]), (.9, .9, .89, 1))], trust='assumed')
+    arch.edge_soffits(s, i)
     dm = {}; first = len(R)
     for e in E:
         u = unit_of(b, int(e['level'][1]), e['c'][0], e['c'][1], W) if e['level'][0] == 'L' and e['category'] in INTERIOR and not e.get('common') else None
@@ -202,7 +203,7 @@ for a in sorted(hat('LP-PATT-GRND'), key=area, reverse=True):
             seen.add((i, j)); plant('TRAA', 24, 7, q); jas += 1
 print('plants', len(spots), 'jasmine', jas)
 for a in hat('L-MULCH-AREA'):
-    if area(a) > 25 and inlot(*a.mean(0)): smesh('mulch', drape(a, .065), (.36, .25, .18, 1))
+    if area(a) > 25 and inlot(*a.mean(0)): smesh('mulch', drape(a, .065), (.36, .25, .18, 1)); paved.append(a)
 
 site_mep.build(smesh, one, inlot)
 
@@ -230,14 +231,28 @@ lawn = LOTMASK.copy()      # sod under everything but the buildings: paving and 
 for _ in range(3):      # and the strip along the lot line that the grading disturbs
     for ax in (0, 1):
         for sh in (-1, 1): lawn |= np.roll(lawn, sh, ax)
-for p, *_ in pads: lawn &= ~inside(p, GX, GN)
+under = np.any([inside(p, GX, GN) for p, *_ in pads], 0); lawn &= ~under
+while True:      # a cell with three sod corners is drawn as the one triangle between them, which must lie on the ground's own diagonal (corners 0 and 2) or it stands proud of the beds beside it; so the sod runs on under the slab there
+    c0, c1, c2, c3 = lawn[:-1, :-1], lawn[:-1, 1:], lawn[1:, 1:], lawn[1:, :-1]; add = np.zeros_like(lawn); add[:-1, :-1] |= ~c0 & c1 & c2 & c3; add[1:, 1:] |= c0 & c1 & ~c2 & c3; add &= under
+    if not add.any(): break
+    lawn |= add
+# where no grass blades stand: a mask finer than the sod's own grid, over the beds, paving and walks and 6 in around them
+FINE = .3; fx, fy = np.meshgrid(X0 + FINE * (np.arange(int((X1 - X0) / FINE)) + .5), -(Z0 + FINE * (np.arange(int((Z1 - Z0) / FINE)) + .5))); bare = np.zeros(fx.shape, bool)
+def clear(a):
+    j0, j1 = (int((v - X0) / FINE) for v in (a[:, 0].min() - .3, a[:, 0].max() + .6)); i0, i1 = (int((-v - Z0) / FINE) for v in (a[:, 1].max() + .3, a[:, 1].min() - .6)); w = (slice(max(i0, 0), max(i1, 0)), slice(max(j0, 0), max(j1, 0)))
+    if fx[w].size: bare[w] |= np.any([inside(a, fx[w] + u, fy[w] + v) for u in (-.15, 0, .15) for v in (-.15, 0, .15)], 0)
+for a in paved + conc + [p for p, *_ in pads]: clear(np.asarray(a, float))
+for r in R:      # porch slabs, condenser pads, structures' slabs
+    if r['category'] in ('patio_slab', 'condenser_pad', 'struct_slab') and not r.get('fixture'):
+        t = math.radians(r['rot_y']); u, v = np.array([math.cos(t), math.sin(t)]) * r['size'][0] / 2, np.array([-math.sin(t), math.cos(t)]) * r['size'][2] / 2; c = np.array([r['center'][0], -r['center'][2]])
+        clear(np.array([c - u - v, c + u - v, c + u + v, c - u + v]))
 buildings = {b: dict(label=f'Building {b}', ff=FFE[b], rot_cw_deg=round(-math.degrees(PLACE[b][1]), 2), floors=3) for b in FFE}
 for k, n in (('M14', 'Maintenance (Bldg 14)'), ('M15', 'Maintenance (Bldg 15)')): buildings[k] = dict(label=n, ff=MFFE[k], rot_cw_deg=0, floors=1)
 for k, n in (('A12', 'Structure A (Bldg 12)'), ('A15', 'Structure A (Bldg 15)'), ('B12', 'Structure B (Bldg 12)'), ('B15', 'Structure B (Bldg 15)'), ('B9', 'Structure B (west lot)'), ('C', 'Structure C'), ('D', 'Structure D')):
     buildings[k] = dict(label=n, ff=round(min(r['center'][1] - r['size'][1] / 2 for r in R if r['building'] == k and r['category'] != 'struct_footing') / F + DATUM, 2), rot_cw_deg=0, floors=1)
 meta = dict(project='Habersham Row Phase 2', units='meters', up_axis='y', origin=dict(state_plane_ft=[2068300, 217150], elevation_ft=DATUM, note='x = east, z = south; y = elevation - 10 ft'), buildings=buildings, apartments=apartments,
             terrain=dict(origin_m=[X0, Z0], cell_m=CELL, nx=nx, nz=nz, heights_m=[round(float(v), 3) for v in HF.ravel()], existing_m=[round(float(v), 3) for v in HE.ravel()], lawn=np.packbits(lawn.ravel().astype(np.uint8)).tolist(),
-                         lawn_activities=[], grading=[], datum_ft=DATUM, spots=[], floor_levels=[[round(float(footp[b].mean(0)[0]), 2), round(float(-footp[b].mean(0)[1]), 2), FFE[b], b] for b in FFE]),
+                         no_grass=dict(cell_m=FINE, nx=bare.shape[1], nz=bare.shape[0], bits=np.packbits(bare.ravel().astype(np.uint8)).tolist()), lawn_activities=[], grading=[], datum_ft=DATUM, spots=[], floor_levels=[[round(float(footp[b].mean(0)[0]), 2), round(float(-footp[b].mean(0)[1]), 2), FFE[b], b] for b in FFE]),
             note="Walls, doors, windows, roofs, stairs and balconies from the architect's SketchUp models; site from the civil drawing; structures A to D from their sheets. Trust on each record: model, plans or assumed.")
 import door_hardware; door_hardware.apply(R)      # door, frame and entry door model names (Pipeline/blender/doors.py)
 json.dump(dict(meta=meta, elements=R), open(sys.argv[1], 'w'))

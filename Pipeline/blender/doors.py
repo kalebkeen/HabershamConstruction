@@ -116,6 +116,25 @@ def entry_door(name, W, H, hw, b, face, size):
     return save_fit(name, size, 'z', 1, G, f'Unit entry door, steel 2 raised panels, building {b} color outside; Saffire LX-D deadbolt; A5.5 notes 1.1-1.5', blend_name=f'entry_door_bldg{b}')
 
 
+def riser_door(name, W, H, size):
+    """Sprinkler riser room door (A5.5 d0, elevation 1/A4.0): steel, 2 raised panels, 1 hr, white, lever and deadbolt, its sign on
+    the breezeway side. The leaf alone: hinge at -x, outside at -z; its frame is a door_frame model with the breezeway trim."""
+    reset(); T = 1.75; z0, z1 = -T / 2, T / 2; m = color('riser_white', (.93, .93, .92), .38); red = color('riser_sign', (.62, .08, .07), .5); pale = color('riser_sign_text', (.95, .95, .94), .5)
+    x0, x1, y0, y1 = -W / 2, W / 2, -H / 2, H / 2; st, tr, br = 4.9, 4.9, 9.0; l0, l1 = y0 + 30, y0 + 39
+    for sg in (1, -1):
+        zf = sg * T / 2; a, c = sorted((zf - sg * .06, zf))
+        for p_ in ((x0, y0, x0 + st, y1), (x1 - st, y0, x1, y1), (x0 + st, y1 - tr, x1 - st, y1), (x0 + st, l0, x1 - st, l1), (x0 + st, y0, x1 - st, y0 + br)): box(p_[0], p_[1], a, p_[2], p_[3], c, m, 0, name='skin')
+        raised_panel(x0 + st, x1 - st, l1, y1 - tr, zf, sg, m); raised_panel(x0 + st, x1 - st, y0 + br, l0, zf, sg, m)
+        lever(x1 - 2.375, y0 + 35.5, zf, sg, -1); lathe([(1.2, 0), (1.2, .3 * sg), (.9, .6 * sg), (0, .62 * sg)], (x1 - 2.375, y0 + 41, zf), 'satin', 24, 'z', 'deadbolt')
+    box(x0 + .06, y0, -.4, x1 - .06, y1 - .06, .4, 'steel_d', 0, name='core')
+    for a, c in ((x0, x0 + .06), (x1 - .06, x1)): box(a, y0, z0 + .06, c, y1, z1 - .06, m, 0, name='edge')
+    box(x0, y1 - .06, z0 + .06, x1, y1, z1 - .06, m, 0, name='top edge'); box(x0 + .2, y0 - .05, z0 + .1, x1 - .2, y0 + .6, z1 - .1, 'rubber', 0, name='door bottom sweep')
+    hinges(x0, H, z0, z1, (y1 - 9, y0 + 13, (y1 + y0 + 4) / 2))
+    bevel_box(-7, y0 + 60, z0 - .25, 7, y0 + 66, z0 + .1, red, .05, 'riser room sign')
+    for y in (y0 + 63.6, y0 + 61.4): box(-5.5, y, z0 - .27, 5.5, y + 1.0, z0 - .24, pale, 0, name='sign lettering')
+    return save_fit(name, size, 'z', 1, G, 'Sprinkler riser room door, steel 2 raised panels, 1 hr (A5.5 d0)', blend_name='riser_door')
+
+
 def door_frame(name, W, H, D, ext):
     """W, H, D: the frame record (inches): doorway plus the shim space, doorway plus the head, the wall with its drywall."""
     reset(); w = W - .12 / IN; h = H - .06 / IN; x0, x1 = -w / 2, w / 2; yb = -H / 2; yt = yb + h; zA, zB = -D / 2, D / 2
@@ -149,6 +168,7 @@ def build(name, size):
     if name.startswith('interior_door'): return interior_door(name, W, H, k[-1], size)
     if name.startswith('entry_door'):
         b, face = re.match(r'b(\d+)([ab])', k).groups(); return entry_door(name, W, H, k[-1], b, face, size)
+    if name.startswith('riser_door'): return riser_door(name, W, H, size)
     if name.startswith('door_frame'):
         ext = 1 if k.endswith('ep') else -1 if k.endswith('en') else 0; return door_frame(name, W, H, D, ext)
 
@@ -158,7 +178,7 @@ if __name__ == '__main__':
     seen = {}
     for e in elements():
         f = e.get('fixture', '')
-        if e['category'] in ('interior_doors', 'ext_unit_doors', 'door_frames') and '__' in f and f not in seen and (not want or f in want):
+        if e['category'] in ('interior_doors', 'ext_unit_doors', 'door_frames', 'riser_door') and '__' in f and f not in seen and (not want or f in want):
             seen[f] = e['size']
     tris = 0
     for f, s in sorted(seen.items()): tris += build(f, s)

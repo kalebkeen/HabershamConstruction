@@ -9,6 +9,7 @@ import json, math, os
 import numpy as np
 from meshout import box_tris, beam_tris
 from casework import Unit, cylinder, WALL
+from arch import PRIMED
 
 FT, IN = .3048, .0254
 DATA = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/out/mep.json'))
@@ -35,12 +36,19 @@ def run(P, r, n=8): return np.concatenate([tube(a, b, r, n) for a, b in zip(P, P
 class Walls:
     """Finds the wall face a device hangs on: the plan symbol stands a few inches off it."""
     def __init__(s, E):
-        s.f = []
+        s.f = []; s.windows = [e for e in E if e['category'] == 'windows']
         for e in E:
             bar = e['category'] == 'cabinets' and .05 < e['size'][2] < .12 and e['size'][0] > 2      # the half wall behind the sink
             if bar or e['shape'] == 'box' and e['category'] in ('drywall', 'stucco', 'siding') and e['size'][2] < .06 and e['size'][1] > .2:
                 ax = 0 if abs(e['rot'] % 180 - 90) < 1 else 1; s.f.append((ax, e['c'][ax], e['size'][2] / 2, e['c'][1 - ax], e['size'][0] / 2, e['c'][2], e['size'][1] / 2))
         s.f = np.array(s.f)
+    def riser(s, c, z, zr):
+        """The way up for the cable of a box at c, height z, to zr: straight, or under the sill and up beside the window it stands below."""
+        for w in s.windows:
+            a = 0 if w['size'][0] > w['size'][2] else 1; h = w['size'][0 if a == 0 else 2] / 2; lo, hi = w['c'][2] - w['size'][1] / 2, w['c'][2] + w['size'][1] / 2; d = c[a] - w['c'][a]
+            if abs(d) < h + .02 and abs(c[1 - a] - w['c'][1 - a]) < .25 and z < hi < zr:
+                zj = max(z + .02, lo - .08); q = list(c); q[a] = w['c'][a] + (h + .06) * (1 if d >= 0 else -1); return [(*c, z), (*c, zj), (*q, zj), (*q, zr)]
+        return [(*c, z), (*c, zr)]
     def face(s, p, ax, z, reach=.32):
         f = s.f; m = (f[:, 0] == ax) & (np.abs(f[:, 3] - p[1 - ax]) < f[:, 4] + .02) & (np.abs(f[:, 5] - z) < f[:, 6]) & (np.abs(f[:, 1] - p[ax]) < reach); f = f[m]
         if not len(f): return None
@@ -125,10 +133,11 @@ class Mep(Unit):
         for u, v in D['disc']: W.append(s.plate('electrical_trim', u, v, 0, 66, .13, .07, .22, '#8d9399'))
         u, v = D['panel'][0]; k = []
         for dv, name in ((-.35, 1), (.35, 0)) if not s.two else ((-.4, 1), (.4, 0)): k.append(s.plate('electrical_trim', u, v + dv * 1.0, 0, 60, .19 if not name else .36, .012, .62 if not name else .76, '#b9bec2', reach=.45))
-        panel = k[0][0]; zc = s.z0 + s.hc; G = []; zr = zc + .05
+        panel = k[0][0]; zc = s.z0 + s.hc; G = []; zr = zc + .05; way = {}
         for (x, y, z), n in W:
-            c = (x - n[0] * .03, y - n[1] * .03); G += [(box_tris(c[0] - .03, c[1] - .03, z - .05, c[0] + .03, c[1] + .03, z + .05), BOX), (beam_tris((*c, z + .05), (*c, zr), .012, .012), CABLE)]
-        Q = [((x - n[0] * .03), (y - n[1] * .03)) for (x, y, z), n in W]
+            c = (x - n[0] * .03, y - n[1] * .03); G += [(box_tris(c[0] - .03, c[1] - .03, z - .05, c[0] + .03, c[1] + .03, z + .05), BOX)]; P = s.W.riser(c, z + .05, zr); way[c] = P[-1][:2]
+            G += [(beam_tris(a, b, .012, .012), CABLE) for a, b in zip(P, P[1:])]
+        Q = [way[(x - n[0] * .03, y - n[1] * .03)] for (x, y, z), n in W]      # where each cable comes up into the floor above
         for k in 'LPTHC':
             for u, v in D[k]:
                 x, y = s.at(u, v); Q.append((x, y)); G.append((box_tris(x - .05, y - .05, zc + .005, x + .05, y + .05, zc + .05), BOX))
@@ -230,6 +239,44 @@ def roof_at(T, x, y):
     u = ((b[:, 1] - c[:, 1]) * (x - c[:, 0]) + (c[:, 0] - b[:, 0]) * (y - c[:, 1])) / d; v = ((c[:, 1] - a[:, 1]) * (x - c[:, 0]) + (a[:, 0] - c[:, 0]) * (y - c[:, 1])) / d; m = (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6)
     return float((u * a[:, 2] + v * b[:, 2] + (1 - u - v) * c[:, 2])[m].max()) if m.any() else None
 
+def closet(B, w0, y0, y1, w, H=10.0, LOW=3.25):
+    """The data and sprinkler closet under the first stair (1 and 2/A4.0, 1/A1.1): lap siding on its walls, its own sloping roof
+    from a 3'-0" high end wall up to the flat part at the tall end, 5/4x4 trim at the corners and along the roof's edge, and the
+    riser room door, hinged on the stair's foot side and swinging out into the breezeway. In feet; w0: the breezeway wall.
+    The architect's 3D stair is steeper than the sheets' and on building 7 it lands 4 ft short of them, so the low end wall
+    moves in until the roof clears the steps."""
+    tr = sorted(((e['c'][1] - e['size'][2] / 2) / FT, (e['c'][2] - e['size'][1] / 2) / FT) for e in B.e if e['category'] == 'stairs' and e['size'][1] < .05 and e['size'][2] > .2 and e['c'][2] < 3.5)      # treads: (upper edge, underside)
+    (ya, za), (yb, zb) = tr[0], tr[-1]; pitch = (za - zb) / (yb - ya); st = [e for e in B.e if 'stringer' in e.get('tags', ()) and e['c'][2] < 3.5]
+    foot = max(e['c'][1] + e['size'][2] / 2 for e in st) / FT; low = min(e['c'][2] - e['size'][1] / 2 for e in st) / FT      # the stringers' lower edge runs from here up at the stair's pitch
+    y1 = min(y1, foot - (LOW + .12 - low) / pitch)
+    xo, xi, T, R = w0 + w, w0 + .03, .375, .15; yk = y0 + 1.45; top = lambda y: H if y <= yk else H - (H - LOW) * (y - yk) / (y1 - yk); W7, LAP = (.93, .94, .93, 1), (.80, .81, .80, 1)
+    tags = ['Data and sprinkler closet under the stair', '1/A4.0']; kw = dict(trust='plans', tags=tags, color='#eef0ee')
+    dl, dw, dh = y0 + 1.15, 36.25 / 12, 80.3 / 12; o0, o1, oh = dl - 1 / 12, dl + dw + 1 / 12, dh + 1 / 12      # the doorway, and the hole in the wall for its frame
+    def cutz(P, z, s):
+        q = []
+        for (a, b), (c, d) in zip(P, P[1:] + P[:1]):
+            if (b - z) * s >= 0: q.append((a, b))
+            if (b - z) * (d - z) < 0: q.append((a + (c - a) * (z - b) / (d - b), z))
+        return q
+    def board(P, t0, t1): return prism([(xo + t1, y, z) for y, z in P], [(xo - t0, y, z) for y, z in P]) * FT
+    def wall(y_a, y_b, z0, t):      # a piece of the long wall up to the roof, with its laps
+        P = [(y_a, z0), (y_b, z0), (y_b, top(y_b) - R)] + ([(yk, H - R)] if y_a < yk < y_b else []) + [(y_a, top(y_a) - R)]; G = [(board(P, T, 0), W7)]; L = []
+        for z in np.arange(.58, H, .583):
+            q = cutz(cutz(P, z, 1), z + .03, -1)
+            if len(q) > 2: L.append(board(q, 0, .02))
+        B.mesh('EX', 'siding', 'hm', G + ([(np.concatenate(L), LAP)] if L else []), **kw)
+    wall(o1, y1, 0, T)
+    for y, h in ((y0 + T / 2, H - R), (y1 - T / 2, LOW - R)): B.box('EX', 'siding', xi * FT, (y - T / 2) * FT, 0, (xo - T) * FT, (y + T / 2) * FT, h * FT, trust='plans', color='#eef0ee')
+    wall(y0, o0, 0, T); wall(o0, o1, oh, T)
+    roof = lambda d0, d1, x0, x1: np.concatenate([prism([(x1, y, z) for y, z in q], [(x0, y, z) for y, z in q]) * FT for q in (
+        [(y0 - .1, H - d1), (yk, H - d1), (yk, H - d0), (y0 - .1, H - d0)], [(yk, H - d1), (y1 + .1, top(y1 + .1) - d1), (y1 + .1, top(y1 + .1) - d0), (yk, H - d0)])])
+    trim = [box_tris(xo - .02, a, 0, xo + .09, b, z) * FT for a, b, z in ((y0 - .09, y0 + .25, H - R), (y1 - .25, y1 + .09, LOW - R))] + [box_tris(xo - .27, a, 0, xo + .09, b, z) * FT for a, b, z in ((y0 - .09, y0 + .01, H - R), (y1 - .01, y1 + .09, LOW - R))]
+    B.mesh('EX', 'exterior_trim', 'hm', [(roof(0, R, xi, xo + .02), WHITE), (roof(-.01, .30, xo + .02, xo + .12), WHITE), (np.concatenate(trim), WHITE)], trust='plans', color=PRIMED, tags=tags)
+    # the leaf drawn closed, 3/8 in inside the wall's face; local x from the hinge to the latch, +z out; swing_deg turns it open
+    L = 36 / 12; c = dl + dw / 2; th = .0445
+    B.e.append(dict(level='L1', category='riser_door', shape='box', c=(xo * FT - .010 - th / 2, c * FT, (80 / 12 * FT - .012) / 2 + .012), size=(L * FT, 80 / 12 * FT - .012, th), rot=-90, key='riser', swing_deg=90, fixture='riser_door__36x80', trust='plans', tags=['Sprinkler riser room door', 'A5.5 d0']))
+    B.e.append(dict(level='L1', category='riser_door', shape='box', c=((xo - T / 2) * FT, c * FT, (dh * FT + .06) / 2), size=(dw * FT + .12, dh * FT + .06, T * FT), rot=90, host='riser', fixture=f'door_frame__{round((dw * FT + .12) / .0254)}x{round((dh * FT + .06) / .0254)}ep', trust='plans', tags=['Sprinkler riser room door frame']))
+
 def build(B, levels, width, depth, two, ada_units, unit_name, roof, walls):
     """Adds every apartment's systems, then the breezeway and the building's own mains."""
     L = (46.0 if two else 100 / 3) * FT; n = '2' if two else '1'; W = Walls(walls); miss = []
@@ -265,14 +312,7 @@ def build(B, levels, width, depth, two, ada_units, unit_name, roof, walls):
                 f = W.face((x * FT, (Y + .3) * FT), 1, g.z0 + 84 * IN, .5)
                 if f: g.hung('electrical_devices', PACK, (*f[0], g.z0 + 84 * IN), (0, 1), 'WP')
                 else: miss.append(('L3', round(x, 1), round(Y, 1), 'WP'))
-    # the data and sprinkler closet under the first stair (1 and 2/A4.0)
-    y0, y1 = (13.62, 28.08) if two else (13.46, 26.58); xo = w0 + (3.85 if two else 3.72); H = 10.0; W7 = (.93, .94, .93, 1); g.level = 'L1'; g.z0 = 0
-    def slab(a, b, t):      # an upright board: outline a..b in (y, z), t thick in x
-        return np.concatenate([prism([(xo - t, y, z) for y, z in a], [(xo, y, z) for y, z in a])]) * FT
-    wall = [(y0, 0), (y1, 0), (y1, 3.25), (y0 + 1.45, H), (y0, H)]
-    B.mesh('EX', 'siding', 'hm', [(slab(wall, 0, .12), W7), (np.concatenate([slab([(y0, z), (y0 + min(y1 - y0, (y1 - y0) if z < 3.2 else 1.45 + (H - z) * (y1 - y0 - 1.45) / (H - 3.25)), z), (y0 + min(y1 - y0, (y1 - y0) if z < 3.2 else 1.45 + (H - z) * (y1 - y0 - 1.45) / (H - 3.25)), z + .03), (y0, z + .03)], 0, .14) for z in np.arange(.58, H, .583)]), (.80, .81, .80, 1))], trust='plans', tags=['Data and sprinkler closet under the stair', '1/A4.0'], color='#eef0ee')
-    for y, h in ((y0, H), (y1, 3.25)): B.box('EX', 'siding', (w0 + .03) * FT, y * FT - .05, 0, xo * FT, y * FT + .05, h * FT, trust='plans', color='#eef0ee')
-    yd = y0 + 1.35; B.mesh('L1', 'riser_door', 'hf', [(box_tris(xo * FT, (yd - .25) * FT, 0, xo * FT + .02, (yd + 3.25) * FT, 7.2 * FT), WHITE), (box_tris(xo * FT + .02, yd * FT, .02, xo * FT + .04, (yd + 3) * FT, 6.9 * FT), (.95, .94, .90, 1)), (box_tris(xo * FT + .04, (yd + .2) * FT, .98, xo * FT + .10, (yd + .45) * FT, 1.03), STEEL), (box_tris(xo * FT + .04, (yd + .75) * FT, 1.55, xo * FT + .045, (yd + 2.25) * FT, 1.72), (.75, .10, .08, 1))], trust='plans', tags=['Sprinkler riser room door'])
+    closet(B, w0, *((13.62, 28.08, 3.85) if two else (13.46, 26.58, 3.72)))
     if two: B.box('EX', 'soffit', (w0 + .1) * FT, 5.7 * FT, levels[3][1], (w1 - .1) * FT, (Y - 5.7) * FT, levels[3][1] + .016, trust='plans', color='#d8d3c4', paint_color='#c2cdc5', tags=['Breezeway ceiling, floor 3'])
     # mains: sewer under the tenant wall with a stack in each half, water under the slab to risers at the water heaters, 3 in service to the riser closet
     p = lambda x, y, z: (x * FT, y * FT, z); c = Y / 2; stacks = (40.6, 87.7) if two else (17.3, 62.0); m = lambda cat, lvl, G, trust='plans': g.sheet(cat, G, trust, level=lvl)

@@ -30,7 +30,9 @@ def survey(fixture, size):
     frame = next(v for k, v in parts.items() if abs(k[0] - .93) < .01)
     trim = next(v for k, v in parts.items() if abs(k[0] - 1) < .01)
     thin = 'x' if size[0] < size[2] else 'z'; ax = 0 if thin == 'x' else 2
-    out = 1 if frame[:, ax].mean() > 0 else -1
+    # outside is the side the upper sash (a patio door's upper panel) stands on; the frame's middle is no guide: it
+    # lies a little to the room side of the shape's center in most of them
+    y = frame[:, 1]; out = 1 if frame[y > np.percentile(y, 75), ax].mean() > frame[y < np.percentile(y, 25), ax].mean() else -1
     R = frame_of(size, thin, out)
     to = lambda q: (q @ R) / IN      # record meters -> model inches (R is a rotation)
     F, T = to(frame), to(trim)
@@ -104,6 +106,14 @@ def double_hung(s, wocd=True):
     return y0 + sill_h
 
 
+def ext_return(x0, x1, y0, y1, zo, back, tx0, tx1, head_bot, sill=True):
+    """The trim's return from its back to the frame, outside: no framing shows between the two."""
+    if back <= zo: return
+    for a, b in ((tx0 + .5, x0 + .1), (x1 - .1, tx1 - .5)): box(a, y0 - .3 * sill, zo - .3, b, head_bot + .3, back + .1, 'trim_ext', 0, name='trim return')
+    box(x0 + .1, y1 - .1, zo - .3, x1 - .1, head_bot + .3, back + .1, 'trim_ext', 0, name='trim return head')
+    if sill: box(x0 + .1, y0 - .5, zo - .3, x1 - .1, y0 + .05, back + .1, 'trim_ext', 0, name='trim return sill')
+
+
 def trim(s, y_stool, head_only=False):
     x0, x1 = s['fx']; y0, y1 = s['fy']; zi, zo = s['fz']; tx0, tx1 = s['tx']; ty0, ty1 = s['ty']; ti, te = s['tz']
     # --- exterior: 5/4 jamb trim, 5/4x6 head under a 5/4x4 cap at 10 degrees, PT sill at 10 degrees
@@ -117,6 +127,7 @@ def trim(s, y_stool, head_only=False):
     prism_yz([(cap_top - .05, back - .1), (cap_top + .04, back - .1), (cap_top + .04 + (face + 1.5 - back) * tan * .2, face + 1.5), (cap_top - .05, face + 1.5)], tx0 - .8, tx1 + .8, 'alum', 'head flashing')
     sill_top = y0 - .1; sb = ty0
     prism_yz([(sb, back), (sb, face + 1.5), (sb + .4, face + 1.5), (sill_top, back + .5), (sill_top, back)], tx0 - .5, tx1 + .5, 'trim_ext', 'sill trim', bevel=.05)
+    ext_return(x0, x1, y0, y1, zo, back, tx0, tx1, head_bot)
     # --- interior: wood return, casing, stool and apron
     wall = ti + .75      # drywall face behind the casing
     for a, b in ((x0 - .75, x0), (x1, x1 + .75)): box(a, y_stool, wall - .02, b, y1 + .75, zi, 'trim_int', 0, name='wood return')
@@ -185,6 +196,7 @@ def patio(fixture, size):
     for a, b in ((tx0, x0 - .25), (x1 + .25, tx1)): bevel_box(a, y0, back, b, head_bot, face, 'trim_ext', .05, 'jamb trim')
     bevel_box(tx0, head_bot, back, tx1, cap_bot, face, 'trim_ext', .05, 'head trim')
     prism_yz([(cap_bot, back), (cap_bot, face + 1.5), (cap_bot + .9, face + 1.5), (cap_top, back + .3), (cap_top, back)], tx0 - .75, tx1 + .75, 'trim_ext', 'cap trim', bevel=.05)
+    ext_return(x0, x1, y0, y1, zo, back, tx0, tx1, head_bot, sill=False)
     wall = ti + .75
     for a, b in ((x0 - .75, x0), (x1, x1 + .75)): box(a, y0, wall - .02, b, y1 + .75, zi - .5, 'trim_int', 0, name='wood return')
     box(x0 - .75, y1, wall - .02, x1 + .75, y1 + .75, zi - .5, 'trim_int', 0, name='wood return head')

@@ -116,8 +116,20 @@ def clip(a, box):
         a = np.array(o)
     return a
 
-def drape(poly, off, step=1.3, H=HF):
-    """Triangles of a plan polygon laid on the ground, off above it."""
+def cut(a, n, c):
+    """The part of a convex plan polygon where a . n >= c."""
+    d = a @ n - c
+    if (d >= -1e-9).all(): return a
+    if (d <= 1e-9).all(): return None
+    o = []
+    for p, q, dp, dq in zip(a, np.roll(a, -1, 0), d, np.roll(d, -1)):
+        if dp >= 0: o.append(p)
+        if (dp > 0) != (dq > 0) and dp != dq: o.append(p + (q - p) * dp / (dp - dq))
+    return np.array(o) if len(o) > 2 else None
+
+def drape(poly, off, H=HF):
+    """Triangles of a plan polygon laid on the ground, off above it. Cut along the ground's own triangles (same grid, same
+    diagonal), so the sod, which lies only an inch lower, never pokes through between its corners."""
     poly = clip(np.asarray(poly, float), (X0 + .1, X1 - 2, -Z1 + 1, -Z0 - .1))
     if poly is None: return None
     k = [0]
@@ -125,11 +137,20 @@ def drape(poly, off, step=1.3, H=HF):
         if np.hypot(*(poly[i] - poly[k[-1]])) > .02: k.append(i)
     if np.hypot(*(poly[k[-1]] - poly[0])) < .02: k.pop()
     if len(k) < 3: return None
-    poly = poly[k]; T = [tuple(poly[i] for i in t) for t in np.array(earcut([(float(p[0]), float(p[1]), i) for i, p in enumerate(poly)])).reshape(-1, 3)]; o = []
-    while T:
-        t = T.pop(); L = [np.hypot(*(t[(i + 1) % 3] - t[i])) for i in range(3)]; i = int(np.argmax(L))
-        if L[i] <= step: o.append(t); continue
-        a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]; m = (a + b) / 2; T += [(a, m, c), (m, b, c)]
+    poly = poly[k]; o = []; X, Y, G = np.array([1., 0]), np.array([0, 1.]), np.array([1., 1.])
+    for t in np.array(earcut([(float(p[0]), float(p[1]), i) for i, p in enumerate(poly)])).reshape(-1, 3):
+        t = poly[t]; j0, j1 = (int((v - X0) // CELL) for v in (t[:, 0].min(), t[:, 0].max()))
+        for j in range(j0, j1 + 1):
+            s = cut(t, X, X0 + j * CELL); s = None if s is None else cut(s, -X, -(X0 + (j + 1) * CELL))
+            if s is None: continue
+            i0, i1 = (int((-v - Z0) // CELL) for v in (s[:, 1].max(), s[:, 1].min()))
+            for i in range(i0, i1 + 1):
+                q = cut(s, -Y, Z0 + i * CELL); q = None if q is None else cut(q, Y, -(Z0 + (i + 1) * CELL))
+                if q is None: continue
+                d = X0 + j * CELL - (Z0 + i * CELL)      # the cell's diagonal: x - X0 - j = -y - Z0 - i, that is x + y = d
+                for n, c in ((G, d), (-G, -d)):
+                    w = cut(q, n, c)
+                    if w is not None: o += [(w[0], w[k], w[k + 1]) for k in range(1, len(w) - 1)]
     if not o: return None
     A = np.array(o); cr = (A[:, 1, 0] - A[:, 0, 0]) * (A[:, 2, 1] - A[:, 0, 1]) - (A[:, 2, 0] - A[:, 0, 0]) * (A[:, 1, 1] - A[:, 0, 1])
     A = A[np.abs(cr) > 1e-7]; cr = cr[np.abs(cr) > 1e-7]; A[cr < 0] = A[cr < 0][:, ::-1]

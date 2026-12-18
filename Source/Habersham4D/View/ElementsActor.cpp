@@ -674,6 +674,12 @@ void AHabershamElements::Flush()
 		if (BatchDirty[B])
 		{
 			BatchDirty[B] = 0;
+			if (UHierarchicalInstancedStaticMeshComponent* Plants = Cast<UHierarchicalInstancedStaticMeshComponent>(Batches[B]))
+			{
+				// Instances start at zero size and are scaled up in place when they are planted. The cluster tree keeps the
+				// sizes it was built with and culls every plant it saw at zero, so it is built again.
+				Plants->BuildTreeIfOutdated(false, true);
+			}
 			Batches[B]->MarkRenderStateDirty();
 		}
 	}
@@ -813,6 +819,24 @@ int32 AHabershamElements::Pick(const FVector& From, const FVector& Dir, double M
 		}
 	}
 	return Best;
+}
+
+bool AHabershamElements::IsBlocked(const FVector& From, const FVector& Dir, double MaxDist, int32 Except) const
+{
+	const FVector End = From + Dir.GetSafeNormal() * MaxDist;
+	for (int32 I = 0; I < Records.Num(); ++I)
+	{
+		if (!VisibleNow[I] || I == Except || Sheets.Contains(I)) { continue; }
+		FVector Hit, Normal;
+		float Time = 0.f;
+		if (!FMath::LineExtentBoxIntersection(Boxes[I], From, End, FVector::ZeroVector, Hit, Normal, Time)) { continue; }
+		if (Records[I]->HasField(TEXT("solid"))) { if (!Boxes[I].IsInside(From)) { return true; } continue; }
+		const FQuat Back(FVector(0.0, 1.0, 0.0), -FMath::DegreesToRadians(RotY[I]));
+		const FVector A = Back.RotateVector(From - Centers[I]), B = Back.RotateVector(End - Centers[I]);
+		const FBox Own(-Sizes[I] * 0.5, Sizes[I] * 0.5);
+		if (!Own.IsInside(A) && FMath::LineExtentBoxIntersection(Own, A, B, FVector::ZeroVector, Hit, Normal, Time)) { return true; }
+	}
+	return false;
 }
 
 void AHabershamElements::SetFixturesLit(bool bOn)
