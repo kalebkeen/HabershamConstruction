@@ -16,3 +16,11 @@ OPEN_ITEMS.md
 # Colors picked while playing, and design notes: kept on the build computer only
 JobData/data/user_colors.json
 docs/superpowers/
+# Vefects Free Fire (Fab asset pack): not ours to republish. Without it a fire shows as smoke and light only.
+Content/Vefects/
+# Footstep sounds and fire hydrant (Fab asset packs): may ship inside the exe, not ours to republish. Without them walking is silent and the hydrants use the model in JobData.
+Content/Essential_Foosteps_SK/
+Content/Firehydrant/
+# Songs for the workers' radios: licensed to the owner for the simulator, not to be republished. Without them the simulator runs with no music.
+Content/WorkerRadio/
+Music_src/

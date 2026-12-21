@@ -57,6 +57,8 @@ public:
 
 	TFunction<void()> OnExited;
 	TFunction<void(bool)> OnModeChanged;
+	/** A foot comes down while walking on something (true when hurrying). */
+	TFunction<void(bool)> OnStep;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Camera;
@@ -66,5 +68,8 @@ public:
 
 private:
 	void ApplyLook();
+	void TickStride(bool bHurry);
 	int32 SnapTries = 0;
+	FVector StrideFrom = FVector::ZeroVector;   // feet at the last tick
+	double Stride = 0.0;                        // meters walked since the last step
 };

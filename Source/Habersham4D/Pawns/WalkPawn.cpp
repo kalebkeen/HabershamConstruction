@@ -60,6 +60,24 @@ FVector AHabershamWalkPawn::FeetPosition() const
 void AHabershamWalkPawn::SetFeetPosition(const FVector& Feet)
 {
 	SetActorLocation(HabershamCoords::ToUE(Feet + FVector(0.0, Half, 0.0)), false, nullptr, ETeleportType::TeleportPhysics);
+	StrideFrom = Feet;
+}
+
+void AHabershamWalkPawn::TickStride(bool bHurry)
+{
+	// By distance really covered, so a walker held by a wall makes no steps.
+	const FVector Feet = FeetPosition();
+	const double Moved = FVector::Dist2D(HabershamCoords::ToUE(Feet), HabershamCoords::ToUE(StrideFrom)) / HabershamCoords::CmPerM;
+	StrideFrom = Feet;
+	if (GetCharacterMovement()->MovementMode != MOVE_Walking) { return; }
+	if (Moved < 0.0005) { Stride = 0.0; return; }   // standing: the next step comes after a whole stride
+	Stride += Moved;
+	const double Length = bHurry ? 1.15 : 0.75;     // 2 steps a second walking, 3 hurrying
+	if (Stride >= Length)
+	{
+		Stride = FMath::Fmod(Stride, Length);
+		if (OnStep) { OnStep(bHurry); }
+	}
 }
 
 FVector AHabershamWalkPawn::EyePosition() const
@@ -240,6 +258,7 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 	}
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	M->MaxWalkSpeed = (bShift ? RunSpeed : WalkSpeed) * 100.0;
+	TickStride(bShift);
 	const FVector Dir = Right * In.X + Back * In.Y;
 	if (Dir.Size() > 0.001)
 	{

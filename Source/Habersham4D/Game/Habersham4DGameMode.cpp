@@ -85,8 +85,8 @@ namespace
 }
 
 const TCHAR* AHabersham4DGameMode::OrbitHelp = TEXT("<help>Left-click an element to see its schedule links.  Right-drag to orbit, middle-drag to pan, wheel to zoom.  Space plays, arrow keys step a week.  H hides the panels, T the FPS counter, R switches to a faster, softer picture.  Shift+I saves a bug shot and asks for a note for Claude, F5 reloads the scene.  L lists quantities, Z looks through the security cameras.</>");
-const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair, P changes its color, Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter, R switches to a faster, softer picture.  Esc frees the mouse for the panels; Esc again for the overview.</>");
-const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at, P changes its color.  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter, R a faster, softer picture.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
+const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair, P changes its color, Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter, R switches to a faster, softer picture, M turns the workers' radios off or on.  Esc frees the mouse for the panels; Esc again for the overview.</>");
+const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at, P changes its color.  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter, R a faster, softer picture, Y turns the footstep sounds off or on, M the workers' radios.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
 
 const TArray<TPair<FString, double>>& AHabersham4DGameMode::Speeds()
 {
@@ -176,6 +176,7 @@ void AHabersham4DGameMode::StartPlay()
 	Walker = GetWorld()->SpawnActor<AHabershamWalkPawn>(AHabershamWalkPawn::StaticClass(), FVector(0, 0, 10000.0), FRotator::ZeroRotator, SP);
 	Walker->OnExited = [this]() { LeaveWalk(); };
 	Walker->OnModeChanged = [this](bool bFlying) { OnWalkerMode(bFlying); };
+	BuildSteps();
 	LightHolder = GetWorld()->SpawnActor<AActor>();
 	LightHolder->SetRootComponent(NewObject<USceneComponent>(LightHolder, TEXT("Lights")));
 	LightHolder->GetRootComponent()->RegisterComponent();
@@ -222,6 +223,7 @@ void AHabersham4DGameMode::StartPlay()
 	BuildMirrors();
 	BuildCameras();
 	BuildCarts();
+	BuildRadios();
 
 	const FVector2D R = Store.RangeFor(FScheduleStore::EMode::Actual);
 	T0 = R.X;
@@ -728,6 +730,7 @@ void AHabersham4DGameMode::Tick(float DeltaSeconds)
 	TickCameras(DeltaSeconds);
 	TickBugStatus(DeltaSeconds);
 	TickCarts(DeltaSeconds);
+	TickRadios(DeltaSeconds);
 	if (bTakeoffOpen && bTakeoffBuiltOnly && T != TakeoffT)
 	{
 		TakeoffWait -= DeltaSeconds;
@@ -786,6 +789,7 @@ void AHabersham4DGameMode::HandleKeys(AHabershamPlayerController* PC)
 	if (Pressed(EKeys::Z)) { if (bShift) { ViewCamera(-1); } else { NextCamera(); } }
 	if (Pressed(EKeys::T)) { bShowFps = !bShowFps; }
 	if (Pressed(EKeys::R)) { SetFastPicture(!bFastPicture); ShowToast(bFastPicture ? TEXT("Faster picture (a little softer)") : TEXT("Full sharpness")); }
+	if (Pressed(EKeys::Y)) { SetFootsteps(!bFootsteps); ShowToast(bFootsteps ? TEXT("Footstep sounds on") : TEXT("Footstep sounds off")); }
 	if (Pressed(EKeys::RightBracket)) { StepWeek(1); }
 	if (Pressed(EKeys::LeftBracket)) { StepWeek(-1); }
 	if (Pressed(EKeys::Period)) { SetHour(bSunClock ? Hour + 0.5 : Hour); ShowToast(ClockText(Hour)); }
@@ -797,6 +801,7 @@ void AHabersham4DGameMode::HandleKeys(AHabershamPlayerController* PC)
 	}
 	if (Walking >= 0 || bRoaming)
 	{
+		if (Pressed(EKeys::M)) { SetRadios(!bRadios); ShowToast(bRadios ? TEXT("Workers' radios on") : TEXT("Workers' radios off")); }
 		if (Pressed(EKeys::E) && !Walker->bFlying && CartNear >= 0) { EnterCart(CartNear); return; }
 		if (Pressed(EKeys::O) || (Pressed(EKeys::E) && !Walker->bFlying)) { UseDoor(DoorAimed); }
 		if (Pressed(EKeys::P) && PC->PlayerCameraManager)

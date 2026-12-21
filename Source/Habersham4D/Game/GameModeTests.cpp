@@ -176,6 +176,8 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("bugstatus")) { TestBugStatus(); }
 	else if (TestName == TEXT("reload")) { TestReload(); }
 	else if (TestName == TEXT("carts")) { TestCarts(); }
+	else if (TestName == TEXT("steps")) { TestSteps(); }
+	else if (TestName == TEXT("radios")) { TestRadios(); }
 	else if (!TestName.IsEmpty())
 	{
 		UE_LOG(LogHabersham, Error, TEXT("Unknown test '%s' (smoke, freecam or grades)"), *TestName);

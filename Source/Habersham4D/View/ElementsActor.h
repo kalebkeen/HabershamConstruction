@@ -68,6 +68,10 @@ public:
 	int32 Pick(const FVector& From, const FVector& Dir, double MaxDist = 1e9) const;
 	/** Top of the paving or gravel standing at a point today (data frame), if it lies within 0.4 m over the ground; else GroundY. */
 	double PavedTop(double X, double Z, double GroundY) const;
+	/** Of the Floors records shown at the feet (data frame), the one on top: within a step of the feet, or -1 for bare ground. */
+	int32 FloorUnder(const FVector& Feet, const TArray<int32>& Floors) const;
+	/** A point on top of a record (the middle of its largest level piece); returns that piece's area. */
+	double TopSpot(int32 I, FVector& Out) const;
 	/** Anything shown, but Except, in the way within MaxDist; boxes turned as their records are. */
 	bool IsBlocked(const FVector& From, const FVector& Dir, double MaxDist, int32 Except) const;
 
@@ -157,6 +161,10 @@ private:
 	float WetNow = 0.0f;
 	TArray<FLinearColor> ColorNow;
 	TArray<uint8> BatchDirty;
+
+	/** Records drawn with a model of their own instead of a batch (the hydrants, when their asset pack is there). */
+	UPROPERTY()
+	TMap<int32, TObjectPtr<class UStaticMeshComponent>> Models;
 
 	// Draped site surfaces: one mesh section per category.
 	TArray<int32> DrapeSectionOf;     // per record, -1 when not draped

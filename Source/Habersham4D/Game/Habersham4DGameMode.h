@@ -136,6 +136,12 @@ public:
 	void TogglePanels();
 	bool bFastPicture = false;
 	void SetFastPicture(bool bOn, bool bSave = true);
+	/** Footstep sounds while walking (GameModeSteps.cpp): Y, or the check box. */
+	bool bFootsteps = true;
+	void SetFootsteps(bool bOn);
+	/** Workers' radios in the apartments under construction (GameModeRadios.cpp): M, or the check box. */
+	bool bRadios = true;
+	void SetRadios(bool bOn);
 	/** Saves the frame on screen (with a red cross at its center) and a .json of where the camera is,
 	 * then opens the bug note box (bAskNote false: the shot only, as the screenshot hook does). */
 	void SaveBugShot(bool bAskNote = true);
@@ -369,6 +375,55 @@ private:
 	FHabershamWhere WhereIs(const FVector& Eye) const;
 	void UpdateHeader();
 
+	// footsteps (GameModeSteps.cpp)
+	UPROPERTY()
+	TArray<TObjectPtr<class USoundBase>> StepSounds;   // keeps them loaded; empty without the sound pack
+	TMap<FString, TArray<USoundBase*>> StepTakes;      // by surface
+	TArray<int32> StepFloors;                          // the records a walker can stand on
+	USoundBase* LastStep = nullptr;
+	int32 StepCount = 0;
+	FString StepSurface;
+	FString StepCategory;
+	void BuildSteps();
+	void FootStep(bool bRunning);
+	/** What the floor at the feet sounds like; the ground when nothing is built there. */
+	FString SurfaceUnder(const FVector& Feet, FString* OutCategory = nullptr) const;
+
+	// workers' radios (GameModeRadios.cpp)
+	struct FRadio
+	{
+		FString Building, Level, Floor;
+		TArray<int32> Units;                // the floor's apartments
+		FVector2D Work[2];                  // the floor's first task to its last: actual, baseline
+		int32 Station = 0;                  // the building's
+		int32 Unit = -1;                    // where it is now, or -1
+		FVector At = FVector::ZeroVector;
+		float Heard = 0.0f, HeardHz = 16000.0f;   // volume and treble at the ear, last measured
+		float Gain = 0.0f, Hz = 16000.0f;         // the same, eased
+		int32 Song = -1;                    // the one playing, or -1
+		double Wait = 0.0;
+	};
+	UPROPERTY()
+	TArray<TObjectPtr<class USoundWave>> Songs;        // empty without the song files
+	UPROPERTY()
+	TArray<TObjectPtr<class UAudioComponent>> RadioVoices;
+	TArray<FRadio> Radios;
+	TArray<FString> RadioStations;
+	TMap<FString, TArray<int32>> RadioSlabs;                  // building outline
+	TMap<FString, double> RadioTops;                          // highest ceiling
+	TMap<FString, TArray<TPair<int32, float>>> RadioWalls;    // what muffles, and how much
+	TMap<int32, FVector> RadioSpots;
+	double RadioClock = 0.0;
+	double RadioRealTime = 0.0;
+	double RadioLength = 0.0;               // all songs, seconds
+	void BuildRadios();
+	void TickRadios(float DeltaSeconds);
+	void TickRadioVoice(int32 I);
+	int32 RadioUnit(const FRadio& R) const;
+	FVector RadioSpot(int32 Unit);
+	float HearRadio(const FRadio& R, const FVector& At, const FVector& Ear, float& OutHz) const;
+	int32 SongAt(int32 Station, double Clock, double& OutFrom) const;
+
 	// walk mode (GameModeWalk.cpp)
 	void BuildCollision();
 	void MakeFills();
@@ -431,6 +486,8 @@ private:
 	void TestBugStatus();
 	void TestReload();
 	void TestCarts();
+	void TestSteps();
+	void TestRadios();
 
 	// automated tests and shot lists (GameModeTests.cpp): -test=smoke|freecam|grades, -shotlist=<json> -out=<folder>
 	void ReadTestArgs();

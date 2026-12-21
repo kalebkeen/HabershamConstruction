@@ -7,6 +7,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Misc/PackageName.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -59,6 +61,9 @@ namespace
 	const TMap<FString, double> DrapedCategories = {
 		{ TEXT("paving"), 0.0914 }, { TEXT("parking_subgrade"), -0.0152 }, { TEXT("curbs"), 0.2438 },
 		{ TEXT("sidewalks"), 0.1067 }, { TEXT("pavement_markings"), 0.1159 } };
+
+	/** How much of a hydrant record is below grade (m): Pipeline/site_mep.py. */
+	constexpr double HydrantBuried = 0.95;
 
 	const TCHAR* MaterialDir = TEXT("/Game/Habersham4D/Materials/");
 
@@ -320,6 +325,13 @@ void AHabershamElements::Build()
 	RotY.SetNum(N);
 	Centers.SetNum(N);
 
+	// The hydrants' asset pack is not in the GitHub repository (ASSET_SOURCES.md); without it they keep the model in JobData.
+	UStaticMesh* HydrantMesh = nullptr;
+	if (bUseV2 && FPackageName::DoesPackageExist(TEXT("/Game/Firehydrant/Props/SM_FireHydrant")))
+	{
+		HydrantMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Firehydrant/Props/SM_FireHydrant.SM_FireHydrant"));
+	}
+
 	struct FGroup { TArray<int32> Slots; FString Mesh; FString Category; };
 	TMap<FString, FGroup> Groups;
 	TArray<FString> GroupOrder;
@@ -448,6 +460,24 @@ void AHabershamElements::Build()
 			continue;
 		}
 
+		if (HydrantMesh && Cat == TEXT("hydrants") && Size.Y > HydrantBuried + 0.3)   // not the fire department connections
+		{
+			// Real size: the model's origin is its ground line, set at grade, and it stands as tall as the drawn one.
+			const FBox MB = HydrantMesh->GetBoundingBox();
+			const double Scale = (Size.Y - HydrantBuried) * HabershamCoords::CmPerM / MB.Max.Z;
+			UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("Hydrant_%d"), I));
+			M->SetupAttachment(Root);
+			M->SetMobility(EComponentMobility::Movable);
+			M->SetStaticMesh(HydrantMesh);
+			M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			M->SetVisibility(false);
+			M->RegisterComponent();
+			M->SetWorldTransform(FTransform(FRotator(0.0, HabershamCoords::YawToUE(Rot), 0.0),
+				HabershamCoords::ToUE(Center + FVector(0.0, HydrantBuried - Size.Y * 0.5, 0.0)), FVector(Scale)));
+			Models.Add(I, M);
+			continue;
+		}
+
 		int32 Tiles = 1;
 		if (Asset)
 		{
@@ -553,8 +583,8 @@ void AHabershamElements::Build()
 	}
 	int32 NumDraped = 0;
 	for (const TArray<int32>& M : DrapeMembers) { NumDraped += M.Num(); }
-	UE_LOG(LogHabersham, Log, TEXT("Elements: %d records in %d batches, %d draped; %d fixture models (%d v2) from %s"),
-		N, Batches.Num(), NumDraped, ModelsLoaded, ModelsV2, *FixtureDir);
+	UE_LOG(LogHabersham, Log, TEXT("Elements: %d records in %d batches, %d draped; %d fixture models (%d v2) from %s; %d hydrants from the asset pack"),
+		N, Batches.Num(), NumDraped, ModelsLoaded, ModelsV2, *FixtureDir, Models.Num());
 }
 
 void AHabershamElements::SetLost(int32 I)
@@ -618,6 +648,13 @@ void AHabershamElements::SetState(int32 I, bool bShow, const FLinearColor& InCol
 		DrapeDirty[DrapeSectionOf[I]] = 1;
 		return;
 	}
+	if (const TObjectPtr<UStaticMeshComponent>* M = Models.Find(I))   // keeps its own materials: no schedule or picked colors
+	{
+		VisibleNow[I] = bShow ? 1 : 0;
+		if (bShow) { ColorNow[I] = C; }
+		(*M)->SetVisibility(bShow);
+		return;
+	}
 	UInstancedStaticMeshComponent* ISM = Batches[BatchOf[I]];
 	const TArray<FTransform>* Tiles = TileXforms.Find(I);
 	if (bShow != bWas)
@@ -646,7 +683,7 @@ void AHabershamElements::SetState(int32 I, bool bShow, const FLinearColor& InCol
 
 void AHabershamElements::SetPose(int32 I, const FVector& Center, double RotDeg, double TiltDeg)
 {
-	if (DrapeSectionOf[I] >= 0 || TileXforms.Contains(I)) { return; }
+	if (DrapeSectionOf[I] >= 0 || TileXforms.Contains(I) || Models.Contains(I)) { return; }
 	const FQuat Q = FQuat(FVector(0.0, 1.0, 0.0), FMath::DegreesToRadians(RotDeg)) * FQuat(FVector(1.0, 0.0, 0.0), FMath::DegreesToRadians(TiltDeg));
 	const FTransform GX(Q, Center, Sizes[I]);
 	FBox B(ForceInit);
@@ -804,6 +841,64 @@ double AHabershamElements::PavedTop(double X, double Z, double GroundY) const
 		}
 	}
 	return Top;
+}
+
+int32 AHabershamElements::FloorUnder(const FVector& Feet, const TArray<int32>& Floors) const
+{
+	// Paving and slabs without walking collision lie up to 0.3 m over the feet; on stairs the feet ride above the tread.
+	const FVector From(Feet.X, Feet.Y + 0.3, Feet.Z), End(Feet.X, Feet.Y - 0.25, Feet.Z);
+	int32 Best = -1;
+	double Top = End.Y;
+	for (const int32 I : Floors)
+	{
+		const FBox& B = Boxes[I];
+		if (!VisibleNow[I] || Feet.X < B.Min.X || Feet.X > B.Max.X || Feet.Z < B.Min.Z || Feet.Z > B.Max.Z || B.Max.Y <= Top || B.Min.Y > From.Y) { continue; }
+		const FQuat Turn(FVector(0.0, 1.0, 0.0), FMath::DegreesToRadians(RotY[I]));
+		if (const TArray<FVector3f>* V = Sheets.Find(I))
+		{
+			const FTransform F(Turn, Centers[I], Sizes[I]);
+			for (int32 K = 0; K + 2 < V->Num(); K += 3)
+			{
+				FVector P, Nm;
+				if (FMath::SegmentTriangleIntersection(From, End, F.TransformPosition(FVector((*V)[K])), F.TransformPosition(FVector((*V)[K + 1])), F.TransformPosition(FVector((*V)[K + 2])), P, Nm) && P.Y > Top)
+				{
+					Top = P.Y;
+					Best = I;
+				}
+			}
+			continue;
+		}
+		const FVector L = Turn.UnrotateVector(Feet - Centers[I]);
+		if (B.Max.Y <= From.Y && FMath::Abs(L.X) <= Sizes[I].X * 0.5 && FMath::Abs(L.Z) <= Sizes[I].Z * 0.5)
+		{
+			Top = B.Max.Y;
+			Best = I;
+		}
+	}
+	return Best;
+}
+
+double AHabershamElements::TopSpot(int32 I, FVector& Out) const
+{
+	const TArray<FVector3f>* V = Sheets.Find(I);
+	if (V == nullptr)
+	{
+		Out = FVector(Centers[I].X, Boxes[I].Max.Y, Centers[I].Z);
+		return Sizes[I].X * Sizes[I].Z;
+	}
+	const FTransform F(FQuat(FVector(0.0, 1.0, 0.0), FMath::DegreesToRadians(RotY[I])), Centers[I], Sizes[I]);
+	double Best = 0.0;
+	for (int32 K = 0; K + 2 < V->Num(); K += 3)
+	{
+		const FVector A = F.TransformPosition(FVector((*V)[K])), B = F.TransformPosition(FVector((*V)[K + 1])), C = F.TransformPosition(FVector((*V)[K + 2]));
+		const FVector N = FVector::CrossProduct(B - A, C - A) * 0.5;   // level pieces have it along y
+		if (FMath::Abs(N.Y) > Best && FMath::Abs(N.Y) > 0.9 * N.Size())
+		{
+			Best = FMath::Abs(N.Y);
+			Out = (A + B + C) / 3.0;
+		}
+	}
+	return Best;
 }
 
 int32 AHabershamElements::Pick(const FVector& From, const FVector& Dir, double MaxDist) const

@@ -22,3 +22,13 @@ Sizes come from the submittals. Small details (knobs, buttons, handle shapes) we
 ## Textures (`Textures_v2`)
 - From polyhaven.com, license CC0 (free for any use), 1K size: white_stucco, concrete_floor_02, brushed_concrete, clean_asphalt, asphalt_02, gravel_floor_02, laminate_floor_02, oriented_strand_board, forrest_ground_03.
 - Drawn by `Pipeline/make_textures.py`: shingles, granite, wall tile, carpet, drywall, lumber, brushed metal, lawn, pine straw. They imitate the specified products; they are not product photos.
+
+## Effects
+- Flames: Vefects Free Fire, a free Unreal asset pack, used as it is (`Content/Vefects/Free_Fire/Shared`). It is not in the GitHub repository; without it a fire shows as smoke and light only.
+
+## Footsteps and fire hydrants (Fab asset packs)
+- Footsteps: Essential Footsteps, a Fab asset pack, Fab Standard License (`Content/Essential_Foosteps_SK`; the boots walking sounds). It is not in the GitHub repository; without it walking is silent.
+- Fire hydrant: Firehydrant, a Fab asset pack, Fab Standard License (`Content/Firehydrant/Props/SM_FireHydrant`), scaled to stand 31 in. above grade. It is not in the GitHub repository; without it the four hydrants use our own model (`Pipeline/blender/site_parts.py`).
+
+## Songs
+- Music for the workers' radios: songs the owner licensed (`Music_src`, made into `Content/WorkerRadio` by `Scripts/make_music.bat`). They are not in the GitHub repository; without them there is no music.
