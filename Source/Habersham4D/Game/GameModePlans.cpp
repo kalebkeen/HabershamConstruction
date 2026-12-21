@@ -13,7 +13,10 @@
 //   {interior}    interior elevations            {power}   unit power plans      {hvac}  unit HVAC plans
 //   {struct}      plan of the small structure    {structs} its structural sheet
 //   typeA:A6.0    only in a Type A (accessible) apartment
-// -plans=<folder> reads the sheets from another folder. -plan=<element id>[,<n>] opens the clipboard at the
+// The packaged program also looks for PlanSheets/ in its top folder (the one with Habersham4D.exe) and then in
+// the folder above it, beside HabershamSimulator.exe. When HabershamSimulator.exe could not unpack beside itself
+// and used the local app data, that last one is not beside it and the sheets are not found: use -plans=.
+// -plans=<folder> reads the sheets from another folder and looks nowhere else. -plan=<element id>[,<n>] opens the clipboard at the
 // start on the n-th sheet of that element (for screenshots).
 
 #include "Game/Habersham4DGameMode.h"
@@ -106,9 +109,18 @@ void AHabersham4DGameMode::BuildPlans()
 	PlanSheets.Reset();
 	PlanLookup.Reset();
 	PlanRules.Reset();
-	PlanDir = FPaths::Combine(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()), TEXT("PlanSheets"));
+	const FString Project = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+	PlanDir = FPaths::Combine(Project, TEXT("PlanSheets"));
 	FString Arg;
 	if (FParse::Value(FCommandLine::Get(), TEXT("plans="), Arg)) { PlanDir = FPaths::ConvertRelativePathToFull(FPaths::LaunchDir(), Arg); }
+	else if (FPlatformProperties::RequiresCookedData() && !FPaths::FileExists(FPaths::Combine(PlanDir, TEXT("index.json"))))
+	{
+		for (const TCHAR* Up : { TEXT(".."), TEXT("../..") })
+		{
+			const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::Combine(Project, Up, TEXT("PlanSheets")));
+			if (FPaths::FileExists(FPaths::Combine(Dir, TEXT("index.json")))) { PlanDir = Dir; break; }
+		}
+	}
 	FString Json;
 	TSharedPtr<FJsonObject> Root;
 	if (!FFileHelper::LoadFileToString(Json, *FPaths::Combine(PlanDir, TEXT("index.json")))
@@ -149,7 +161,7 @@ void AHabersham4DGameMode::BuildPlans()
 	{
 		if (PlanStr(A, TEXT("type")).Contains(TEXT("Type A"))) { PlanTypeA.Add(PlanStr(A, TEXT("building")) + TEXT("|") + PlanStr(A, TEXT("unit"))); }
 	}
-	UE_LOG(LogHabersham, Log, TEXT("Plan sheets: %d, for %d kinds of element"), PlanSheets.Num(), PlanRules.Num());
+	UE_LOG(LogHabersham, Log, TEXT("Plan sheets: %d, for %d kinds of element, from %s"), PlanSheets.Num(), PlanRules.Num(), *PlanDir);
 }
 
 TArray<int32> AHabersham4DGameMode::PlansFor(int32 Record, const FVector& At, FString* OutNote) const
@@ -233,7 +245,7 @@ void AHabersham4DGameMode::OpenPlans()
 	if (bPlansOpen || PC == nullptr || Driving >= 0) { return; }
 	if (PlanSheets.Num() == 0)
 	{
-		ShowToast(TEXT("The plan sheets are not on this computer (PlanSheets folder)"));
+		ShowToast(TEXT("The plan sheets are not on this computer. Put the PlanSheets folder beside HabershamSimulator.exe and start again"));
 		return;
 	}
 	if (!HasInspected() && IsWalkingOrFree() && PC->PlayerCameraManager)

@@ -32,3 +32,10 @@ Sizes come from the submittals. Small details (knobs, buttons, handle shapes) we
 
 ## Songs
 - Music for the workers' radios: songs the owner licensed (`Music_src`, made into `Content/WorkerRadio` by `Scripts/make_music.bat`). They are not in the GitHub repository; without them there is no music.
+
+## Zombie mode (Fab asset packs, not used by the simulator yet)
+None of these are in the GitHub repository.
+- Zombie Animation Pack: Standard, by QuokkaVoid (`Content/ZombieAnimationPack`): 32 animations, each for the UE4 and UE5 mannequins.
+- Weapons FREE - Low Poly 3D Models Pack, by Ithappy (`Content/Weapons_Free`).
+- Infected NPC Sampler, by Cosindra (`Content/InfectedNPCSampler`): 11 animations for the UE5 mannequin.
+- Zombie Survival Bodycam Kit V1.1, by 3D-FFAssets: a complete project of its own, kept beside this one in `ZombieBodycamKit`.
