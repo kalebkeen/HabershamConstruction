@@ -23,6 +23,9 @@
 #include "Pawns/CartPawn.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/Texture2D.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SViewport.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerInput.h"
@@ -30,6 +33,7 @@
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -178,6 +182,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("carts")) { TestCarts(); }
 	else if (TestName == TEXT("steps")) { TestSteps(); }
 	else if (TestName == TEXT("radios")) { TestRadios(); }
+	else if (TestName == TEXT("plans")) { TestPlans(); }
 	else if (!TestName.IsEmpty())
 	{
 		UE_LOG(LogHabersham, Error, TEXT("Unknown test '%s' (smoke, freecam or grades)"), *TestName);
@@ -1387,5 +1392,243 @@ void AHabersham4DGameMode::TestCarts()
 		EndTest(TestFailures == 0);
 		break;
 	}
+	}
+}
+
+// ---------------------------------------------------------------- plans on the clipboard
+
+namespace
+{
+	/** Every shown widget of a type inside another, in order. */
+	void FindWidgets(const TSharedRef<SWidget>& In, const FName Type, TArray<TSharedRef<SWidget>>& Out)
+	{
+		if (!In->GetVisibility().IsVisible()) { return; }
+		if (In->GetType() == Type) { Out.Add(In); }
+		FChildren* C = In->GetChildren();
+		for (int32 I = 0; C && I < C->Num(); ++I) { FindWidgets(C->GetChildAt(I), Type, Out); }
+	}
+
+	/** Sends Slate a mouse event at a place on the screen; the real mouse stays where it is. */
+	void TestMouse(const TCHAR* What, const FVector2D& At, const FVector2D& From, float Wheel = 0.f)
+	{
+		FSlateApplication& App = FSlateApplication::Get();
+		const FKey L = EKeys::LeftMouseButton;
+		const FString W = What;
+		TSet<FKey> Held;
+		if (W == TEXT("down") || W == TEXT("move")) { Held.Add(L); }
+		const FPointerEvent E(0, At, From, Held, W == TEXT("down") || W == TEXT("up") ? L : FKey(EKeys::Invalid), Wheel, FModifierKeysState());
+		if (W == TEXT("down")) { App.ProcessMouseButtonDownEvent(nullptr, E); }
+		else if (W == TEXT("up")) { App.ProcessMouseButtonUpEvent(E); }
+		else if (W == TEXT("move") || W == TEXT("hover")) { App.ProcessMouseMoveEvent(E); }
+		else { App.ProcessMouseWheelOrGestureEvent(E, nullptr); }
+	}
+
+	void TestClick(const TSharedRef<SWidget>& On)
+	{
+		const FVector2D At(On->GetCachedGeometry().GetAbsolutePositionAtCoordinates(FVector2f(0.5f, 0.5f)));
+		TestMouse(TEXT("hover"), At, At - FVector2D(3, 0));   // a button must be hovered to be clicked
+		TestMouse(TEXT("down"), At, At);
+		TestMouse(TEXT("up"), At, At);
+	}
+}
+
+void AHabersham4DGameMode::TestPlans()
+{
+	// Every element has sheets, of its own building and floor; Tab holds them up, the arrows turn them, the
+	// walker stands still meanwhile, and Esc puts them away without leaving the walk.
+	static int32 Waited = 0;
+	static double Began = 0.0;
+	auto Names = [this](const TArray<int32>& L)
+	{
+		FString S;
+		for (const int32 I : L) { S += PlanSheets[I].Number + TEXT("|") + PlanSheets[I].Set + TEXT(" "); }
+		return S;
+	};
+	switch (TestStep++)
+	{
+	case 0:
+		TestWait = 5;
+		break;
+	case 1:
+	{
+		if (PlanSheets.Num() == 0)
+		{
+			UE_LOG(LogHabersham, Display, TEXT("  no PlanSheets folder: Tab must only say so"));
+			Engine.Selected = 0;
+			OpenPlans();
+			Check(!bPlansOpen && ToastText.Contains(TEXT("not on this computer")), TEXT("without the sheets Tab says they are missing"));
+			Check(PlansLine().IsEmpty(), TEXT("and the info panel does not offer them"));
+			EndTest(TestFailures == 0);
+			return;
+		}
+		int32 NoFile = 0, None = 0, Foreign = 0, WrongFloor = 0;
+		for (const FPlanSheet& S : PlanSheets) { NoFile += FPaths::FileExists(FPaths::Combine(PlanDir, S.File)) ? 0 : 1; }
+		Check(NoFile == 0, FString::Printf(TEXT("a picture for each of the %d sheets (%d missing)"), PlanSheets.Num(), NoFile));
+		TSet<FString> Bare;
+		for (int32 I = 0; I < Reg->Num(); ++I)
+		{
+			const TArray<int32> L = PlansFor(I, Reg->CenterOf(I));
+			if (L.Num() == 0) { ++None; Bare.Add(TestStr(Reg->Records[I], TEXT("category"))); }
+			const FString B = TestStr(Reg->Records[I], TEXT("building")), Lv = TestStr(Reg->Records[I], TEXT("level"));
+			for (const int32 K : L)
+			{
+				const FPlanSheet& S = PlanSheets[K];
+				if (B.IsNumeric() && S.Set != B && S.Set != TEXT("SITE")) { ++Foreign; }
+				const bool bUp = Lv == TEXT("L2") || Lv == TEXT("L3");
+				if (bUp && (S.Number == TEXT("A1.1") || S.Number == TEXT("A6.1") || S.Number == TEXT("E2.2"))) { ++WrongFloor; }
+				if (Lv == TEXT("L1") && (S.Number == TEXT("A1.2") || S.Number == TEXT("A6.2") || S.Number == TEXT("E2.3"))) { ++WrongFloor; }
+			}
+		}
+		Check(None == 0, FString::Printf(TEXT("every element has sheets (%d without: %s)"), None, *FString::Join(Bare.Array(), TEXT(", "))));
+		Check(Foreign == 0, FString::Printf(TEXT("all from the element's own building or the site (%d not)"), Foreign));
+		Check(WrongFloor == 0, FString::Printf(TEXT("and its own floor (%d not)"), WrongFloor));
+		int32 Window = -1, ToiletA = -1, West = -1, East = -1;
+		for (int32 I = 0; I < Reg->Num(); ++I)
+		{
+			const TSharedPtr<FJsonObject>& R = Reg->Records[I];
+			const FString C = TestStr(R, TEXT("category")), B = TestStr(R, TEXT("building"));
+			if (C == TEXT("windows") && B == TEXT("14") && TestStr(R, TEXT("level")) == TEXT("L2")) { Window = I; }
+			if (C == TEXT("toilets") && PlanTypeA.Contains(B + TEXT("|") + TestStr(R, TEXT("unit")))) { ToiletA = I; }
+			if (C == TEXT("wheel_stops")) { (Reg->CenterOf(I).X < 0.0 ? West : East) = I; }
+		}
+		if (Window < 0 || ToiletA < 0 || West < 0 || East < 0) { Check(false, TEXT("a window, a Type A toilet and wheel stops to try")); EndTest(false); return; }
+		const FString Wn = Names(PlansFor(Window, Reg->CenterOf(Window))), Tn = Names(PlansFor(ToiletA, Reg->CenterOf(ToiletA)));
+		Check(Wn.StartsWith(TEXT("A5.4|14 ")) && Wn.Contains(TEXT("A2.1|14 ")) && Wn.Contains(TEXT("A1.2|14 ")), TEXT("a 2nd floor window of building 14: ") + Wn);
+		Check(Tn.Contains(TEXT("A6.0|")) && Tn.Contains(TEXT("P1.1|")), TEXT("a toilet in a Type A apartment: ") + Tn);
+		const FString Ws = Names(PlansFor(West, Reg->CenterOf(West))), Es = Names(PlansFor(East, Reg->CenterOf(East)));
+		Check(Ws.Contains(TEXT("C200|SITE C201|SITE")) && Es.Contains(TEXT("C201|SITE C200|SITE")), TEXT("site work: its own half of the site first"));
+		T = T1;
+		Refresh();
+		EnterWalk(0, true);
+		TestWait = 10;
+		break;
+	}
+	case 2:
+		TestTap(EKeys::I);
+		TestWait = 3;
+		break;
+	case 3:
+		Check(HasInspected() && InfoText.Contains(TEXT("plan sheets")), TEXT("inspecting offers the plans: ") + InfoText.Right(70));
+		TestTap(EKeys::Tab);
+		Began = FPlatformTime::Seconds();
+		TestWait = 2;
+		break;
+	case 4:
+		Check(bPlansOpen && PlanAt == 0 && PlanList.Num() > 1, TEXT("Tab holds up the clipboard: ") + PlanSubject + TEXT(" - ") + PlanCaption());
+		Check(!Controller()->IsLookCaptured(), TEXT("and frees the mouse for it"));
+		TestP0 = Walker->FeetPosition();
+		TestKey(EKeys::W, true);
+		TestTap(EKeys::V);
+		TestTap(EKeys::Right);
+		TestWait = 30;
+		break;
+	case 5:
+		TestKey(EKeys::W, false);
+		Check(PlanAt == 1, TEXT("Right turns to the next sheet: ") + PlanCaption());
+		Check(!Walker->bFlying && FVector::Dist(TestP0, Walker->FeetPosition()) < 0.05, TEXT("the walker stands still and V does nothing"));
+		TestTap(EKeys::Left);
+		TestWait = 2;
+		break;
+	case 6:
+		TestTap(EKeys::Left);
+		TestWait = 2;
+		break;
+	case 7:
+		Check(PlanAt == PlanList.Num() - 1, TEXT("Left twice goes round to the last sheet: ") + PlanCaption());
+		Waited = 0;
+		break;
+	case 8:
+		if (PlanTexture() == nullptr && !PlanFailed() && ++Waited < 20000) { FPlatformProcess::Sleep(0.001f); --TestStep; break; }
+		Check(PlanTexture() && PlanTexture()->GetSizeX() > 4000, FString::Printf(TEXT("the sheet's picture is there (%d wide, %.1f s after Tab)"), PlanTexture() ? PlanTexture()->GetSizeX() : 0, FPlatformTime::Seconds() - Began));
+		for (int32 K = 0; K < 12; ++K) { StepPlan(1); }   // leafing fast
+		TestWait = 60;
+		break;
+	case 9:
+		if ((PlanTexture() == nullptr || PlanPictures.Num() > 0) && Waited < 20000) { ++Waited; FPlatformProcess::Sleep(0.001f); --TestStep; break; }
+		Check(PlanTexture() != nullptr && PlanTextures.Num() <= 4, FString::Printf(TEXT("leafing fast ends on a sheet, with %d in memory"), PlanTextures.Num()));
+		TestTap(EKeys::Escape);
+		TestWait = 5;
+		break;
+	case 10:
+		if (bPlansOpen) { Check(false, TEXT("Esc closes the clipboard")); EndTest(false); return; }
+		Check(!bPlansOpen && PlanTextures.Num() == 0, TEXT("Esc puts it away"));
+		Check(Walking >= 0 && Walker->bActive && Controller()->IsLookCaptured(), TEXT("still walking, with the mouse looking again"));
+		TestTap(EKeys::V);
+		TestWait = 5;
+		break;
+	case 11:
+		Check(Walker->bFlying, TEXT("the keys work the walker again"));
+		LeaveWalk();
+		ShowGround(FVector(-100.0, 0.0, 0.0));
+		Engine.Selected = -1;
+		TestTap(EKeys::Tab);
+		TestWait = 5;
+		break;
+	case 12:
+		Check(bPlansOpen && PlanShown() && PlanShown()->Number == TEXT("C300"), TEXT("the ground, in the overview: ") + PlanCaption());
+		TestWait = 30;   // the board has come up
+		break;
+	case 13:
+	{
+		// The mouse, through Slate: Next, a sheet's own button, the wheel, dragging.
+		TArray<TSharedRef<SWidget>> Buttons, Paper;
+		const TSharedPtr<SViewport> View = GEngine->GameViewport->GetGameViewportWidget();
+		TArray<TSharedRef<SWidget>> Boards;
+		if (View.IsValid()) { FindWidgets(View.ToSharedRef(), TEXT("SHabershamClipboard"), Boards); }
+		if (Boards.Num() == 1) { FindWidgets(Boards[0], TEXT("SButton"), Buttons); FindWidgets(Boards[0], TEXT("SPlanPaper"), Paper); }
+		if (!FApp::CanEverRender())
+		{
+			UE_LOG(LogHabersham, Display, TEXT("  no renderer: the clipboard is not drawn, so its buttons are not tried (run the test without -nullrhi for them)"));
+			TestTap(EKeys::Tab);
+			TestWait = 5;
+			TestStep = 18;
+			break;
+		}
+		if (Buttons.Num() != PlanList.Num() + 3 || Paper.Num() != 1)
+		{
+			Check(false, FString::Printf(TEXT("the clipboard's widgets: %d boards, %d buttons"), Boards.Num(), Buttons.Num()));
+			EndTest(false);
+			return;
+		}
+		TestClick(Buttons[2]);
+		Check(PlanAt == 1, TEXT("the Next button turns to the next sheet: ") + PlanCaption());
+		TestClick(Buttons[1]);
+		Check(PlanAt == 0, TEXT("the Back button turns back"));
+		TestClick(Buttons[3 + 2]);
+		Check(PlanAt == 2, TEXT("a sheet's button goes straight to it: ") + PlanCaption());
+		TestWait = 3;
+		break;
+	}
+	case 14:
+	case 16:
+	{
+		TArray<TSharedRef<SWidget>> Paper;
+		FindWidgets(GEngine->GameViewport->GetGameViewportWidget().ToSharedRef(), TEXT("SPlanPaper"), Paper);
+		const FVector2D At(Paper[0]->GetCachedGeometry().GetAbsolutePositionAtCoordinates(FVector2f(0.5f, 0.5f)));
+		if (TestStep == 15) { for (int32 K = 0; K < 5; ++K) { TestMouse(TEXT("wheel"), At, At, 1.f); } }
+		else
+		{
+			TestMouse(TEXT("down"), At, At);
+			TestMouse(TEXT("move"), At + FVector2D(40, 25), At);
+			TestMouse(TEXT("up"), At + FVector2D(40, 25), At + FVector2D(40, 25));
+		}
+		TestWait = 3;
+		break;
+	}
+	case 15:
+		TestP0 = PlanView;
+		Check(PlanView.X > 2.5 && PlanView.Y < -100.0, FString::Printf(TEXT("the wheel zooms about the mouse: %.2f x, corner %.0f, %.0f"), PlanView.X, PlanView.Y, PlanView.Z));
+		break;
+	case 17:
+		Check(PlanView.Y > TestP0.Y + 10.0 && PlanView.Z > TestP0.Z + 5.0 && PlanView.X == TestP0.X, FString::Printf(TEXT("dragging moves the sheet: corner %.0f, %.0f"), PlanView.Y, PlanView.Z));
+		TestTap(EKeys::Tab);
+		TestWait = 5;
+		break;
+	case 18:
+		Check(!bPlansOpen, TEXT("Tab again puts it away"));
+		EndTest(TestFailures == 0);
+		break;
+	default:
+		break;
 	}
 }

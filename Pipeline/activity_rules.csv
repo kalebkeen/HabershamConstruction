@@ -11,8 +11,9 @@ pattern,task_type,trade,category,role,state,note
 ^plumbing trim out,construct,plumbing,struct_plumbing,build,,
 ^electrical rough & trim$,construct,electrical,struct_lights;struct_electric,build,,lights and receptacle stub ups at the structures (E2.20)
 ^electric trim out$,construct,electrical,struct_lights;struct_electric,build,,maintenance buildings (E2.20)
-^hvac trim out$,construct,hvac,struct_hvac,build,,maintenance buildings: ductless unit and exhaust fan
+^hvac trim out$,construct,hvac,struct_hvac,build,,maintenance buildings: packaged unit AC-1 in the utility closet and exhaust fan
 ^install cctv$,construct,low voltage,struct_cctv,build,,maintenance building cameras (E2.20)
+^(?-i:Fire Sprinkler Trim Out)$,construct,fire protection,sprinkler_heads,build,,the apartment floors; the maintenance buildings' is spelled Trim out and has no drawing
 ^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion),detail,structures,,,no visible part yet,
 ^finish drywal$,finish,drywall,drywall,finish,taped,
 ^finish coat$,finish,paint,drywall,finish,painted,
@@ -44,8 +45,10 @@ pattern,task_type,trade,category,role,state,note
 ^water services,construct,site utilities,water_services,build,,
 ^primary elec,construct,site utilities,transformers,build,,
 ^secondary elec,construct,site utilities,site_electric,build,,
+^fire sprinkler loops,construct,fire protection,sprinkler_loops,build,,2 in. copper sleeved under the breezeway slab (A5.7)
+^install data sleeves,construct,low voltage,data_sleeves,build,,four 2 in. sleeves for future data (A5.7)
 ^irrigation|^install curb,detail,site utilities,,,underground or not on the drawing,
- complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops,detail,,,,,
+ complete$|^set form board|^expansion joint|^install water supply|^spare conduits,detail,,,,,
 # First matching row wins. pattern = case-insensitive regex on the activity name.,,,,,,
 # task_type: construct (reveals elements) | finish (recolors elements) | deliver | inspect | admin | prep | punch | clean | milestone | detail (real work with no element in the model yet),,,,,,
 ^material delivery,deliver,,,,,
@@ -121,7 +124,7 @@ clean|^pressure washing,clean,,,,,
 ^install fascia,construct,exterior,fascia,build,,
 ^install (metal )?soffit,construct,exterior,soffit,build,,
 ^installation of gutters|^install eve trim and gutter,construct,exterior,gutters,build,,
-^installation of downspouts,construct,exterior,downspouts,build,,
+^installation of downspouts,construct,exterior,downspouts;splash_blocks,build,,
 ^exterior paint,finish,paint,siding,finish,painted,
 ^paint$,finish,paint,pavilion_structure,finish,painted,
 ^install stairs?$,construct,framing,stairs,build,,

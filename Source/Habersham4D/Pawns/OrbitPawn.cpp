@@ -44,7 +44,7 @@ void AHabershamOrbitPawn::Tick(float DeltaSeconds)
 			Camera->SetFieldOfView((float)FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VerticalFov * 0.5)) * Aspect)));
 		}
 	}
-	if (PC == nullptr || !bInputEnabled)
+	if (PC == nullptr || !bInputEnabled || bHold)
 	{
 		bHadMouse = false;
 		return;

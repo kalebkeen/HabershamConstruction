@@ -12,7 +12,7 @@ public class Habersham4D : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore", "Json",
 			"ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription",
-			"Slate", "SlateCore", "AppFramework", "ImageCore", "ApplicationCore", "Niagara"
+			"Slate", "SlateCore", "AppFramework", "ImageCore", "ImageWrapper", "ApplicationCore", "Niagara"
 		});
 	}
 }

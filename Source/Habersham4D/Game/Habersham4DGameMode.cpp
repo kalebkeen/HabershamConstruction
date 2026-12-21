@@ -84,9 +84,9 @@ namespace
 	}
 }
 
-const TCHAR* AHabersham4DGameMode::OrbitHelp = TEXT("<help>Left-click an element to see its schedule links.  Right-drag to orbit, middle-drag to pan, wheel to zoom.  Space plays, arrow keys step a week.  H hides the panels, T the FPS counter, R switches to a faster, softer picture.  Shift+I saves a bug shot and asks for a note for Claude, F5 reloads the scene.  L lists quantities, Z looks through the security cameras.</>");
-const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair, P changes its color, Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter, R switches to a faster, softer picture, M turns the workers' radios off or on.  Esc frees the mouse for the panels; Esc again for the overview.</>");
-const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at, P changes its color.  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter, R a faster, softer picture, Y turns the footstep sounds off or on, M the workers' radios.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
+const TCHAR* AHabersham4DGameMode::OrbitHelp = TEXT("<help>Left-click an element to see its schedule links, then Tab for its plan sheets.  Right-drag to orbit, middle-drag to pan, wheel to zoom.  Space plays, arrow keys step a week.  H hides the panels, T the FPS counter, R switches to a faster, softer picture.  Shift+I saves a bug shot and asks for a note for Claude, F5 reloads the scene.  L lists quantities, Z looks through the security cameras.</>");
+const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair and Tab then shows its plan sheets, P changes its color, Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter, R switches to a faster, softer picture, M turns the workers' radios off or on.  Esc frees the mouse for the panels; Esc again for the overview.</>");
+const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at and Tab then shows its plan sheets, P changes its color.  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter, R a faster, softer picture, Y turns the footstep sounds off or on, M the workers' radios.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
 
 const TArray<TPair<FString, double>>& AHabersham4DGameMode::Speeds()
 {
@@ -219,6 +219,7 @@ void AHabersham4DGameMode::StartPlay()
 	BuildFixtures();
 	BuildWeather();
 	BuildRecordIndex();
+	BuildPlans();
 	if (const int32 Picked = LoadUserColors()) { UE_LOG(LogHabersham, Log, TEXT("Picked colors: %d"), Picked); }
 	BuildMirrors();
 	BuildCameras();
@@ -569,6 +570,7 @@ void AHabersham4DGameMode::StartView()
 		EnterFree(false);
 	}
 	bDirty = true;
+	OpenPlansArg();
 }
 
 AHabershamOrbitPawn* AHabersham4DGameMode::OrbitPawn() const
@@ -704,6 +706,7 @@ void AHabersham4DGameMode::Tick(float DeltaSeconds)
 	}
 	if (AHabershamPlayerController* PC = Controller())
 	{
+		TickPlans();
 		HandleKeys(PC);
 	}
 	if (bPlaying)
@@ -778,6 +781,7 @@ void AHabersham4DGameMode::HandleKeys(AHabershamPlayerController* PC)
 	auto Pressed = [PC](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
 	const bool bShift = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
 	if (bNoteOpen) { return; }   // the note box has the keys: typing must not work the shortcuts
+	if (bPlansOpen) { PlanKeys(PC); return; }
 	if (Pressed(EKeys::I) && bShift)
 	{
 		SaveBugShot();
@@ -794,6 +798,7 @@ void AHabersham4DGameMode::HandleKeys(AHabershamPlayerController* PC)
 	if (Pressed(EKeys::LeftBracket)) { StepWeek(-1); }
 	if (Pressed(EKeys::Period)) { SetHour(bSunClock ? Hour + 0.5 : Hour); ShowToast(ClockText(Hour)); }
 	if (Pressed(EKeys::Comma)) { SetHour(bSunClock ? Hour - 0.5 : Hour); ShowToast(ClockText(Hour)); }
+	if (Pressed(EKeys::Tab) && Driving < 0 && !PC->IsInputKeyDown(EKeys::LeftAlt) && !PC->IsInputKeyDown(EKeys::RightAlt)) { OpenPlans(); return; }
 	if (Driving >= 0)
 	{
 		if (Pressed(EKeys::E) || Pressed(EKeys::Escape)) { ExitCart(); }   // the cart reads its own driving keys
@@ -869,6 +874,7 @@ void AHabersham4DGameMode::PickWith(const FVector& FromUE, const FVector& DirUE,
 	const FVector Dir = HabershamCoords::DirFromUE(DirUE).GetSafeNormal();
 	const int32 Best = Reg->Pick(From, Dir, bUnlimited ? 1e9 : MaxDist);
 	Engine.Selected = Best;
+	bGroundPicked = false;
 	bDirty = true;
 	TArray<FString> Lines;
 	if (Best < 0)
@@ -915,7 +921,7 @@ void AHabersham4DGameMode::PickWith(const FVector& FromUE, const FVector& DirUE,
 				*FScheduleStore::ShortDate(A->Actual.X), *FScheduleStore::ShortDate(A->Actual.Y), (int32)A->Pct));
 		}
 	}
-	InfoText = FString::Join(Lines, TEXT("\n"));
+	InfoText = FString::Join(Lines, TEXT("\n")) + PlansLine();
 }
 
 void AHabersham4DGameMode::ShowGround(const FVector& P)
@@ -942,7 +948,9 @@ void AHabersham4DGameMode::ShowGround(const FVector& P)
 		Lines.Add(FString::Printf(TEXT("<%s>%s %.1f ft</> in all%s"), Total > 0 ? TEXT("cut") : TEXT("fill"), Total > 0 ? TEXT("Cut") : TEXT("Fill"), FMath::Abs(Total), *Rest));
 	}
 	Lines.Add(TEXT("<grey>Existing ground from the C-9 contours, design grade from the L-1 spot grades.</>"));
-	InfoText = FString::Join(Lines, TEXT("\n"));
+	bGroundPicked = true;
+	GroundPick = P;
+	InfoText = FString::Join(Lines, TEXT("\n")) + PlansLine();
 }
 
 void AHabersham4DGameMode::Refresh()

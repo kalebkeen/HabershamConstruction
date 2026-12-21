@@ -24,3 +24,5 @@ Content/Firehydrant/
 # Songs for the workers' radios: licensed to the owner for the simulator, not to be republished. Without them the simulator runs with no music.
 Content/WorkerRadio/
 Music_src/
+# The construction drawings as pictures, for the clipboard (Tab): not ours to republish. Made by Pipeline/make_plan_sheets.py. Without them the simulator runs with no clipboard.
+PlanSheets/

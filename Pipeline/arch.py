@@ -28,10 +28,10 @@ class Builder:
         m = pos + sg * (off + t / 2); a = (a0 + a1) / 2
         c = (m, a, (z0 + z1) / 2) if axis == 0 else (a, m, (z0 + z1) / 2)
         s.e.append(dict(level=level, category=cat, shape='box', c=c, size=(a1 - a0, z1 - z0, t), rot=90 if axis == 0 else 0, **k))
-    def mesh(s, level, cat, kind, groups, uniform=False, **k):
+    def mesh(s, level, cat, kind, groups, uniform=False, salt='', **k):
         if uniform:      # drawn in a cube, so the viewer needs the real extents for clicks and walking
             a = np.concatenate([g[0] for g in groups]).reshape(-1, 3); d = a.max(0) - a.min(0); k['solid'] = [float(d[0]), float(d[2]), float(d[1])]
-        n, c, z = s.store.add(kind, groups, uniform)
+        n, c, z = s.store.add(kind, groups, uniform, salt)
         s.e.append(dict(level=level, category=cat, shape='box', c=tuple(c), size=(z[0], z[2], z[1]), rot=0, fixture=n, **k))
 
 def groups_of(part, colors=COL): return [(t, colors.get(m, (.8, .8, .8, 1))) for m, t in part['tris'].items()]
@@ -242,8 +242,8 @@ def build(model, doors, store, appendage=None):
     for p in body:
         n, lv = p['name'], LV[p['group']]; L = f'L{lv}'; mn, mx = bb(p)
         if re.match(r'(ExtWall|IntWall|Sill|Header)_', n) or n.startswith('EntryDoor'): continue
-        if n.startswith('Window'): s.mesh(L, 'windows', 'hg', groups_of(p), trust='model')
-        elif n.startswith('FrenchDoor'): s.mesh(L, 'patio_doors', 'hg', groups_of(p), trust='model')
+        if n.startswith('Window'): s.mesh(L, 'windows', 'hg', groups_of(p), salt=p['lites'], lites=p['lites'], trust='model')
+        elif n.startswith('FrenchDoor'): s.mesh(L, 'patio_doors', 'hg', groups_of(p), salt=model.get('bld', ''), trust='model')      # each building's own color outside
         elif n.startswith(('FloorPlate', 'BreezewayDeck')) or re.match(r'BalconySlab_\d+_', n) and 'Floor' in p['tris'] or ('Floor' in p['tris'] and n.startswith('BalconySlab')):
             inner = n.startswith('FloorPlate'); R, a, b = plan_rects(p)
             for x0, y0, x1, y1 in R:

@@ -178,6 +178,8 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 		Camera->SetFieldOfView((float)FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VerticalFov() * 0.5)) * Vx / Vy)));
 	}
 
+	if (bHold) { return; }
+
 	auto Pressed = [PC](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
 	auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); };
 

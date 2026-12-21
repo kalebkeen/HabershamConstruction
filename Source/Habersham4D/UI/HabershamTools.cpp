@@ -64,7 +64,7 @@ namespace
 	struct FSwatch { const TCHAR* Name; const TCHAR* Hex; };
 	const FSwatch Swatches[] = {
 		{ TEXT("Alabaster SW 7008"), TEXT("EDEAE0") }, { TEXT("Pure White SW 7005"), TEXT("EDECE6") },
-		{ TEXT("Agreeable Gray SW 7029"), TEXT("D1CBC1") }, { TEXT("Repose Gray SW 7015"), TEXT("CCC9C0") },
+		{ TEXT("Agreeable Gray SW 7029"), TEXT("D1CBC1") }, { TEXT("Repose Gray SW 7015"), TEXT("CCC9C0") }, { TEXT("Origami White SW 7636"), TEXT("E5E2DA") },
 		{ TEXT("Accessible Beige SW 7036"), TEXT("D1C7B8") }, { TEXT("Sea Salt SW 6204"), TEXT("CDD2CA") },
 		{ TEXT("Urbane Bronze SW 7048"), TEXT("54504A") }, { TEXT("Iron Ore SW 7069"), TEXT("434341") },
 		{ TEXT("Naval SW 6244"), TEXT("2F3D4C") }, { TEXT("Tricorn Black SW 6258"), TEXT("2F2F30") } };
@@ -478,6 +478,11 @@ TSharedRef<SWidget> SHabershamTools::Toolbar()
 			[
 				SNew(SBox).Visibility_Lambda([W]() { return W.IsValid() && !W->IsWalkingOrFree() && W->SelectedRecord() >= 0 && !W->bColorOpen ? EVisibility::Visible : EVisibility::Collapsed; })
 				[ Button([]() { return FString(TEXT("Change color")); }, [W]() { if (W.IsValid()) { W->OpenColorFor(W->SelectedRecord()); } }) ]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0)
+			[
+				SNew(SBox).Visibility_Lambda([W]() { return W.IsValid() && W->PlanSheets.Num() > 0 && W->HasInspected() ? EVisibility::Visible : EVisibility::Collapsed; })
+				[ Button([]() { return FString(TEXT("Plans (Tab)")); }, [W]() { if (W.IsValid()) { W->OpenPlans(); } }) ]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0)
 			[ Button([]() { return FString(TEXT("Quantities (L)")); }, [W]() { if (W.IsValid()) { W->ToggleTakeoff(); } }, nullptr, [W]() { return W.IsValid() && W->bTakeoffOpen; }) ]

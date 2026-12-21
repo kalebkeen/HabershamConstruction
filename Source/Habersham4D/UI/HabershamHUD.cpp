@@ -1,6 +1,7 @@
 #include "UI/HabershamHUD.h"
 #include "UI/HabershamPanels.h"
 #include "UI/HabershamTools.h"
+#include "UI/HabershamClipboard.h"
 #include "Game/Habersham4DGameMode.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -25,6 +26,8 @@ void AHabershamHUD::Tick(float DeltaSeconds)
 		Tools = SNew(SHabershamTools).GameMode(GM);
 		Tools->SetVisibility(EVisibility::SelfHitTestInvisible);   // clicks pass through to the panels and the view
 		GEngine->GameViewport->AddViewportWidgetContent(Tools.ToSharedRef(), 11);
+		Clipboard = SNew(SHabershamClipboard).GameMode(GM);
+		GEngine->GameViewport->AddViewportWidgetContent(Clipboard.ToSharedRef(), 12);
 	}
 }
 
@@ -34,8 +37,10 @@ void AHabershamHUD::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(Panels.ToSharedRef());
 		if (Tools.IsValid()) { GEngine->GameViewport->RemoveViewportWidgetContent(Tools.ToSharedRef()); }
+		if (Clipboard.IsValid()) { GEngine->GameViewport->RemoveViewportWidgetContent(Clipboard.ToSharedRef()); }
 	}
 	Panels.Reset();
 	Tools.Reset();
+	Clipboard.Reset();
 	Super::EndPlay(Reason);
 }

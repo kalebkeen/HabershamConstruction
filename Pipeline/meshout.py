@@ -10,8 +10,9 @@ class MeshStore:
         for f in os.listdir(folder):
             if f[:3] in ('hg-', 'hm-', 'hf-') and f.endswith('.glb') and not f.endswith('_v2.glb'): os.remove(os.path.join(folder, f))      # fine-detail models (Pipeline/blender) stay
 
-    def add(s, kind, groups, uniform=False):
+    def add(s, kind, groups, uniform=False, salt=''):
         """kind: 'hg' has glass, 'hm' matte, 'hf' fixture. groups: [(tris (n,3,3) model frame z up, (r,g,b,a) 0-1)].
+        salt: keeps equal shapes apart whose fine-detail models differ (a window's divided lites).
         Returns (name, center, size) with center and size in the model frame (x, y, z up)."""
         T = np.concatenate([g[0] for g in groups])
         C = np.concatenate([np.repeat(np.array(g[1], float)[None], len(g[0]), 0) for g in groups])
@@ -25,7 +26,7 @@ class MeshStore:
         pos = np.stack([U[..., 0], U[..., 2], -U[..., 1]], -1).reshape(-1, 3).astype('<f4')
         nrm = np.repeat(np.stack([N[:, 0], N[:, 2], -N[:, 1]], -1), 3, 0).astype('<f4')
         col = np.repeat(C, 3, 0).astype('<f4')
-        h = hashlib.sha1(kind.encode() + np.round(pos, 3).tobytes() + np.round(col, 2).tobytes() + np.round(size, 2).tobytes()).hexdigest()[:12]
+        h = hashlib.sha1(kind.encode() + salt.encode() + np.round(pos, 3).tobytes() + np.round(col, 2).tobytes() + np.round(size, 2).tobytes()).hexdigest()[:12]
         name = f'{kind}-{h}'
         if name not in s.seen:
             s.seen[name] = len(T); s.tris += len(T)

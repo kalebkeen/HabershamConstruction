@@ -461,7 +461,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 90,
@@ -831,7 +831,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 7649,
@@ -1288,7 +1288,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 129,
@@ -5082,7 +5082,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5853,
@@ -5557,12 +5557,12 @@
    "predecessors": [
     5865
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 5868,
@@ -5838,7 +5838,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5877,
@@ -5873,7 +5873,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5878,
@@ -5908,7 +5908,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5879,
@@ -5939,12 +5939,12 @@
     5878,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 5880,
@@ -5980,7 +5980,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5881,
@@ -6225,7 +6225,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5888,
@@ -8750,12 +8750,12 @@
    "predecessors": [
     5960
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 5962,
@@ -11896,12 +11896,12 @@
     6053,
     5961
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 6055,
@@ -15037,12 +15037,12 @@
     6146,
     6054
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 6148,
@@ -16538,7 +16538,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -17003,7 +17003,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5499,
@@ -17517,12 +17517,12 @@
    "predecessors": [
     5511
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 5514,
@@ -17798,7 +17798,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5523,
@@ -17833,7 +17833,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5524,
@@ -17868,7 +17868,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5525,
@@ -17899,12 +17899,12 @@
     5524,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 5526,
@@ -17940,7 +17940,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5527,
@@ -18186,7 +18186,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5534,
@@ -20716,12 +20716,12 @@
    "predecessors": [
     5606
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 5608,
@@ -23861,12 +23861,12 @@
     5699,
     5607
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 5701,
@@ -27004,12 +27004,12 @@
     5792,
     5700
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 5794,
@@ -28505,7 +28505,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -28970,7 +28970,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5145,
@@ -29484,12 +29484,12 @@
    "predecessors": [
     5157
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 5160,
@@ -29765,7 +29765,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5169,
@@ -29800,7 +29800,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5170,
@@ -29835,7 +29835,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5171,
@@ -29866,12 +29866,12 @@
     5170,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 5172,
@@ -29907,7 +29907,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5173,
@@ -30153,7 +30153,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 5180,
@@ -32682,12 +32682,12 @@
    "predecessors": [
     5252
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 5254,
@@ -35826,12 +35826,12 @@
     5345,
     5253
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 5347,
@@ -38969,12 +38969,12 @@
     5438,
     5346
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 5440,
@@ -40470,7 +40470,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -40935,7 +40935,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4791,
@@ -41449,12 +41449,12 @@
    "predecessors": [
     4803
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 4806,
@@ -41730,7 +41730,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4815,
@@ -41765,7 +41765,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4816,
@@ -41800,7 +41800,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4817,
@@ -41831,12 +41831,12 @@
     4816,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 4818,
@@ -41872,7 +41872,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4819,
@@ -42118,7 +42118,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4826,
@@ -44647,12 +44647,12 @@
    "predecessors": [
     4898
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4900,
@@ -47791,12 +47791,12 @@
     4991,
     4899
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4993,
@@ -50934,12 +50934,12 @@
     5084,
     4992
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 5086,
@@ -52435,7 +52435,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -52900,7 +52900,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4437,
@@ -53414,12 +53414,12 @@
    "predecessors": [
     4449
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 4452,
@@ -53695,7 +53695,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4461,
@@ -53730,7 +53730,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4462,
@@ -53765,7 +53765,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4463,
@@ -53796,12 +53796,12 @@
     4462,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 4464,
@@ -53837,7 +53837,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4465,
@@ -54083,7 +54083,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4472,
@@ -56613,12 +56613,12 @@
    "predecessors": [
     4544
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4546,
@@ -59757,12 +59757,12 @@
     4637,
     4545
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4639,
@@ -62899,12 +62899,12 @@
     4730,
     4638
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4732,
@@ -64400,7 +64400,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -64865,7 +64865,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4083,
@@ -65379,12 +65379,12 @@
    "predecessors": [
     4095
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 4098,
@@ -65660,7 +65660,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4107,
@@ -65695,7 +65695,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4108,
@@ -65730,7 +65730,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4109,
@@ -65761,12 +65761,12 @@
     4108,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 4110,
@@ -65802,7 +65802,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4111,
@@ -66048,7 +66048,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 4118,
@@ -68577,12 +68577,12 @@
    "predecessors": [
     4190
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4192,
@@ -71721,12 +71721,12 @@
     4283,
     4191
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4285,
@@ -74864,12 +74864,12 @@
     4376,
     4284
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4378,
@@ -76365,7 +76365,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -76830,7 +76830,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3729,
@@ -77344,12 +77344,12 @@
    "predecessors": [
     3741
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 3744,
@@ -77625,7 +77625,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3753,
@@ -77660,7 +77660,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3754,
@@ -77695,7 +77695,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3755,
@@ -77726,12 +77726,12 @@
     3754,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 3756,
@@ -77767,7 +77767,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3757,
@@ -78013,7 +78013,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3764,
@@ -80543,12 +80543,12 @@
    "predecessors": [
     3836
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 3838,
@@ -83687,12 +83687,12 @@
     3929,
     3837
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 3931,
@@ -86828,12 +86828,12 @@
     4022,
     3930
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 4024,
@@ -88329,7 +88329,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -88794,7 +88794,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3375,
@@ -89308,12 +89308,12 @@
    "predecessors": [
     3387
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 3390,
@@ -89589,7 +89589,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3399,
@@ -89624,7 +89624,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3400,
@@ -89659,7 +89659,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3401,
@@ -89690,12 +89690,12 @@
     3400,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 3402,
@@ -89731,7 +89731,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3403,
@@ -89977,7 +89977,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3410,
@@ -92506,12 +92506,12 @@
    "predecessors": [
     3482
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 3484,
@@ -95650,12 +95650,12 @@
     3575,
     3483
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 3577,
@@ -98793,12 +98793,12 @@
     3668,
     3576
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 3670,
@@ -100294,7 +100294,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -100759,7 +100759,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 180,
@@ -101273,12 +101273,12 @@
    "predecessors": [
     190
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_loops",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^fire sprinkler loops"
   },
   {
    "uid": 193,
@@ -101554,7 +101554,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3068,
@@ -101589,7 +101589,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3074,
@@ -101624,7 +101624,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3073,
@@ -101655,12 +101655,12 @@
     3074,
     12128
    ],
-   "task_type": "detail",
-   "trade": null,
-   "category": null,
-   "role": null,
+   "task_type": "construct",
+   "trade": "low voltage",
+   "category": "data_sleeves",
+   "role": "build",
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "^install data sleeves"
   },
   {
    "uid": 3072,
@@ -101696,7 +101696,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 3080,
@@ -101942,7 +101942,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 201,
@@ -104472,12 +104472,12 @@
    "predecessors": [
     3263
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 3265,
@@ -107616,12 +107616,12 @@
     3172,
     3264
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 3174,
@@ -110758,12 +110758,12 @@
     256,
     3173
    ],
-   "task_type": "detail",
-   "trade": "structures",
-   "category": null,
-   "role": null,
-   "state": "no visible part yet",
-   "rule": "^(electric|electrical|hvac|plumbing|fire sprinkler) (rough|trim)|^electrical rough|^fire alarm( trim out)?\\?|^install cctv|^insulation$|^paint (structure|enclosure|exterior structure|pavillion)"
+   "task_type": "construct",
+   "trade": "fire protection",
+   "category": "sprinkler_heads",
+   "role": "build",
+   "state": null,
+   "rule": "^(?-i:Fire Sprinkler Trim Out)$"
   },
   {
    "uid": 259,
@@ -112259,7 +112259,7 @@
    ],
    "task_type": "construct",
    "trade": "exterior",
-   "category": "downspouts",
+   "category": "downspouts;splash_blocks",
    "role": "build",
    "state": null,
    "rule": "^installation of downspouts"
@@ -112724,7 +112724,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   },
   {
    "uid": 6209,
@@ -112797,7 +112797,7 @@
    "category": null,
    "role": null,
    "state": null,
-   "rule": "complete$|^set form board|^expansion joint|^install water supply|^install data sleeves|^spare conduits|^fire sprinkler loops"
+   "rule": "complete$|^set form board|^expansion joint|^install water supply|^spare conduits"
   }
  ]
 }

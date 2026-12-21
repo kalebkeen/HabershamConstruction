@@ -5,7 +5,7 @@ Reads out/skp/*.pkl (read_skp.py), out/doors.json (read_doors.py), out/civil_fla
 """
 import collections, glob, json, math, pickle, sys
 import numpy as np
-import arch, casework, mep, site_mep, structures, finishes
+import arch, casework, mep, site_mep, structures, finishes, window_schedule, maintenance_closet, sprinklers
 from arch import Builder, COL, groups_of
 from meshout import MeshStore, box_tris, beam_tris
 from ground import *
@@ -13,7 +13,7 @@ from ground import *
 MODEL = {'7': 'Building_7', '8': '8_11', '11': '8_11', '9': '9_10', '10': '9_10', '12': '12-13', '13': '12-13', '14': '14-15', '15': '14-15'}
 INTERIOR = {'drywall', 'hat_channel', 'carpet', 'floor_finish', 'interior_doors', 'ext_unit_doors', 'patio_doors', 'windows', 'door_frames', 'wall_insulation',
             'cabinets', 'countertops', 'backsplash', 'appliances', 'plumbing_fixtures', 'toilets', 'tubs_showers', 'water_heaters', 'mirrors', 'electrical_devices', 'electrical_trim', 'electrical_rough', 'fire_alarm_devices',
-            'fire_alarm_rough', 'hvac_rough', 'hvac_equipment', 'plumbing_rough'}
+            'fire_alarm_rough', 'hvac_rough', 'hvac_equipment', 'plumbing_rough', 'sprinkler_heads', 'sprinkler_piping'}
 R, ids = [], {}
 store = MeshStore(sys.argv[2]); doors = json.load(open(HERE + '/out/doors.json')); apartments = []
 
@@ -25,7 +25,7 @@ def put(e, bld, org, th, z0, unit=None):
     r = dict(id=f'{bld}.{e["level"]}.{e["category"]}.{n:04d}', building=bld, level=e['level'], category=e['category'], discipline='site' if bld == 'SITE' else 'building',
              shape=e['shape'], center=[round(float(E), 4), round(float(z + z0), 4), round(float(-N), 4)], size=[round(float(max(v, .001)), 4) for v in e['size']],
              rot_y=round(e.get('rot', 0) + math.degrees(th), 3), host_id=None, source='plans', trust=e.get('trust', 'plans'), tags=e.get('tags', []))
-    for f in ('fixture', 'color', 'paint_color', 'temporary', 'existing', 'plant', 'on', 'light', 'swing_deg'):
+    for f in ('fixture', 'color', 'paint_color', 'temporary', 'existing', 'plant', 'on', 'light', 'swing_deg', 'lites'):
         if e.get(f): r[f] = e[f]
     if 'solid' in e: r['solid'] = [round(max(v, .001), 4) for v in e['solid']]
     if unit: r['unit'] = unit
@@ -67,6 +67,7 @@ for b in FFE:
             for o in dj[2] + dj[3]:
                 if o['swing'] and o['axis'] == q['axis'] and abs(o['a0'] - q['a0']) < .08 and abs(o['b0'] - q['b0']) < .08: q['swing'] = o['swing']; break
     if b not in ('7', '8'): d, dj = standard_13(d, dj)
+    d = dict(window_schedule.apply(d, b), bld=b)
     grey = COL['Door']; COL['Door'] = (*finishes.rgb(finishes.DOORS[b]), 1); E, i = arch.build(d, dj, store); COL['Door'] = grey; W = i['width']
     finishes.models(sys.argv[2]) if b == '7' else None
     for e in E:
@@ -75,6 +76,8 @@ for b in FFE:
     casework.build(s, i['levels'], W, i['depth'], i['two_bed'], ('713', '813'), lambda lv, x, y: unit_of(b, lv, x, y, W))
     shingles = np.concatenate([np.asarray(p['tris']['Roof_Shingle'], float) for p in d['parts'] if 'Roof_Shingle' in p['tris'] and p['group'] != 'Appendage'])
     missed = mep.build(s, i['levels'], W, i['depth'], i['two_bed'], ('713', '813'), lambda lv, x, y: unit_of(b, lv, x, y, W), shingles, list(E))
+    fdc = next(((lx, i['depth'] if ly > i['depth'] / 2 else 0) for p, r in ins('fdc') for _, lx, ly, k in [nearest(p)] if k == b), None)
+    sprinklers.build(s, i['levels'], W, i['depth'], i['two_bed'], list(E), fdc); print(b, 'sprinkler heads', sum(e['category'] == 'sprinkler_heads' for e in s.e), 'fdc', fdc)
     mtr = [p for p, r in ins('ELECMTR Apartments') if nearest(p)[3] == b]; east = bool(mtr) and nearest(mtr[0])[1] > W / 2
     mep.feeders(s, W, i['depth'], i['two_bed'], W + .25 if east else -.25, i['levels'])
     if missed: print(b, 'no wall found for', len(missed), collections.Counter(missed).most_common(12))
@@ -87,6 +90,7 @@ for b in FFE:
     if b in SIDE:
         fl = SIDE[b] < 0; mk = {'14': 'M14', '15': 'M15'}.get(b); t = Builder(store); app = {p['name']: p for p in d['parts'] if p['group'] == 'Appendage'}
         g = lambda n: part(app[n], fl)
+        if mk == 'M14': g = lambda n, g=g: maintenance_closet.clear(n, g(n), W)
         if mk is None:
             for n in ('Columns', 'Beams', 'Screens', 'LowWall', 'Ceiling', 'Gates'): t.mesh('EX', 'attached_structure', 'hm', g(n), trust='model')
             t.mesh('EX', 'roofing', 'hm', g('Roof'), trust='model')
@@ -99,6 +103,7 @@ for b in FFE:
                 t.mesh('EX', c, 'hm', g(n), trust='model')
             for mat, c in (('GarageDoor', 'garage_doors'), ('Door', 'struct_doors')):
                 t.mesh('EX', c, 'hf', [(q, COL[mat]) for q, k in part(dict(tris={mat: app['Doors']['tris'][mat]}), fl)], trust='model')
+            if mk == 'M14': maintenance_closet.build(t, W)
         extra = [(e, mk or b) for e in t.e]
     for name, g0, g1 in i['eaves']:      # a downspout at each end of the main eaves, against the wall
         g0, g1 = np.array(g0), np.array(g1); n_ = np.linalg.norm(g1 - g0); u = (g1 - g0) / n_; nrm = np.array([-u[1], u[0], 0])
@@ -109,7 +114,11 @@ for b in FFE:
                 return min([abs(float((np.array(w['c'])[:2] - m_[:2]) @ q[:2])) - abs(float(np.array(w['size'])[:2] @ np.abs(q[:2]))) / 2 for w in E if w['category'] == 'windows' and abs(float((np.array(w['c'])[:2] - m_[:2]) @ nrm[:2])) < .6] or [9])
             at = next((o for o in (.75, .65, .9, 1.05, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.1, 3.4, 3.7, 4) if o < n_ / 2 and clash(o) > .16), .75)
             a = p + q * at - [0, 0, .07]; c = p + q * at + nrm * .55
-            s.mesh('EX', 'downspouts', 'hf', [(np.concatenate([box_tris(c[0] - .05, c[1] - .05, .05, c[0] + .05, c[1] + .05, c[2] - .42), beam_tris((c[0], c[1], c[2] - .42), a, .09, .09)]), (.9, .9, .89, 1))], trust='assumed')
+            o_ = -nrm[:2] * .30; low = round(float(height(*w2(b, *(c[:2] + o_)))) - z, 2) + .02      # finished ground at the outlet, from this building's first floor
+            s.mesh('EX', 'downspouts', 'hf', [(np.concatenate([box_tris(c[0] - .05, c[1] - .05, low + .10, c[0] + .05, c[1] + .05, c[2] - .42), beam_tris((c[0], c[1], c[2] - .42), a, .09, .09)]), (.9, .9, .89, 1))], trust='assumed', tags=['4 in. round, G1.1 and A1.4'])
+            q0 = c[:2] + nrm[:2] * .02; q1 = c[:2] - nrm[:2] * .59; v_ = np.abs(u[:2]) * .1524; lo_, hi_ = np.minimum(q0, q1) - v_, np.maximum(q0, q1) + v_      # precast splash block, 12 x 24 in.
+            rim = [box_tris(*lo_, low, *hi_, low + .035)] + [box_tris(*np.minimum(q0 + k * v_ * .8, q1 + k * v_ * .8) - np.abs(v_) * .2, low + .035, *np.maximum(q0 + k * v_ * .8, q1 + k * v_ * .8) + np.abs(v_) * .2, low + .08) for k in (1, -1)]
+            s.mesh('EX', 'splash_blocks', 'hf', [(np.concatenate(rim), (.72, .71, .68, 1))], trust='assumed', tags=['Concrete splash block (A1.4), typical 12 x 24 in.'])
     arch.edge_soffits(s, i)
     dm = {}; first = len(R)
     for e in E:
@@ -196,12 +205,12 @@ for p in civil:
 # over all of them. At the schedule's 18 in on center the beds would take about 2,450, so the plants stand farther apart.
 JASMINE, beds = 1013, [a for a in sorted(hat('LP-PATT-GRND'), key=area, reverse=True) if inlot(*a.mean(0))]
 def jasmine(S):
-    out = {}
-    for a in beds:
-        for j in range(int(a[:, 1].min() / (S * .866)) - 1, int(a[:, 1].max() / (S * .866)) + 2):
-            for i in range(int(a[:, 0].min() / S) - 1, int(a[:, 0].max() / S) + 2):
-                q = np.array([(i + .5 * (j % 2)) * S, j * S * .866])
-                if (i, j) not in out and inside(a, *q) and min((np.hypot(*(q - s)) for s in spots), default=9) >= .28: out[i, j] = q
+    out = {}; tree = np.array(spots)
+    for a in beds:      # the whole grid over the bed at once
+        J, I = np.mgrid[int(a[:, 1].min() / (S * .866)) - 1:int(a[:, 1].max() / (S * .866)) + 2, int(a[:, 0].min() / S) - 1:int(a[:, 0].max() / S) + 2]
+        Q = np.stack([(I + .5 * (J % 2)) * S, J * S * .866], -1).reshape(-1, 2); ok = inside(a, Q[:, 0], Q[:, 1])
+        ok[ok] = np.hypot(*(Q[ok][:, None] - tree[None]).transpose(2, 0, 1)).min(1) >= .28
+        for i, j, q in zip(I.ravel()[ok], J.ravel()[ok], Q[ok]): out.setdefault((int(i), int(j)), q)
     return list(out.values())
 gap = 48 * .0254; row = jasmine(gap)
 while len(row) < JASMINE: gap -= .05 * .0254; row = jasmine(gap)
@@ -225,17 +234,31 @@ for key, kind, o, q, mir in (('A12', 'A', (178.3, 33.3), (178.9, 49.6), 0), ('A1
     t = math.atan2(q[1] - o[1], q[0] - o[0]); p = np.array(o) * F; c = p + [math.cos(t) * 2.4 - math.sin(t) * 1.8, math.sin(t) * 2.4 + math.cos(t) * 1.8]; h = float(height(*c)) + .12
     for e in structures.build(kind, store, bool(mir)): put(e, key, p, t, h)
 
-wood = (.55, .42, .28, 1)      # temporary silt fence and construction fence along the lot lines
-for l in LOTS:
-    l = dense(np.vstack([l, l[:1]]), 3.0); ph = 'PH2' if l[:, 0].mean() < 0 else 'PH1'
-    SF = [(box_tris(-1.5, -.006, 0, 1.5, .006, .75), (.10, .10, .11, 1))] + [(box_tris(x - .02, -.03, 0, x + .02, .01, .9), wood) for x in (-1.48, 0, 1.48)]
-    TF = [(np.concatenate([box_tris(-1.5, -.025, 0, -1.45, .025, 1.83)] + [box_tris(-1.5, -.015, z, 1.5, .015, z + .03) for z in (.08, .9, 1.8)] + [box_tris(x, -.004, .08, x + .008, .004, 1.83) for x in np.arange(-1.4, 1.5, .15)]), (.62, .64, .66, 1))]
+wood = (.55, .42, .28, 1)      # temporary construction fence along the lot lines (assumed)
+SF = [(box_tris(-1.5, -.006, 0, 1.5, .006, .75), (.10, .10, .11, 1))] + [(box_tris(x - .02, -.03, 0, x + .02, .01, .9), wood) for x in (-1.48, 0, 1.48)]
+TF = [(np.concatenate([box_tris(-1.5, -.025, 0, -1.45, .025, 1.83)] + [box_tris(-1.5, -.015, z, 1.5, .015, z + .03) for z in (.08, .9, 1.8)] + [box_tris(x, -.004, .08, x + .008, .004, 1.83) for x in np.arange(-1.4, 1.5, .15)]), (.62, .64, .66, 1))]
+def fence(l, cat, G, off, ph, trust):
+    l = dense(np.asarray(l, float), 3.0)
     for a, b in zip(l, l[1:]):
         w = np.hypot(*(b - a))
         if w < .4: continue
         d = (b - a) / w; n = np.array([-d[1], d[0]]); m = (a + b) / 2; n = n if inlot(*(m + n)) else -n
-        for cat, G, off in (('silt_fence', SF, .6), ('temp_fence', TF, .25)):
-            r = one(cat, 'hm', G, m + n * off, math.degrees(math.atan2(d[1], d[0])), z=float(height(*(m + n * off), HE)), trust='assumed', temporary=True); r['size'][0] = round(float(w), 4); r['phase'] = ph
+        r = one(cat, 'hm', G, m + n * off, math.degrees(math.atan2(d[1], d[0])), z=float(height(*(m + n * off), HE)), trust=trust, temporary=True); r['size'][0] = round(float(w), 4); r['phase'] = ph
+for l in LOTS: fence(np.vstack([l, l[:1]]), 'temp_fence', TF, .25, 'PH2' if l[:, 0].mean() < 0 else 'PH1', 'assumed')
+# Silt fence: the SILT FENCE lines of the civil drawing for buildings 12 to 15 (C511) and for the west, north and road sides of
+# the lot of 7 to 11; its spur past the pond is gone in the construction set and its east side now comes down along Alley 2 and
+# back beside the stone path (C110 and C510 of 10.23.26, read off the sheet in feet), no longer along the road to Hamlet Row.
+SILT_EAST = [(-70, 142), (-61, 126), (-58, 100), (-55, 76), (-52, 52), (-49, 30), (-44, -14), (-40, -38), (-38, -55), (-48, -66), (-70, -76), (-101, -85), (-142, -94), (-174, -103), (-201, -112), (-223, -121), (-256, -125)]
+for q in civil:
+    if q[0] != 'SILT FENCE' or q[1] not in ('line', 'closed'): continue
+    l = pts(q) / F
+    if l[0][0] == l[:, 0].max() and l[0][0] < -150 or not len(l): continue
+    if l[:, 0].max() > 0 and l[:, 0].min() < 0: continue      # the old road side east of the stone path
+    if l[:, 0].max() < 0:
+        l = np.array([v for v in l if not (v[0] > -230 and v[1] < -120)] if l[:, 1].max() < -100 else l)      # stops where the path side joins
+        if len(l) and l[:, 0].max() < -405 and l[:, 1].max() > 178: l = l[:-3]      # the spur past the pond
+    if len(l) > 1: fence(l * F, 'silt_fence', SF, 0., 'PH2' if l[:, 0].mean() < 0 else 'PH1', 'plans')
+fence(np.array(SILT_EAST) * F, 'silt_fence', SF, 0., 'PH2', 'plans')
 for poly, z, b in pads:
     if b[0] != 'M': o, t, L, D = PLACE[b]; put(dict(level='F0', category='building_pad', shape='box', c=(L / 2, D / 2, -.40), size=(L + 2, .30, D + 2), trust='assumed'), b, o, t, z)
 

@@ -21,4 +21,5 @@ public:
 private:
 	TSharedPtr<SHabershamPanels> Panels;
 	TSharedPtr<SHabershamTools> Tools;
+	TSharedPtr<class SHabershamClipboard> Clipboard;
 };

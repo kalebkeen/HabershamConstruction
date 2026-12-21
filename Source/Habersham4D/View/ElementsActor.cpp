@@ -26,7 +26,7 @@ namespace
 	const TSet<FString> WallCategories = {
 		TEXT("wall_framing"), TEXT("drywall"), TEXT("wall_insulation"), TEXT("wrb"), TEXT("brick_veneer"), TEXT("siding"), TEXT("windows"), TEXT("door_frames"),
 		TEXT("interior_doors"), TEXT("ext_unit_doors"), TEXT("patio_doors"), TEXT("riser_door"), TEXT("garage_doors"), TEXT("cabinets"), TEXT("countertops"), TEXT("backsplash"), TEXT("appliances"),
-		TEXT("furniture"), TEXT("carpet"), TEXT("floor_finish"), TEXT("hat_channel"), TEXT("attic_insulation"), TEXT("unit_signage"), TEXT("rails"), TEXT("fascia"), TEXT("soffit"), TEXT("gutters"), TEXT("downspouts"),
+		TEXT("furniture"), TEXT("carpet"), TEXT("floor_finish"), TEXT("hat_channel"), TEXT("attic_insulation"), TEXT("unit_signage"), TEXT("rails"), TEXT("fascia"), TEXT("soffit"), TEXT("gutters"), TEXT("downspouts"), TEXT("splash_blocks"),
 		TEXT("roofing"), TEXT("roof_underlayment"), TEXT("roof_decking"), TEXT("roof_trusses"), TEXT("scaffolding"), TEXT("stucco"), TEXT("exterior_trim"), TEXT("struct_trim"), TEXT("struct_roof"), TEXT("struct_roof_deck") };
 
 	/** The model a whole category is drawn with. */

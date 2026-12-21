@@ -28,6 +28,7 @@ public:
 	double Yaw = -0.7;
 	double Pitch = -0.55;
 	bool bInputEnabled = true;
+	bool bHold = false;             // the plans clipboard is up: the mouse works that
 	double VerticalFov = 75.0;
 
 	UPROPERTY(VisibleAnywhere)

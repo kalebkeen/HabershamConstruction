@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Data/ScheduleStore.h"
 #include "Sim/FourD.h"
+#include "Async/Future.h"
 #include "Habersham4DGameMode.generated.h"
 
 class AHabershamElements;
@@ -18,6 +19,8 @@ class ASkyLight;
 class ULocalLightComponent;
 class UMaterialInstanceDynamic;
 class FJsonObject;
+class UTexture2D;
+struct FPlanPicture;
 
 /** Where a point is: an apartment, a floor of a building, over a roof, or the site. */
 struct FHabershamWhere
@@ -253,6 +256,29 @@ public:
 	void ExitCart();
 	AHabershamCartPawn* Cart(int32 Index) const;
 
+	/** Plans on the clipboard (GameModePlans.cpp): Tab shows the plan sheets of what was inspected. */
+	struct FPlanSheet { FString Number; FString Printed; FString Set; FString Title; FString File; };   // Set: building, ANC or SITE
+	TArray<FPlanSheet> PlanSheets;        // empty without the PlanSheets folder
+	bool bPlansOpen = false;
+	TArray<int32> PlanList;               // the sheets on the clipboard
+	int32 PlanAt = 0;                     // the one on top
+	FString PlanSubject;                  // what they are of
+	FString PlanNote;
+	int32 PlanSerial = 0;                 // bumped when another sheet comes on top
+	int32 PlanOpenSerial = 0;             // bumped each time the clipboard comes up
+	void OpenPlans();
+	void ClosePlans();
+	void StepPlan(int32 By);
+	void ShowPlan(int32 Index);
+	const FPlanSheet* PlanShown() const;
+	FString PlanCaption() const;
+	UTexture2D* PlanTexture() const;      // null while it is being read
+	bool PlanFailed() const;
+	FVector PlanView = FVector(1, 0, 0);  // the clipboard tells how it shows the sheet: zoom, and where its corner is
+	bool HasInspected() const { return Engine.Selected >= 0 || bGroundPicked; }
+	/** The sheets for an element, or for the ground at a point (Record -1), most useful first. */
+	TArray<int32> PlansFor(int32 Record, const FVector& At, FString* OutNote = nullptr) const;
+
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
 	int32 MirrorActive = -1;
 	bool bMirrors = true;                 // -nomirrors turns them off
@@ -478,6 +504,29 @@ private:
 	void TickMirrors(float DeltaSeconds);
 	void SetReflection(int32 Record);
 
+	// plans (GameModePlans.cpp)
+	struct FPlanRule { TArray<FString> Sheets; FString Note; };
+	FString PlanDir;
+	TMap<FString, int32> PlanLookup;      // "A5.4|8"
+	TMap<FString, FPlanRule> PlanRules;   // by category; _ground
+	TMap<FString, double> PlanBuildingX;
+	TSet<FString> PlanTypeA;              // "8|812"
+	TSet<int32> PlanBroken;
+	TMap<int32, TFuture<TSharedPtr<FPlanPicture>>> PlanPictures;   // being read
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UTexture2D>> PlanTextures;
+	bool bPlansRecapture = false;
+	bool bGroundPicked = false;           // the last thing inspected was the ground, at GroundPick
+	FVector GroundPick = FVector::ZeroVector;
+	void BuildPlans();
+	void LoadPlans();
+	void TickPlans();
+	void HoldPawns();
+	void PlanKeys(AHabershamPlayerController* PC);
+	void OpenPlansArg();
+	FString PlansLine() const;            // for the info panel
+
+	void TestPlans();
 	void TestMirrors();
 	void TestColors();
 	void TestTakeoff();

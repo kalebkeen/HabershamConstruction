@@ -1,10 +1,10 @@
 {
  "activities": 3195,
  "by_task_type": {
-  "construct": 1260,
+  "construct": 1305,
   "deliver": 513,
   "inspect": 487,
-  "detail": 438,
+  "detail": 393,
   "finish": 123,
   "punch": 99,
   "clean": 81,
@@ -14,8 +14,8 @@
   "milestone": 18,
   "grading": 4
  },
- "construct_or_finish": 1383,
- "construct_or_finish_linked": 1127,
+ "construct_or_finish": 1428,
+ "construct_or_finish_linked": 1191,
  "construct_or_finish_unlinked": [
   {
    "uid": 134,
@@ -64,14 +64,6 @@
    "floor": null,
    "name": "Electric Trim out",
    "category": "struct_lights;struct_electric"
-  },
-  {
-   "uid": 3339,
-   "building": "M14",
-   "zone": "STRUCTURE",
-   "floor": null,
-   "name": "HVAC Trim out",
-   "category": "struct_hvac"
   },
   {
    "uid": 3343,
@@ -186,14 +178,6 @@
    "category": "blinds"
   },
   {
-   "uid": 6000,
-   "building": "15",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 6041,
    "building": "15",
    "zone": "FLOOR",
@@ -256,14 +240,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 6093,
-   "building": "15",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 6134,
@@ -402,14 +378,6 @@
    "category": "blinds"
   },
   {
-   "uid": 5646,
-   "building": "14",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 5687,
    "building": "14",
    "zone": "FLOOR",
@@ -472,14 +440,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 5739,
-   "building": "14",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 5780,
@@ -618,14 +578,6 @@
    "category": "blinds"
   },
   {
-   "uid": 5292,
-   "building": "13",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 5333,
    "building": "13",
    "zone": "FLOOR",
@@ -688,14 +640,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 5385,
-   "building": "13",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 5426,
@@ -834,14 +778,6 @@
    "category": "blinds"
   },
   {
-   "uid": 4938,
-   "building": "12",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 4979,
    "building": "12",
    "zone": "FLOOR",
@@ -904,14 +840,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 5031,
-   "building": "12",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 5072,
@@ -1050,14 +978,6 @@
    "category": "blinds"
   },
   {
-   "uid": 4584,
-   "building": "11",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 4625,
    "building": "11",
    "zone": "FLOOR",
@@ -1120,14 +1040,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 4677,
-   "building": "11",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 4718,
@@ -1266,14 +1178,6 @@
    "category": "blinds"
   },
   {
-   "uid": 4230,
-   "building": "10",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 4271,
    "building": "10",
    "zone": "FLOOR",
@@ -1336,14 +1240,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 4323,
-   "building": "10",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 4364,
@@ -1482,14 +1378,6 @@
    "category": "blinds"
   },
   {
-   "uid": 3876,
-   "building": "9",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 3917,
    "building": "9",
    "zone": "FLOOR",
@@ -1552,14 +1440,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 3969,
-   "building": "9",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 4010,
@@ -1698,14 +1578,6 @@
    "category": "blinds"
   },
   {
-   "uid": 3522,
-   "building": "8",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 3563,
    "building": "8",
    "zone": "FLOOR",
@@ -1768,14 +1640,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 3615,
-   "building": "8",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 3656,
@@ -1914,14 +1778,6 @@
    "category": "blinds"
   },
   {
-   "uid": 3120,
-   "building": "7",
-   "zone": "FLOOR",
-   "floor": 2,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
-  },
-  {
    "uid": 3160,
    "building": "7",
    "zone": "FLOOR",
@@ -1984,14 +1840,6 @@
    "floor": 2,
    "name": "Installation of Window Blinds",
    "category": "blinds"
-  },
-  {
-   "uid": 222,
-   "building": "7",
-   "zone": "FLOOR",
-   "floor": 3,
-   "name": "Fire Sprinkler R/I",
-   "category": "sprinkler_piping"
   },
   {
    "uid": 250,
@@ -2066,7 +1914,7 @@
    "category": "attic_access"
   }
  ],
- "elements": 65703,
+ "elements": 66642,
  "elements_unlinked_groups": [],
  "unclassified_activities": [
   "BJWSA Water/Sewer Approval",

@@ -6,7 +6,7 @@ records keep their place and turn; only the drawn shape changes. The side that f
 is worked out from the records (every record of a name agrees), so gutter fronts and downspout offsets face
 out. Colors follow the old models (white aluminum gutters and downspouts, red hydrant, green transformer).
 - Gutters: 6 in. K-style, seamless aluminum, hidden hangers every 24 in., end caps.
-- Downspouts: 2 x 3 in. rectangular, offset to the gutter outlet with two elbows at the top, straps every
+- Downspouts: 4 in. round (G1.1, A1.4), offset to the gutter outlet with two elbows at the top, straps every
   10 ft, and a kick-out elbow at the bottom.
 - FDC: wall-mounted 2 1/2 x 2 1/2 in. Siamese connection, brass inlets with caps and chains, chrome plate.
 - Hydrant: dry-barrel fire hydrant, two 2 1/2 in. hose nozzles and a 4 1/2 in. pumper nozzle, caps on
@@ -57,15 +57,13 @@ def gutter(L, H, D):
 
 # ---- downspouts: offset along +z (away from the wall), wall at -z; x across the pipe; inches
 def downspout(H, D):
-    w0 = -D / 2; P = 2.0      # pipe 2 in. out from the wall face, 3 in. along it
-    zc = w0 + P / 2; zo = D / 2 - 1.5                                    # on the wall; under the gutter outlet
-    top, kick = H - 16.0, 12.0
-    seg_yz((kick, zc), (top - (zo - zc), zc), -1.5, 1.5, P, 'gutter', 'downspout')
-    seg_yz((top - (zo - zc), zc), (top, zo), -1.5, 1.5, P, 'gutter', 'offset')
-    seg_yz((top, zo), (H, zo), -1.5, 1.5, P, 'gutter', 'outlet')
-    seg_yz((kick, zc), (1.0, zc + 9.0), -1.5, 1.5, P, 'gutter', 'kick-out elbow')
+    w0 = -D / 2; r = 2.0; zc = w0 + r; zo = max(D / 2 - 2.0, zc)      # 4 in. round on the wall; under the gutter outlet
+    top, kick = H - 16.0, 7.0
+    tube([(0, kick, zc), (0, top - (zo - zc), zc)], r, 'gutter', 24, 'downspout')
+    tube([(0, top - (zo - zc) - .5, zc), (0, top, zo), (0, H, zo)], r, 'gutter', 24, 'offset')
+    tube([(0, kick + .5, zc), (0, 3.4, zc + 1.6), (0, 2.0, min(zc + 6.5, D / 2 + 3))], r, 'gutter', 24, 'kick-out elbow')
     for y in np.arange(kick + 24, top - (zo - zc) - 6, 120.0):
-        box(-1.7, y, w0 - .05, 1.7, y + 1.2, w0 + P + .15, 'strap', 0, name='strap')
+        cyl((0, y, zc), (0, y + 1.2, zc), r + .1, 'strap', 24, name='strap'); box(-2.6, y, w0 - .02, 2.6, y + 1.2, w0 + .12, 'strap', 0, name='strap leg')
 
 
 def fdc(W, H, D):
@@ -156,7 +154,7 @@ def run():
             o = info[nm]; Dd = W if o['axis'] == 'x' else D
             downspout(H, Dd)
             turn((0 if o['out'] > 0 else 180) if o['axis'] == 'z' else (90 if o['out'] > 0 else -90))
-            note = '2 x 3 in. aluminum downspout, offset to the gutter, kick-out at the bottom'
+            note = '4 in. round aluminum downspout, offset to the gutter, kick-out at the bottom'
         elif nm == 'hf-c951a44f439d':
             fdc(W, H, D); note = 'Wall-mounted 2 1/2 x 2 1/2 in. Siamese fire department connection'
         elif cat == 'hydrants':

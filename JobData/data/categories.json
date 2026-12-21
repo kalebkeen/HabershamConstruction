@@ -957,5 +957,26 @@
   "color": "#8f7a63",
   "skin": false,
   "quiet": false
+ },
+ "splash_blocks": {
+  "label": "Splash blocks",
+  "group": "exterior",
+  "color": "#b9b7b0",
+  "skin": false,
+  "quiet": false
+ },
+ "sprinkler_loops": {
+  "label": "Sprinkler loop under the breezeway",
+  "group": "mep",
+  "color": "#d1342f",
+  "skin": false,
+  "quiet": false
+ },
+ "data_sleeves": {
+  "label": "Data sleeves under the breezeway",
+  "group": "mep",
+  "color": "#e87a2c",
+  "skin": false,
+  "quiet": false
  }
 }

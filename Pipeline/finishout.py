@@ -47,6 +47,7 @@ NEW_CATS = {'shower_doors': ('Shower doors and rods', 'interior', '#cfd8dc'), 'p
             'wire_mesh': ('Slab wire mesh', 'site', '#6f6a64'), 'termite_treatment': ('Termite treatment', 'site', '#8fa35a'),
             'deliveries': ('Material on site (deliveries)', 'site', '#c8a26a'), 'inspections': ('Inspections and meetings', 'site', '#f2c230'),
             'cleaning': ('Cleans', 'site', '#3f8fd6'), 'punch_lists': ('Punch lists', 'site', '#ef7d22'),
+            'splash_blocks': ('Splash blocks', 'exterior', '#b9b7b0'), 'sprinkler_loops': ('Sprinkler loop under the breezeway', 'mep', '#d1342f'), 'data_sleeves': ('Data sleeves under the breezeway', 'mep', '#e87a2c'),
             'floor_transitions': ('Floor transitions', 'interior', '#8f7a63')}
 PRIMED, ALABASTER = '#f3f3f0', '#edeae0'      # trim and doors: primed until Paint Trim & Doors, then Alabaster (interior finish schedule)
 ACTS = []
@@ -299,27 +300,27 @@ def breezeway_ceilings(E, add):
                 if paint: rr['paint_color'] = paint
 
 
-# E2.20 (ancillary buildings power plans), read off the sheet: feet from the maintenance building's middle,
+# E2.4 of the construction set, a drawn sheet (E2.20, a scan, in the July set), read off the sheet: feet from the maintenance building's middle,
 # x along the front (the doors' wall is -z), z toward the back. Inner wall faces at x = +-11.68, z = +-10.68 ft.
-M_LIGHTS = {'M14': [(x, z) for z in (-8.48, -4.26, 0) for x in (-9.56, -4.8, 0, 4.7, 9.46)] + [(x, z) for z in (4.24, 8.5) for x in (0, 4.7, 9.46)] + [(-8.12, 4.74), (-8.12, 9.0)],
+M_LIGHTS = {'M14': [(x, z) for z in (-8.48, -4.26, 0) for x in (-9.56, -4.8, 0, 4.7, 9.46)] + [(0, 4.24), (4.7, 4.24), (9.46, 4.24), (0, 8.5), (4.7, 8.5)] + [(-8.12, 4.74), (-8.12, 9.0)],
             'M15': [(x, z) for z in (-8.53, -4.27, 0, 4.27, 8.53) for x in (-9.49, -4.76, 0, 4.76, 9.49)]}
 # (kind, x, z, inward normal (nx, nz), height in.)  kinds: r receptacle, s switch, b push button, wp weatherproof receptacle
 M_DEVICES = {'M14': [('r', -11.68, -9.5, (1, 0), 48), ('r', -11.68, -8.9, (1, 0), 48), ('r', -11.68, -3.98, (1, 0), 48), ('r', -7.72, -10.68, (0, 1), 48),
                      ('r', 11.68, -6.0, (-1, 0), 48), ('r', 11.68, .72, (-1, 0), 48), ('r', 11.68, 1.5, (-1, 0), 48), ('r', 11.68, 5.98, (-1, 0), 48),
-                     ('r', -.04, 10.68, (0, -1), 48), ('r', 8.52, 10.68, (0, -1), 48), ('r', -3.98, 8.76, (1, 0), 48), ('r', -11.04, 3.08, (0, 1), 42),
+                     ('r', -.04, 10.68, (0, -1), 48), ('r', 7.1, 10.68, (0, -1), 48), ('r', 8.33, 9.5, (1, 0), 48), ('r', -3.98, 8.76, (1, 0), 48), ('r', -11.04, 3.08, (0, 1), 42),
                      ('s', .4, -10.68, (0, 1), 48), ('s', -4.42, 7.18, (-1, 0), 48), ('b', 3.12, -10.68, (0, 1), 48), ('wp', -5.38, -11.02, (0, -1), 18)],
              'M15': [('r', 7.78, -10.68, (0, 1), 48), ('r', -11.68, -6.02, (1, 0), 48), ('r', -11.68, .16, (1, 0), 48), ('r', -11.68, 1.55, (1, 0), 48),
                      ('r', -11.68, 6.93, (1, 0), 48), ('r', 11.68, -5.65, (-1, 0), 48), ('r', 11.68, -.02, (-1, 0), 48), ('r', 11.68, 5.9, (-1, 0), 48),
                      ('r', -7.93, 10.68, (0, -1), 48), ('r', .04, 10.68, (0, -1), 48), ('r', 8.04, 10.68, (0, -1), 48),
                      ('s', .07, -10.68, (0, 1), 48), ('b', -1.13, -10.68, (0, 1), 48), ('wp', 5.35, -11.02, (0, -1), 18)]}
-M_OTHER = {'M14': dict(opener=(5.66, -6.42), a_light=.56, cams=[(11.02, 10.08, (-1, -1)), (-11.18, -11.3, (0, -1))], ef=(-9.28, 8.38), dsfc=4.1,
+M_OTHER = {'M14': dict(opener=(5.66, -6.42), a_light=.56, cams=[(7.6, 7.0, (-1, -1)), (-11.18, -11.3, (0, -1))], ef=(-9.28, 8.38),
                        panel=-6.6, nvr=-5.1, wh_disc=.38, jbox=-7.98),
            'M15': dict(opener=(-5.75, -6.45), a_light=-.58, cams=[(-11.2, 10.1, (1, -1)), (11.2, -11.3, (0, -1))])}
 PLATE = dict(r=((.07, .114, .008), '#f2f2ef'), s=((.07, .114, .008), '#f2f2ef'), b=((.07, .114, .02), '#f2f2ef'), wp=((.12, .18, .07), '#8d9399'))
 
 
 def ancillary_electrical(E, add):
-    """E2.20: maintenance building lights and devices, kiosk lights, Structure D's bike bay light and receptacle
+    """E2.4 (E2.20 in the July set): maintenance building lights and devices, kiosk lights, Structure D's bike bay light and receptacle
     stub ups, and the golf cart bays at buildings 12 and 13."""
     FT = .3048; rec_of = lambda b, cat: next((e for e in E if e['building'] == b and e['category'] == cat), None)
     def put(base, cat, fixture, p, size, rot, **k):
@@ -344,7 +345,8 @@ def ancillary_electrical(E, add):
             put(base, 'struct_cctv', None, at(x, z, floor + 102 * IN) + n * .06, (.11, .1, .14), rot_of(n), color='#f4f4f2', tags=['camera'])
         if 'ef' in o:
             put(base, 'struct_hvac', 'exhaust_fan', at(*o['ef'], ceil - .008), (.279, .015, .279), r)
-            put(base, 'struct_hvac', None, at(o['dsfc'], 10.68, floor + 84 * IN) - uz * .1, (.81, .28, .2), r, color='#f4f4f2', tags=['ductless head DSFC-1'])
+            put(base, 'struct_hvac', None, at(8.02, 9.7, floor + 60 * IN) - ux * .0125, (.09, .09, .025), rot_of(-ux), color='#fafaf7', tags=['thermostat AC-1'])
+            put(base, 'struct_electric', None, at(8.33, 8.2, floor + 54 * IN) + ux * .05, (.15, .25, .1), rot_of(ux), color='#8d9399', tags=['60 A water heater disconnect, utility closet'])
             for z, sz, col, h, tag in ((o['panel'], (.36, .76, .1), '#b9bec2', 60, 'panel HP14'), (o['nvr'], (.3, .45, .15), '#3a3d40', 48, 'NVR and UPS'),
                                        (o['wh_disc'], (.15, .25, .1), '#8d9399', 54, '60 A water heater disconnect'), (o['jbox'], (.1, .1, .05), '#8d9399', 84, 'junction box')):
                 put(base, 'struct_electric', None, at(-11.68, z, floor + h * IN) + ux * sz[2] / 2, sz, rot_of(ux), color=col, tags=[tag])
@@ -367,8 +369,8 @@ def ancillary_electrical(E, add):
         g = min(e['center'][1] - e['size'][1] / 2 for e in E if e['building'] == 'D' and e['category'] == 'struct_slab') + .11
         for e in lights:
             if e is end: continue
-            p = np.array(e['center']) + ux * toward * 3.4 * FT + uz * back * 1.45 * FT; p[1] = g + .25
-            put(dict(building='D', level='EX'), 'struct_electric', None, p, (.12, .5, .1), P['rot_y'], color='#8d9399', tags=['weatherproof receptacle on a stub up'])
+            p = np.array(e['center']) + ux * toward * 3.4 * FT + uz * back * 1.45 * FT; p[1] = g + .0635
+            put(dict(building='D', level='EX'), 'struct_electric', None, p, (.114, .127, .064), P['rot_y'], color='#8d9399', tags=['receptacle stub up, 5 in. high at most (9/E3.1)'])
     # golf cart bays at buildings 12 and 13 (E2.20 plan 3): type M light and receptacle stub up in each of the 3 bays
     for b in ('12', '13'):
         A = [e for e in E if e['building'] == b and e['category'] == 'attached_structure']
@@ -380,8 +382,8 @@ def ancillary_electrical(E, add):
         for k in (-1, 0, 1):
             p = c + ux * k * W / 3 + uz * south * (-Dp / 2 + 9.2 * FT); p[1] = roof - .03
             put(dict(building=b, level='L1'), 'electrical_devices', 'disk_light_M', p, (9 * IN, 2 * IN, 9 * IN), big['rot_y'], light={'type': 'M'})
-            q = c + ux * (k * W / 3 + W / 6 - .3) + uz * south * (-Dp / 2 + 10.4 * FT); q[1] = grade + .1 + .25
-            put(dict(building=b, level='L1'), 'electrical_trim', None, q, (.12, .5, .1), big['rot_y'], color='#8d9399', tags=['weatherproof receptacle on a stub up'])
+            q = c + ux * (k * W / 3 + W / 6 - .3) + uz * south * (-Dp / 2 + 10.4 * FT); q[1] = grade + .1 + .0635
+            put(dict(building=b, level='L1'), 'electrical_trim', None, q, (.114, .127, .064), big['rot_y'], color='#8d9399', tags=['receptacle stub up, 5 in. high at most (9/E3.1)'])
 
 
 def base_shoe(E, add, out):
