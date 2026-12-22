@@ -8,6 +8,8 @@
 class UAnimSequence;
 class UHabershamSequenceAnim;
 class USoundBase;
+class AHabershamHitMarks;
+class AHabershamPiece;
 class USoundAttenuation;
 class USoundConcurrency;
 class UAudioComponent;
@@ -21,6 +23,20 @@ struct FZombiePrey
 	double Speed = 0.0;         // cm/s: running is heard farther than walking
 	double Loud = 0.0;          // a shot just now: heard this far (cm)
 	int32 Spot = -1;            // the square you stand on (one of a crowd is told, one alone looks)
+};
+
+/** What a shot or a blow does to one. */
+struct FZombieBlow
+{
+	enum EHow : uint8 { Bullet, Buckshot, Heavy, Club, Blade };      // Heavy: the sniper rifle
+	float Amount = 0.0f;
+	FVector From = FVector::ZeroVector;
+	FVector At = FVector::ZeroVector;       // where it went in; zero: the chest
+	FVector Dir = FVector::ZeroVector;      // zero: away from From
+	EHow How = Bullet;
+	bool bHeavy = false;                    // always makes it stagger
+	int32 Limb = -1;                        // AHabershamZombie::ELimb
+	int32 Side = 1;                         // clubs: which way they swing
 };
 
 /**
@@ -37,6 +53,10 @@ public:
 	/** Ten ways to move, made from the packs' four walks, one run and two crawls by turning the arms, back, neck and legs. */
 	enum EWay : int32 { Shuffle, ArmsOut, Totter, BadLeg, Hunched, BrokenNeck, Twitcher, Stalker, Wild, Crawler, NumWays };
 	static const TCHAR* WayName(int32 W);
+	enum ELimb : int32 { Head, Belly, Chest, UpperArmL, ForearmL, UpperArmR, ForearmR, ThighL, ShinL, ThighR, ShinR, NumLimbs };
+	/** How it dies: chosen by what killed it. The end of each is left to the physics. */
+	enum EDeath : int32 { Snap, Thrown, Spun, Pitch, Knocked, Kneel, Slow, Fall, Limp, NumDeaths };
+	static const TCHAR* DeathName(int32 D);
 	enum class EMood : uint8 { Idle, Wander, Notice, Chase, Attack, Break, Stagger, Dead };
 
 	static constexpr double WanderSpeed = 60.0;
@@ -56,9 +76,25 @@ public:
 	void PlaceAt(const FVector& Feet, double YawDeg);
 	FVector Feet() const;
 	/** Whether a line from From along Dir (unit) goes through the body as it stands now, and where. */
-	bool HitBy(const FVector& From, const FVector& Dir, double MaxDist, double Fat, FVector& OutAt, bool& bOutHead) const;
-	/** Hurt by a shot or a blow from From. A heavy one always makes it stagger. True when that killed it. */
-	bool Hurt(float Amount, const FVector& From, bool bHeavy);
+	bool HitBy(const FVector& From, const FVector& Dir, double MaxDist, double Fat, FVector& OutAt, int32& OutLimb) const;
+	/** True when that killed it. */
+	bool Hurt(const FZombieBlow& B);
+	/** Dies this way, now. */
+	void Die(int32 How, const FZombieBlow& B);
+	int32 DiedOf() const { return Death; }
+	/** Shot in the leg: goes down and comes on crawling. */
+	void GoDown();
+	/** The part from that limb's joint on comes off. A burst one goes to pieces instead of flying off whole. */
+	void Sever(int32 Limb, const FVector& Push, bool bBursts);
+	bool HasLost(int32 Limb) const { return (Gone & (1 << Limb)) != 0; }
+	/** Where the body is, wherever it fell. */
+	FVector Lies() const;
+	bool IsDown() const;
+	/** Dead and no longer moving. */
+	bool IsAtRest() const;
+	bool IsLimp() const { return SinceLimp >= 0.0; }
+	AHabershamHitMarks* Marks = nullptr;
+	TFunction<void(AHabershamPiece*)> OnPiece;
 	bool IsDead() const { return Mood == EMood::Dead; }
 	/** Dead and lying still: only the picture of it is left. */
 	void Freeze();
@@ -155,6 +191,24 @@ private:
 	TArray<USoundBase*> Moans;
 	TArray<USoundBase*> Growls;
 	USoundBase* ScreamSound = nullptr;
+
+	void Dying(float Dt);
+	void GoLimp();
+	/** Whole and on its feet again. */
+	void Mend();
+	UPROPERTY()
+	TArray<TObjectPtr<class UStaticMeshComponent>> Stumps;
+	void Bleeding(float Dt);
+	int32 Death = -1;
+	FVector Shove = FVector::ZeroVector;    // the way the blow went
+	double LimpIn = 0.0, SinceLimp = -1.0;
+	double Spin = 0.0, Slowing = 0.0;
+	TMap<FName, FVector> BoneWas, BoneSpeed;
+	struct FWound { FName Bone; FVector At, Along; float Left = 0.0f; double Beat = 0.0; };
+	TArray<FWound> Wounds;                  // still bleeding
+	uint32 Gone = 0;                        // limbs that came off
+	float LegHurt = 0.0f, Whole = FullHealth;
+	bool bToCrawl = false, bPooled = false;
 
 	const FZombiePaths::FField* Field = nullptr;
 	double RunSpeed = ChaseSpeed;

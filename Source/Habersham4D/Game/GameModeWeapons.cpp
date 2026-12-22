@@ -15,8 +15,11 @@
 #include "Pawns/ZombiePawn.h"
 #include "Sim/SiteGround.h"
 #include "Sim/ZombiePaths.h"
+#include "View/BodyPiece.h"
 #include "View/ElementsActor.h"
 #include "View/HitMarks.h"
+#include "View/SequenceAnim.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -30,7 +33,8 @@
 namespace
 {
 	constexpr double TakeReach = 240.0;       // cm from the eye
-	constexpr int32 MaxBodies = 4;
+	constexpr int32 MaxBodies = 6;            // twice that in a round
+	constexpr int32 MaxPieces = 12;
 	constexpr double WalkReach = 61.0;        // 2 ft: taken up by walking over it
 	constexpr float KitHealth = 40.0f;
 
@@ -101,6 +105,8 @@ void AHabersham4DGameMode::ClearWeapons()
 	if (HitMarks) { HitMarks->Clear(); }
 	for (AHabershamZombie* Z : Corpses) { if (Z) { Z->Destroy(); } }
 	Corpses.Empty();
+	for (AHabershamPiece* P : Pieces) { if (P) { P->Destroy(); } }
+	Pieces.Empty();
 	ClearPickups();
 	PickupT = TNumericLimits<double>::Lowest();
 }
@@ -365,7 +371,7 @@ void AHabersham4DGameMode::WeaponShot(int32 Kind, const FVector& From, const TAr
 	const FWeaponSpec& S = UHabershamWeapons::Spec(Kind);
 	++ShotsFired;
 	NoiseLeft = 0.5;
-	struct FHurt { AHabershamZombie* Z; float Total; bool bHead; };
+	struct FHurt { AHabershamZombie* Z; float Total; float On[AHabershamZombie::NumLimbs]; FVector At, Dir; };
 	TArray<FHurt, TInlineAllocator<8>> Hurt;
 	const TArray<AHabershamZombie*> All = AllZombies();
 	int32 Bled = 0;
@@ -376,19 +382,32 @@ void AHabersham4DGameMode::WeaponShot(int32 Kind, const FVector& From, const TAr
 		const bool bWall = GetWorld()->LineTraceSingleByObjectType(H, From, From + D * 30000.0, FCollisionObjectQueryParams(ECC_WorldStatic), Q);
 		const double Far = bWall ? H.Distance : 30000.0;
 		FVector At;
-		bool bHead = false;
-		if (AHabershamZombie* Z = FirstHit(All, From, D, Far, 0.0, At, bHead))
+		int32 Limb = -1;
+		if (AHabershamZombie* Z = FirstHit(All, From, D, Far, 0.0, At, Limb))
 		{
 			const double Gone = FVector::Dist(From, At);
 			FHurt* E = Hurt.FindByPredicate([Z](const FHurt& O) { return O.Z == Z; });
-			if (!E) { E = &Hurt.Add_GetRef({ Z, 0.0f, false }); }
-			E->Total += S.Damage * (bHead ? S.HeadTimes : 1.0f) * (Dirs.Num() > 1 ? (float)FMath::GetMappedRangeValueClamped(FVector2D(600.0, 2500.0), FVector2D(1.0, 0.35), Gone) : 1.0f);
-			E->bHead |= bHead;
-			if (Bled++ < 4) { HitMarks->Bleed(At, D, Dirs.Num() > 1 ? 7 : 14); }
+			if (!E) { E = &Hurt.Add_GetRef({ Z, 0.0f, {}, At, D }); }
+			const float Does = S.Damage * (Limb == AHabershamZombie::Head ? S.HeadTimes : 1.0f) * (Dirs.Num() > 1 ? (float)FMath::GetMappedRangeValueClamped(FVector2D(600.0, 2500.0), FVector2D(1.0, 0.35), Gone) : 1.0f);
+			E->Total += Does;
+			E->On[Limb] += Does;
+			if (Bled++ < 5) { HitMarks->Bleed(At, D, Dirs.Num() > 1 ? 9 : Kind == UHabershamWeapons::Sniper ? 26 : 15); }
 		}
 		else if (bWall) { HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, true); }
 	}
-	for (const FHurt& E : Hurt) { ZombieHurtBy(E.Z, E.Total, From, S.bHeavy, E.bHead); }
+	for (const FHurt& E : Hurt)
+	{
+		FZombieBlow B;
+		B.Amount = E.Total;
+		B.From = From;
+		B.At = E.At;
+		B.Dir = E.Dir;
+		B.bHeavy = S.bHeavy;
+		B.How = Kind == UHabershamWeapons::Shotgun ? FZombieBlow::Buckshot : Kind == UHabershamWeapons::Sniper ? FZombieBlow::Heavy : FZombieBlow::Bullet;
+		B.Limb = 0;
+		for (int32 K = 1; K < AHabershamZombie::NumLimbs; ++K) { if (E.On[K] > E.On[B.Limb]) { B.Limb = K; } }
+		ZombieHurtBy(E.Z, B);
+	}
 }
 
 /** Every zombie on its feet: the one that roams, or the crowd of a round. */
@@ -401,18 +420,18 @@ TArray<AHabershamZombie*> AHabersham4DGameMode::AllZombies() const
 }
 
 /** The nearest one along a line. */
-AHabershamZombie* AHabersham4DGameMode::FirstHit(const TArray<AHabershamZombie*>& All, const FVector& From, const FVector& Dir, double Far, double Fat, FVector& OutAt, bool& bOutHead) const
+AHabershamZombie* AHabersham4DGameMode::FirstHit(const TArray<AHabershamZombie*>& All, const FVector& From, const FVector& Dir, double Far, double Fat, FVector& OutAt, int32& OutLimb) const
 {
 	AHabershamZombie* Best = nullptr;
 	for (AHabershamZombie* Z : All)
 	{
 		if (FMath::PointDistToSegment(Z->GetActorLocation(), From, From + Dir * Far) > 160.0) { continue; }
 		FVector At;
-		bool bHead = false;
-		if (!Z->HitBy(From, Dir, Far, Fat, At, bHead)) { continue; }
+		int32 Limb = -1;
+		if (!Z->HitBy(From, Dir, Far, Fat, At, Limb)) { continue; }
 		Best = Z;
 		OutAt = At;
-		bOutHead = bHead;
+		OutLimb = Limb;
 		Far = FMath::Max(1.0, FVector::DotProduct(At - From, Dir));
 	}
 	return Best;
@@ -426,12 +445,21 @@ void AHabersham4DGameMode::WeaponBlow(int32 Kind)
 	FHitResult H;
 	const bool bWall = GetWorld()->LineTraceSingleByObjectType(H, From, From + D * S.Reach, FCollisionObjectQueryParams(ECC_WorldStatic), Q);
 	FVector At;
-	bool bHead = false;
-	if (AHabershamZombie* Z = FirstHit(AllZombies(), From, D, bWall ? H.Distance : S.Reach, Kind == UHabershamWeapons::Knife ? 16.0 : 24.0, At, bHead))
+	int32 Limb = -1;
+	if (AHabershamZombie* Z = FirstHit(AllZombies(), From, D, bWall ? H.Distance : S.Reach, Kind == UHabershamWeapons::Knife ? 16.0 : 24.0, At, Limb))
 	{
 		HitMarks->Bleed(At, D, Kind == UHabershamWeapons::Bat || Kind == UHabershamWeapons::Stick ? 8 : 16);
 		Arsenal->Say(TEXT("SW_HitBody"), 0.9f, FMath::FRandRange(0.9f, 1.1f));
-		ZombieHurtBy(Z, S.Damage * (bHead ? S.HeadTimes : 1.0f), From, S.bHeavy, bHead);
+		FZombieBlow B;
+		B.Amount = S.Damage * (Limb == AHabershamZombie::Head ? S.HeadTimes : 1.0f);
+		B.From = From;
+		B.At = At;
+		B.Dir = D;
+		B.bHeavy = S.bHeavy;
+		B.Limb = Limb;
+		B.How = Kind == UHabershamWeapons::Knife || Kind == UHabershamWeapons::Axe ? FZombieBlow::Blade : FZombieBlow::Club;
+		B.Side = Arsenal->SwungTo();
+		ZombieHurtBy(Z, B);
 	}
 	else if (bWall)
 	{
@@ -440,11 +468,24 @@ void AHabersham4DGameMode::WeaponBlow(int32 Kind)
 	}
 }
 
-void AHabersham4DGameMode::ZombieHurtBy(AHabershamZombie* Z, float Amount, const FVector& From, bool bHeavy, bool bHead)
+/** The oldest of what came off them goes when there is too much. */
+void AHabersham4DGameMode::KeepPiece(AHabershamPiece* P)
+{
+	Pieces.Add(P);
+	if (Pieces.Num() > MaxPieces) { if (Pieces[0]) { Pieces[0]->Destroy(); } Pieces.RemoveAt(0); }
+}
+
+void AHabersham4DGameMode::ZombieHurtBy(AHabershamZombie* Z, const FZombieBlow& B)
 {
 	HitShown = 1.0f;
-	bHitHead = bHead;
-	if (Z->Hurt(Amount, From, bHeavy))
+	const bool bHead = bHitHead = B.Limb == AHabershamZombie::Head;
+	Z->Marks = HitMarks;
+	if (!Z->OnPiece) { Z->OnPiece = [this](AHabershamPiece* P) { KeepPiece(P); }; }
+	const int32 Had = Pieces.Num() > 0 ? Pieces.Last()->GetUniqueID() : 0;
+	const bool bWhole = !Z->HasLost(AHabershamZombie::Head);
+	const bool bDead = Z->Hurt(B);
+	if (Arsenal && ((Pieces.Num() > 0 && Pieces.Last()->GetUniqueID() != Had) || (bWhole && Z->HasLost(AHabershamZombie::Head)))) { Arsenal->Say(TEXT("SW_HitBody"), 1.0f, FMath::FRandRange(0.62f, 0.75f)); }
+	if (bDead)
 	{
 		++ZombieKills;
 		if (!InRounds()) { ShowToast(FString::Printf(TEXT("It is down%s. Another will come."), bHead ? TEXT(", shot in the head") : TEXT(""))); }
@@ -455,13 +496,13 @@ void AHabersham4DGameMode::ZombieHurtBy(AHabershamZombie* Z, float Amount, const
 bool AHabersham4DGameMode::LayDown(AHabershamZombie* Z)
 {
 	if (!Z || !Z->IsDead()) { return false; }
-	if (!Z->bFell && Z->SinceDead() > 0.85)
+	if (!Z->bFell && Z->IsDown())
 	{
 		Z->bFell = true;
 		DropFrom(Z->Feet());
 		if (Arsenal) { Arsenal->Say(TEXT("SW_Fall"), 0.6f * (float)FMath::GetMappedRangeValueClamped(FVector2D(300.0, 2500.0), FVector2D(1.0, 0.1), FVector::Dist(Z->Feet(), HabershamCoords::ToUE(Walker->FeetPosition())))); }
 	}
-	if (Z->SinceDead() < 2.9) { return false; }
+	if (!Z->IsAtRest()) { return false; }
 	Z->Freeze();
 	Corpses.Add(Z);
 	if (Corpses.Num() > (InRounds() ? 2 * MaxBodies : MaxBodies)) { if (Corpses[0]) { Corpses[0]->Destroy(); } Corpses.RemoveAt(0); }
@@ -553,7 +594,7 @@ FString AHabersham4DGameMode::AmmoText() const
 {
 	const int32 K = Arsenal && Arsenal->IsLoaded() ? Arsenal->Held() : UHabershamWeapons::None;
 	if (K == UHabershamWeapons::None || !UHabershamWeapons::Spec(K).bGun) { return FString(); }
-	if (Arsenal->IsReloading()) { return TEXT("reloading"); }
+	if (Arsenal->IsReloading()) { return HabershamGunWork::ByOnes(K) ? FString::Printf(TEXT("reloading  %d / %d"), Arsenal->InMagazine(K), Arsenal->Spare(K)) : TEXT("reloading"); }
 	if (Arsenal->InMagazine(K) == 0) { return Arsenal->Spare(K) > 0 ? TEXT("empty: R reloads") : TEXT("no ammo"); }
 	return FString::Printf(TEXT("%d / %d"), Arsenal->InMagazine(K), Arsenal->Spare(K));
 }
@@ -571,6 +612,9 @@ void AHabersham4DGameMode::PoseWeapon(const TSharedPtr<FJsonObject>& Shot)
 	if (Shot->TryGetStringField(TEXT("weapon"), Name))
 	{
 		for (int32 K = 0; K < UHabershamWeapons::Num; ++K) { if (Name == UHabershamWeapons::Spec(K).Name) { Arsenal->Give(K); Arsenal->Pose(K, (float)AimAt, (float)Moment); } }
+		// "work": [what (1 pump or bolt, 2 whole reload, 3 open, 4 one round, 5 close), seconds into it, 1 if it was empty]
+		const TArray<TSharedPtr<FJsonValue>>* Did = nullptr;
+		if (Shot->TryGetArrayField(TEXT("work"), Did) && Did->Num() > 2) { Arsenal->PoseWork((EWork)(int32)(*Did)[0]->AsNumber(), (float)(*Did)[1]->AsNumber(), (*Did)[2]->AsNumber() > 0.0); }
 	}
 	bool bFind = false;
 	if (Shot->TryGetBoolField(TEXT("find"), bFind) && bFind)        // beside something lying on a counter
@@ -598,6 +642,35 @@ void AHabersham4DGameMode::PoseWeapon(const TSharedPtr<FJsonObject>& Shot)
 	}
 }
 
+void AHabersham4DGameMode::PoseDeaths(const TSharedPtr<FJsonObject>& Shot)
+{
+	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+	if (!Shot->TryGetArrayField(TEXT("die"), A)) { return; }
+	Shot->TryGetNumberField(TEXT("after"), ShotAfter);
+	const FVector Eye = Walker->Camera->GetComponentLocation();
+	for (int32 K = 0; K < A->Num() && K < Crowd.Num(); ++K)
+	{
+		// A death, or -1 - a limb: that comes off and it lives; 100 more: with the head off, 200 more: burst.
+		int32 How = (int32)(*A)[K]->AsNumber();
+		AHabershamZombie* Z = Crowd[K];
+		FMath::RandInit(300 + K);
+		FZombieBlow B;
+		B.From = Eye;
+		B.Dir = (Z->GetActorLocation() - Eye).GetSafeNormal();
+		B.At = Z->GetActorLocation() + FVector(0, 0, 50) + Walker->GetActorRightVector() * 12.0;
+		Z->Marks = HitMarks;
+		Z->OnPiece = [this](AHabershamPiece* P) { KeepPiece(P); };
+		Z->Unpose();
+		if (UHabershamSequenceAnim* N = Cast<UHabershamSequenceAnim>(Z->GetMesh()->GetAnimInstance())) { N->bClockHeld = false; N->SetRate(1.0f); }
+		if (HitMarks) { HitMarks->Bleed(B.At, B.Dir, 15); }
+		if (How < 0) { Z->Sever(-1 - How, B.Dir, false); if (-1 - How >= AHabershamZombie::ThighL) { Z->GoDown(); } else { Z->Mood = AHabershamZombie::EMood::Chase; } continue; }
+		if (How >= 100) { Z->Sever(AHabershamZombie::Head, B.Dir, How >= 200); }
+		How %= 100;
+		if (How == AHabershamZombie::Pitch) { Z->GetCharacterMovement()->Velocity = Z->GetActorForwardVector() * 280.0; }
+		Z->Die(How, B);
+	}
+}
+
 // ---------------------------------------------------------------- test.bat weapons
 
 void AHabersham4DGameMode::TestWeapons()
@@ -610,6 +683,7 @@ void AHabersham4DGameMode::TestWeapons()
 		const FVector D = HabershamCoords::DirFromUE(At - HabershamCoords::ToUE(Walker->EyePosition())).GetSafeNormal();
 		Walker->TurnTo(FMath::RadiansToDegrees(FMath::Atan2(-D.X, -D.Z)), FMath::RadiansToDegrees(FMath::Asin(D.Y)));
 	};
+	if (TestStep >= 7) { PlayerHealth = 100.0f; }       // the next one is on its way to you meanwhile
 	switch (TestStep)
 	{
 	case 0:
@@ -718,13 +792,22 @@ void AHabersham4DGameMode::TestWeapons()
 		TestKey(EKeys::LeftMouseButton, false);
 		Shots -= Kind >= UHabershamWeapons::Revolver ? Arsenal->InMagazine(Kind) + Arsenal->Spare(Kind) : 0;
 		Check(ZombieKills == Before + 1 && Zombie->IsDead(), FString::Printf(TEXT("%s: it is down after %.1f s, %d shots, %d staggers; you have %.0f left"), UHabershamWeapons::Spec(Kind).Name, Waited / 60.0, Shots, Zombie->Staggers, PlayerHealth));
+		{
+			// Each kind of weapon has its own way.
+			const int32 D = Zombie->DiedOf();
+			const bool bFits = D == AHabershamZombie::Limp || (Kind == UHabershamWeapons::Bat || Kind == UHabershamWeapons::Stick ? D == AHabershamZombie::Knocked : Kind == UHabershamWeapons::Knife || Kind == UHabershamWeapons::Axe ? D == AHabershamZombie::Kneel
+				: Kind == UHabershamWeapons::Shotgun ? D == AHabershamZombie::Thrown : Kind == UHabershamWeapons::Sniper ? D == AHabershamZombie::Spun || D == AHabershamZombie::Snap : D >= 0 && D != AHabershamZombie::Knocked && D != AHabershamZombie::Thrown);
+			Check(bFits, FString::Printf(TEXT("killed with the %s it %s"), UHabershamWeapons::Spec(Kind).Name, AHabershamZombie::DeathName(D)));
+		}
 		Zombie->Staggers = 0;
 		if (ZombieKills == Before) { ++Kind; TestStep = 3; return; }
 		TestStep = 5;
-		TestWait = 90;
+		Waited = 0;
 		break;
 	case 5:
-		Check(Zombie && Zombie->GetMesh()->GetSocketLocation(TEXT("head")).Z - Zombie->Feet().Z < 70.0, FString::Printf(TEXT("it lies on the ground (head %.0f cm up)"), Zombie ? Zombie->GetMesh()->GetSocketLocation(TEXT("head")).Z - Zombie->Feet().Z : -1.0));
+		if (Zombie && !(Zombie->IsDown() && Zombie->SinceDead() > 1.4) && ++Waited < 240) { return; }
+		Check(Zombie && Zombie->GetMesh()->GetSocketLocation(Zombie->HasLost(AHabershamZombie::Head) ? TEXT("neck_01") : TEXT("head")).Z - Zombie->Feet().Z < 70.0, FString::Printf(TEXT("it lies on the ground (head %.0f cm up)"), Zombie ? Zombie->GetMesh()->GetSocketLocation(Zombie->HasLost(AHabershamZombie::Head) ? TEXT("neck_01") : TEXT("head")).Z - Zombie->Feet().Z : -1.0));
+		Check(Zombie && Zombie->IsLimp() && Zombie->IsDown() && FMath::Abs(Zombie->Lies().Z - Zombie->Feet().Z) < 60.0 && FVector::Dist(Zombie->Lies(), Zombie->Feet()) < 500.0, FString::Printf(TEXT("and did not go through it or fly off (hips %.0f cm up, %.0f cm away)"), Zombie ? Zombie->Lies().Z - Zombie->Feet().Z : -1.0, Zombie ? FVector::Dist2D(Zombie->Lies(), Zombie->Feet()) : -1.0));
 		if (++Kind == UHabershamWeapons::Num) { TestStep = 6; Waited = 0; return; }
 		TestStep = 3;
 		break;
@@ -746,6 +829,52 @@ void AHabersham4DGameMode::TestWeapons()
 		break;
 	case 8:
 		Check(Before < 30 && Arsenal->InMagazine(UHabershamWeapons::Rifle) == 30 && Arsenal->Spare(UHabershamWeapons::Rifle) == Shots - (30 - Before) && !bFastPicture, FString::Printf(TEXT("R reloads (%d to %d, %d spare)"), Before, Arsenal->InMagazine(UHabershamWeapons::Rifle), Arsenal->Spare(UHabershamWeapons::Rifle)));
+		TestWait = 60;
+		TestStep = 20;
+		Kind = UHabershamWeapons::Revolver;
+		break;
+	case 20:   // each gun from empty, and how long that takes
+		Arsenal->Take(Kind);
+		TestWait = 60;
+		TestStep = 21;
+		break;
+	case 21:
+		Arsenal->SetLoaded(Kind, 0);
+		Arsenal->AddAmmo(Kind, 100);
+		Shots = Arsenal->Spare(Kind);
+		TestTap(EKeys::R);
+		Waited = 0;
+		TestWait = 3;
+		TestStep = 22;
+		break;
+	case 22:
+		if (Arsenal->Working() != EWork::None && ++Waited < 60 * 8) { return; }
+		{
+			const float Sec = (Waited + 3) / 60.0f, Want = Kind == UHabershamWeapons::Revolver ? 2.6f : Kind == UHabershamWeapons::Shotgun ? 4.1f : 3.2f;
+			const int32 M = UHabershamWeapons::Spec(Kind).Magazine;
+			Check(Arsenal->InMagazine(Kind) == M && Arsenal->Spare(Kind) == Shots - M && FMath::Abs(Sec - Want) < 0.25f, FString::Printf(TEXT("the %s from empty: %d in %.2f s"), UHabershamWeapons::Spec(Kind).Name, Arsenal->InMagazine(Kind), Sec));
+		}
+		if (++Kind < UHabershamWeapons::Num) { TestStep = 20; return; }
+		Arsenal->Take(UHabershamWeapons::Shotgun);
+		TestWait = 60;
+		TestStep = 23;
+		break;
+	case 23:
+		Arsenal->SetLoaded(UHabershamWeapons::Shotgun, 0);
+		TestTap(EKeys::R);
+		TestWait = 80;
+		TestStep = 24;
+		break;
+	case 24:   // two shells in: that will do
+		Before = Arsenal->InMagazine(UHabershamWeapons::Shotgun);
+		Shots = Before + Arsenal->Spare(UHabershamWeapons::Shotgun);
+		TestTap(EKeys::LeftMouseButton);
+		TestWait = 60;
+		TestStep = 25;
+		break;
+	case 25:
+		Check(Before >= 1 && Before < 6 && Before + Arsenal->Spare(UHabershamWeapons::Shotgun) <= Shots && Arsenal->InMagazine(UHabershamWeapons::Shotgun) + Arsenal->Spare(UHabershamWeapons::Shotgun) == Shots - 1 && !Arsenal->IsReloading(), FString::Printf(TEXT("%d shells in, a click stops the loading and shoots"), Before));
+		Arsenal->SetLoaded(UHabershamWeapons::Shotgun, 1);
 		{
 			const FVector At = Stand + Walker->GetActorForwardVector() * 100.0;
 			const int32 N = ZombiePaths.Nearest(At);
@@ -804,7 +933,41 @@ void AHabersham4DGameMode::TestWeapons()
 		if (!Zombie && ++Waited < 60 * 30) { return; }
 		Check(Zombie && !Zombie->IsDead() && Zombie->Health > 99.0f, FString::Printf(TEXT("another one comes (%.0f s)"), Waited / 60.0));
 		Check(!Zombie || Corpses.Num() == 0 || Zombie->GetMesh()->GetSkeletalMeshAsset() != Corpses[0]->GetMesh()->GetSkeletalMeshAsset(), FString::Printf(TEXT("the next one looks different: %s"), Zombie ? *GetNameSafe(Zombie->GetMesh()->GetSkeletalMeshAsset()) : TEXT("none")));
+		if (!Zombie) { EndTest(false); return; }
+		{
+			FZombieBlow B;
+			B.Amount = 60.0f;
+			B.From = Zombie->Feet() + FVector(200, 0, 150);
+			B.Dir = FVector(-1, 0, 0);
+			B.How = FZombieBlow::Buckshot;
+			B.Limb = AHabershamZombie::ShinL;
+			B.At = Zombie->GetMesh()->GetSocketLocation(TEXT("calf_l"));
+			Before = HitMarks ? HitMarks->NumStains() : 0;
+			ZombieHurtBy(Zombie, B);
+		}
+		TestWait = 60 * 3;
+		TestStep = 14;
+		break;
+	case 14:
+		Check(Zombie && !Zombie->IsDead() && Zombie->MovesAs() == AHabershamZombie::Crawler, TEXT("shot in the leg it comes on crawling"));
+		if (!Zombie) { EndTest(false); return; }
+		{
+			FZombieBlow B;
+			B.Amount = 500.0f;
+			B.From = Zombie->Feet() + FVector(400, 0, 150);
+			B.How = FZombieBlow::Heavy;
+			B.Limb = AHabershamZombie::Head;
+			Zombie->Sever(AHabershamZombie::ForearmR, FVector(-1, 0, 0), false);
+			ZombieHurtBy(Zombie, B);
+			Check(Zombie->IsDead() && Zombie->HasLost(AHabershamZombie::Head) && Zombie->HasLost(AHabershamZombie::ForearmR) && !Zombie->HasLost(AHabershamZombie::UpperArmR), TEXT("the sniper rifle takes its head off"));
+		}
+		TestWait = 120;
+		TestStep = 15;
+		break;
+	case 15:
+		Check(HitMarks && HitMarks->NumStains() > Before + 6 && Pieces.Num() > 0 && Pieces.Num() <= MaxPieces, FString::Printf(TEXT("%d stains, %d pieces lying about"), HitMarks ? HitMarks->NumStains() - Before : -1, Pieces.Num()));
 		SetZombieMode(false);
+		Check(Pieces.Num() == 0, TEXT("the pieces are gone"));
 		Check(!Zombie && Corpses.Num() == 0 && Pickups.Num() == 0 && !Arsenal->Has(UHabershamWeapons::Rifle), TEXT("off: bodies, weapons and ammo are gone"));
 		EndTest(TestFailures == 0);
 		break;

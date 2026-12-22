@@ -1,14 +1,20 @@
 #include "Pawns/ZombiePawn.h"
 #include "Habersham4D.h"
 #include "Sim/ZombiePaths.h"
+#include "View/BodyPiece.h"
+#include "View/HitMarks.h"
+#include "View/Ragdoll.h"
 #include "View/SequenceAnim.h"
 #include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
@@ -143,6 +149,8 @@ bool AHabershamZombie::Dress(const FString& MeshPath)
 	}
 	GetMesh()->SetSkeletalMesh(Body);
 	GetMesh()->InitAnim(true);
+	// For when it falls. It has no collision, so there are no bodies until then.
+	GetMesh()->SetPhysicsAsset(HabershamRagdoll::For(GetMesh()->GetSkeletalMeshAsset()));
 	if (UHabershamSequenceAnim* A = Anim()) { A->bHoldRoot = true; A->Play(IdleSeq, true); }
 	return true;
 }
@@ -151,6 +159,7 @@ FVector AHabershamZombie::Feet() const { return GetActorLocation() - FVector(0.0
 
 void AHabershamZombie::PlaceAt(const FVector& At, double YawDeg)
 {
+	if (Death >= 0) { Mend(); }
 	SetActorLocationAndRotation(At + FVector(0.0, 0.0, HalfHeight + 2.0), FRotator(0.0, YawDeg, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
 	GetCharacterMovement()->Velocity = FVector::ZeroVector;
 	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
@@ -163,8 +172,8 @@ void AHabershamZombie::PlaceAt(const FVector& At, double YawDeg)
 	bFell = false;
 	bSees = bHears = false;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
-	Health = FullHealth;
-	HurtSoFar = 0.0f;
+	Health = Whole = FullHealth;
+	HurtSoFar = LegHurt = 0.0f;
 	Go(EMood::Idle);
 }
 
@@ -360,7 +369,7 @@ double AHabershamZombie::Pace() const
 
 void AHabershamZombie::Join(const FZombiePaths::FField* InField, float InSpeed, float InHealth)
 {
-	Health = InHealth;
+	Health = Whole = InHealth;
 	Field = InField;
 	RunSpeed = InSpeed;
 	MoanIn = FMath::FRandRange(1.0, 9.0);
@@ -622,20 +631,22 @@ void AHabershamZombie::PickWander()
 	for (int32 K = 4; K < Steps.Num(); K += 4) { Way.Add(Paths->SpotAt(Steps[K])); }
 }
 
-bool AHabershamZombie::HitBy(const FVector& From, const FVector& Dir, double MaxDist, double Fat, FVector& OutAt, bool& bOutHead) const
+bool AHabershamZombie::HitBy(const FVector& From, const FVector& Dir, double MaxDist, double Fat, FVector& OutAt, int32& OutLimb) const
 {
-	bOutHead = false;
+	OutLimb = -1;
 	if (Mood == EMood::Dead) { return false; }
 	const USkeletalMeshComponent* M = GetMesh();
-	struct FLimb { FName A, B; double Thick; bool bHead; };
+	struct FLimb { FName A, B; double Thick; bool bHead; };      // in the order of ELimb
 	static const FLimb Limbs[] = { { TEXT("neck_01"), TEXT("head"), 11.0, true }, { TEXT("pelvis"), TEXT("spine_03"), 17.0, false }, { TEXT("spine_03"), TEXT("neck_01"), 18.0, false },
 		{ TEXT("upperarm_l"), TEXT("lowerarm_l"), 7.0, false }, { TEXT("lowerarm_l"), TEXT("hand_l"), 6.0, false }, { TEXT("upperarm_r"), TEXT("lowerarm_r"), 7.0, false }, { TEXT("lowerarm_r"), TEXT("hand_r"), 6.0, false },
 		{ TEXT("thigh_l"), TEXT("calf_l"), 10.0, false }, { TEXT("calf_l"), TEXT("foot_l"), 8.0, false }, { TEXT("thigh_r"), TEXT("calf_r"), 10.0, false }, { TEXT("calf_r"), TEXT("foot_r"), 8.0, false } };
 	const FVector To = From + Dir * MaxDist;
 	double Best = MaxDist;
 	bool bAny = false;
-	for (const FLimb& L : Limbs)
+	for (int32 K = 0; K < NumLimbs; ++K)
 	{
+		const FLimb& L = Limbs[K];
+		if (HasLost(K)) { continue; }
 		const FVector A = M->GetSocketLocation(L.A);
 		FVector B = M->GetSocketLocation(L.B);
 		if (L.bHead) { B += (B - A).GetSafeNormal() * 14.0; }      // the bone is at the base of the skull
@@ -644,32 +655,69 @@ bool AHabershamZombie::HitBy(const FVector& From, const FVector& Dir, double Max
 		if (FVector::DistSquared(OnRay, OnLimb) > FMath::Square(L.Thick + Fat)) { continue; }
 		const double D = FMath::Max(0.0, FVector::DotProduct(OnRay - From, Dir) - L.Thick);
 		// The head counts when it is hit at all: the neck and shoulders behind it are about as far.
-		if (!bAny || D < Best - (bOutHead ? 25.0 : 0.0) || (L.bHead && D < Best + 25.0)) { Best = D; bAny = true; bOutHead = L.bHead; OutAt = From + Dir * D; }
+		if (!bAny || D < Best - (OutLimb == Head ? 25.0 : 0.0) || (L.bHead && D < Best + 25.0)) { Best = D; bAny = true; OutLimb = K; OutAt = From + Dir * D; }
 	}
 	return bAny;
 }
 
-bool AHabershamZombie::Hurt(float Amount, const FVector& From, bool bHeavy)
+const TCHAR* AHabershamZombie::DeathName(int32 D)
+{
+	static const TCHAR* Names[] = { TEXT("head snaps back"), TEXT("thrown back"), TEXT("spun round"), TEXT("pitches forward"), TEXT("knocked sideways"), TEXT("to its knees"), TEXT("staggers on, then drops"), TEXT("falls"), TEXT("goes limp") };
+	return D >= 0 && D < NumDeaths ? Names[D] : TEXT("alive");
+}
+
+bool AHabershamZombie::Hurt(const FZombieBlow& In)
 {
 	if (Mood == EMood::Dead) { return false; }
-	Health -= Amount;
-	HurtSoFar += Amount;
+	FZombieBlow B = In;
+	if (B.Dir.IsNearlyZero()) { B.Dir = (GetActorLocation() - B.From).GetSafeNormal(); }
+	if (B.At.IsNearlyZero()) { B.At = GetMesh()->GetSocketLocation(TEXT("spine_03")); }
+	const bool bHeavy = B.bHeavy, bLeg = B.Limb >= ThighL && B.Limb <= ShinR, bArm = B.Limb >= UpperArmL && B.Limb <= ForearmR;
+	const double Dist = FVector::Dist(B.From, GetActorLocation());
+	Health -= B.Amount;
+	HurtSoFar += B.Amount;
 	Unseen = 0.0;
+	if (bLeg) { LegHurt += B.Amount; }
+	// A limb comes off when it is hit hard: the shotgun close by, the sniper rifle, the axe.
+	const bool bTears = (B.How == FZombieBlow::Buckshot && Dist < 650.0 && B.Amount > 36.0f) || B.How == FZombieBlow::Heavy || (B.How == FZombieBlow::Blade && B.Amount > 60.0f);
+	if ((bLeg || bArm) && bTears && FMath::FRand() < 0.8f) { Sever(B.Limb, B.Dir, false); }
+	// Shot in the leg it is not finished yet, now and then not even by the shot that should have been the last.
+	if (bLeg && Moves != Crawler && !bToCrawl && Crawls[0] && FallsAhead.Num() > 0 && (HasLost(B.Limb) || LegHurt > 0.35f * Whole) && (Health > 0.0f || FMath::FRand() < 0.6f))
+	{
+		Health = FMath::Max(Health, 0.3f * Whole);
+		GoDown();
+		return false;
+	}
 	UHabershamSequenceAnim* A = Anim();
-	const bool bFromFront = FVector::DotProduct((From - Feet()).GetSafeNormal2D(), GetActorForwardVector()) > 0.0;
 	if (Health <= 0.0f)
 	{
-		Way.Reset();
-		bAsked = false;
-		Go(EMood::Dead);
-		GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-		const TArray<FFall>& Falls = bFromFront && FallsBack.Num() > 0 ? FallsBack : FallsAhead;
-		if (A && Moves == Crawler && FallsAhead.Num() > 0) { A->Play(FallsAhead[0].Seq, false, 1.0f, 0.5f, true); A->At = 3.0f; }      // lies there already
-		// Thrown down by a heavy hit, else as chance has it.
-		else if (A && Falls.Num() > 0) { const FFall& F = Falls[bHeavy && Falls.Num() > 1 ? FMath::RandRange(1, Falls.Num() - 1) : FMath::RandHelper(Falls.Num())]; A->Play(F.Seq, false, F.Rate, 0.12f, true); A->At = F.From; }
-		if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.9f, 0.8f); }
+		// What killed it decides how it goes down.
+		const double Runs = FVector::DotProduct(GetVelocity(), GetActorForwardVector());
+		int32 How = Fall;
+		if (Moves == Crawler || bToCrawl) { How = Limp; }
+		else if (B.How == FZombieBlow::Club) { How = Knocked; }
+		else if (B.How == FZombieBlow::Blade) { How = Kneel; }
+		else if (B.How == FZombieBlow::Buckshot && Dist < 750.0) { How = Thrown; }
+		else if (B.Limb == Head && (B.How != FZombieBlow::Heavy || FMath::RandBool())) { How = Snap; }
+		else if (B.How == FZombieBlow::Heavy) { How = Spun; }
+		else if (Runs > 170.0 && FMath::FRand() < 0.8f) { How = Pitch; }
+		else
+		{
+			// Riddled with bullets: anything, but not the same as the one before.
+			static int32 Last = -1;
+			const int32 Any[] = { Slow, Kneel, Fall, Fall, Spun, Slow };
+			do { How = Any[FMath::RandHelper(UE_ARRAY_COUNT(Any))]; } while (How == Last);
+			Last = How;
+		}
+		if (B.Limb == Head && !HasLost(Head))
+		{
+			const float Off = B.How == FZombieBlow::Heavy ? 1.0f : B.How == FZombieBlow::Buckshot ? (Dist < 750.0 ? 0.9f : 0.2f) : B.How == FZombieBlow::Blade ? 0.6f : B.How == FZombieBlow::Club ? 0.15f : 0.4f;
+			if (FMath::FRand() < Off) { Sever(Head, B.Dir, B.How != FZombieBlow::Blade && FMath::FRand() < 0.65f); }
+		}
+		Die(How, B);
 		return true;
 	}
+	if (bToCrawl) { return false; }
 	const TArray<UAnimSequence*>& Kind = bHeavy ? Reels : Flinches;
 	if (Kind.Num() > 0 && (bHeavy || HurtSoFar >= 40.0f) && SinceStagger > (bHeavy ? 0.5 : 1.3))
 	{
@@ -688,9 +736,330 @@ bool AHabershamZombie::Hurt(float Amount, const FVector& From, bool bHeavy)
 	return false;
 }
 
+void AHabershamZombie::Mend()
+{
+	USkeletalMeshComponent* M = GetMesh();
+	if (IsLimp())
+	{
+		M->SetSimulatePhysics(false);
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+		M->SetRelativeLocationAndRotation(FVector(0.0, 0.0, -HalfHeight), FRotator(0.0, -90.0, 0.0));
+		M->bNoSkeletonUpdate = false;
+	}
+	for (UStaticMeshComponent* C : Stumps) { if (C) { C->DestroyComponent(); } }
+	Stumps.Empty();
+	for (const TCHAR* B : { TEXT("head"), TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("calf_l"), TEXT("calf_r") }) { M->UnHideBoneByName(B); }
+	Wounds.Empty();
+	Gone = 0;
+	Death = -1;
+	SinceLimp = -1.0;
+	bToCrawl = false;
+	if (UHabershamSequenceAnim* A = Anim()) { A->FoldWeight = A->HipsWeight = 0.0f; A->SetRate(1.0f); }
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+}
+
+void AHabershamZombie::GoDown()
+{
+	Strike = -1;
+	Way.Reset();
+	bAsked = false;
+	bToCrawl = true;
+	++Staggers;
+	Go(EMood::Stagger);
+	const FFall& F = FallsAhead[0];
+	StaggerFor = 1.45;
+	if (UHabershamSequenceAnim* A = Anim()) { A->Play(F.Seq, false, F.Rate * 1.25f, 0.15f, true); A->At = F.From; }
+	if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.9f, 1.05f); }
+}
+
+void AHabershamZombie::Sever(int32 Limb, const FVector& Push, bool bBursts)
+{
+	struct FCut { FName Bone, On; double Size; uint32 Takes; };
+	auto Bits = [](std::initializer_list<int32> L) { uint32 M = 0; for (int32 K : L) { M |= 1u << K; } return M; };
+	FCut C;
+	switch (Limb)
+	{
+	case Head: C = { TEXT("head"), TEXT("neck_01"), 1.0, Bits({ Head }) }; break;
+	case UpperArmL: C = { TEXT("upperarm_l"), TEXT("clavicle_l"), 1.05, Bits({ UpperArmL, ForearmL }) }; break;
+	case ForearmL: C = { TEXT("lowerarm_l"), TEXT("upperarm_l"), 0.85, Bits({ ForearmL }) }; break;
+	case UpperArmR: C = { TEXT("upperarm_r"), TEXT("clavicle_r"), 1.05, Bits({ UpperArmR, ForearmR }) }; break;
+	case ForearmR: C = { TEXT("lowerarm_r"), TEXT("upperarm_r"), 0.85, Bits({ ForearmR }) }; break;
+	case ThighL: case ShinL: C = { TEXT("calf_l"), TEXT("thigh_l"), 1.2, Bits({ ShinL }) }; break;
+	case ThighR: case ShinR: C = { TEXT("calf_r"), TEXT("thigh_r"), 1.2, Bits({ ShinR }) }; break;
+	default: return;
+	}
+	USkeletalMeshComponent* M = GetMesh();
+	if ((Gone & C.Takes) == C.Takes || M->GetBoneIndex(C.Bone) == INDEX_NONE) { return; }
+	Gone |= C.Takes;
+	const FTransform Joint = M->GetSocketTransform(C.Bone), On = M->GetSocketTransform(C.On);
+	M->HideBoneByName(C.Bone, EPhysBodyOp::PBO_None);
+	const FVector At = On.InverseTransformPosition(Joint.GetLocation());
+	const FVector Along = Limb == Head ? On.InverseTransformVectorNoScale(Joint.GetUnitAxis(EAxis::X)) : At.GetSafeNormal();
+	Stumps.Add(AHabershamPiece::Stump(M, C.On, At - Along * 1.0, Along, C.Size));
+	Wounds.Add({ C.On, At, Along, Limb == Head ? 2.6f : 1.8f, 0.0 });
+	const FVector Off = On.TransformVectorNoScale(Along);
+	if (Marks)
+	{
+		Marks->Bleed(Joint.GetLocation(), (Push + Off * 0.6).GetSafeNormal(), bBursts ? 34 : 20);
+		Marks->Burst(Joint.GetLocation() + Off * (Limb == Head ? 8.0 : 3.0), (Push + Off * 0.5).GetSafeNormal(), bBursts ? 26 : 7, bBursts ? 460.0 : 260.0);
+	}
+	if (bBursts) { return; }
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AHabershamPiece* P = GetWorld()->SpawnActor<AHabershamPiece>(AHabershamPiece::StaticClass(), Joint.GetLocation(), FRotator::ZeroRotator, SP))
+	{
+		const FVector Speed = Push * FMath::FRandRange(140.0, 300.0) + Off * 90.0 + FVector(0, 0, FMath::FRandRange(120.0, 240.0)) + FMath::VRand() * 50.0 + GetVelocity() * 0.5;
+		P->Make(M->GetSkeletalMeshAsset(), C.Bone, Joint, Speed, FMath::VRand() * FMath::FRandRange(300.0, 800.0), C.Size, Marks);
+		if (OnPiece) { OnPiece(P); } else { P->SetLifeSpan(30.0f); }
+	}
+}
+
+/** Blood from where something came off: in beats, weaker each time. */
+void AHabershamZombie::Bleeding(float Dt)
+{
+	for (int32 K = Wounds.Num() - 1; K >= 0; --K)
+	{
+		FWound& W = Wounds[K];
+		W.Left -= Dt;
+		W.Beat -= Dt;
+		if (W.Left <= 0.0f) { Wounds.RemoveAt(K); continue; }
+		if (W.Beat > 0.0 || !Marks) { continue; }
+		W.Beat = 0.04;
+		const double Strong = 0.35 + 0.65 * FMath::Square(FMath::Sin(W.Left * 7.0));
+		const FTransform X = GetMesh()->GetSocketTransform(W.Bone);
+		Marks->Drip(X.TransformPosition(W.At), X.TransformVectorNoScale(W.Along) * (60.0 + 190.0 * Strong * FMath::Min(1.0f, W.Left)), 2);
+	}
+}
+
+namespace
+{
+	TSharedRef<const TArray<FBoneBend>, ESPMode::ThreadSafe> Folded(bool bKneel, float Side)
+	{
+		TSharedRef<TArray<FBoneBend>, ESPMode::ThreadSafe> L = MakeShared<TArray<FBoneBend>, ESPMode::ThreadSafe>();
+		auto Turn = [&](const TCHAR* Bone, FVector By, FVector Swing = FVector::ZeroVector, float Every = 1.1f) { FBoneBend E; E.Bone = Bone; E.Turn = By; E.Swing = Swing; E.Every = Every; L->Add(E); };
+		auto Point = [&](const TCHAR* Bone, const TCHAR* Child, FVector To, float Weight, FVector Swing = FVector::ZeroVector) { FBoneBend E; E.Bone = Bone; E.Child = Child; E.Turn = To; E.Weight = Weight; E.Swing = Swing; E.Every = 1.1f; L->Add(E); };
+		if (bKneel)
+		{
+			Turn(TEXT("spine_01"), FVector(-8, 5 * Side, 0));
+			Turn(TEXT("spine_03"), FVector(-12, 4 * Side, 0));
+			Turn(TEXT("neck_01"), FVector(-24, 9 * Side, 0));
+			Turn(TEXT("head"), FVector(-20, 8 * Side, 0));
+			Point(TEXT("thigh_l"), TEXT("calf_l"), FVector(0.16, 0.14, -1), 1.0f);
+			Point(TEXT("calf_l"), TEXT("foot_l"), FVector(0.05, -1, 0.10), 1.0f);
+			Point(TEXT("thigh_r"), TEXT("calf_r"), FVector(-0.16, 0.10, -1), 1.0f);
+			Point(TEXT("calf_r"), TEXT("foot_r"), FVector(-0.05, -1, 0.10), 1.0f);
+			Point(TEXT("upperarm_l"), TEXT("lowerarm_l"), FVector(0.26, 0.05, -1), 0.95f);
+			Point(TEXT("lowerarm_l"), TEXT("hand_l"), FVector(0.05, 0.30, -1), 0.95f);
+			Point(TEXT("upperarm_r"), TEXT("lowerarm_r"), FVector(-0.26, 0.05, -1), 0.95f);
+			Point(TEXT("lowerarm_r"), TEXT("hand_r"), FVector(-0.05, 0.30, -1), 0.95f);
+		}
+		else        // hurt to death and still on its feet: swaying, one hand on its chest
+		{
+			Turn(TEXT("spine_01"), FVector(-16, 6 * Side, 0), FVector(5, 13, 0));
+			Turn(TEXT("spine_03"), FVector(-14, 5 * Side, 0), FVector(4, 9, 6));
+			Turn(TEXT("neck_01"), FVector(-18, 0, 0), FVector(12, -12, 0));
+			Point(TEXT("upperarm_l"), TEXT("lowerarm_l"), FVector(0.45, 0.35, -0.9), 0.9f);
+			Point(TEXT("lowerarm_l"), TEXT("hand_l"), FVector(-0.9, 0.45, 0.35), 0.9f);
+			Point(TEXT("upperarm_r"), TEXT("lowerarm_r"), FVector(-0.35, 0.05, -1), 0.9f, FVector(0, 0.25, 0));
+			Point(TEXT("lowerarm_r"), TEXT("hand_r"), FVector(-0.15, 0.25, -1), 0.9f, FVector(0, 0.3, 0));
+		}
+		return L;
+	}
+}
+
+void AHabershamZombie::Die(int32 How, const FZombieBlow& B)
+{
+	Health = FMath::Min(Health, 0.0f);
+	Way.Reset();
+	bAsked = bToCrawl = false;
+	const double Ran = GetVelocity().Size2D();
+	Go(EMood::Dead);
+	Death = How;
+	SinceLimp = -1.0;
+	bPooled = false;
+	BoneWas.Reset();
+	BoneSpeed.Reset();
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	Shove = B.Dir.IsNearlyZero() ? -GetActorForwardVector() : B.Dir;
+	if (Death == Knocked) { Shove = Shove.RotateAngleAxis(68.0 * B.Side, FVector::UpVector); }
+	Shove = Shove.GetSafeNormal2D();
+	UHabershamSequenceAnim* A = Anim();
+	const bool bFromFront = FVector::DotProduct(Shove, GetActorForwardVector()) < 0.0;
+	Spin = Slowing = 0.0;
+	LimpIn = 0.0;
+	if (A)
+	{
+		A->Clock = FMath::FRandRange(0.0, 1.1);
+		switch (Death)
+		{
+		case Spun:
+			LimpIn = 0.30;
+			Spin = (FVector::DotProduct(B.At - GetActorLocation(), FVector::CrossProduct(FVector::UpVector, Shove)) > 0.0 ? -1.0 : 1.0) * FMath::FRandRange(560.0, 800.0);
+			break;
+		case Kneel:
+			A->Folds = Folded(true, FMath::FRandRange(-1.0f, 1.0f));
+			LimpIn = FMath::FRandRange(0.75, 1.25);
+			A->SetRate(0.0f);
+			break;
+		case Slow:
+			A->Folds = Folded(false, FMath::FRandRange(-1.0f, 1.0f));
+			LimpIn = FMath::FRandRange(1.1, 1.9);
+			Slowing = FMath::Clamp(Ran, 45.0, 110.0) * (FMath::RandBool() ? 1.0 : -0.75);      // on, or reeling back
+			A->Play(WalkSeq, true, (float)(Slowing / WalkFeet), 0.2f);
+			break;
+		case Fall:
+		{
+			const TArray<FFall>& Falls = bFromFront && FallsBack.Num() > 0 ? FallsBack : FallsAhead;
+			LimpIn = 2.0;           // or as soon as it is half down
+			if (Falls.Num() > 0) { const FFall& F = Falls[FMath::RandHelper(Falls.Num())]; A->Play(F.Seq, false, F.Rate, 0.12f, true); A->At = F.From; }
+			break;
+		}
+		default: break;
+		}
+	}
+	if (Growls.Num() > 0 && !HasLost(Head)) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.9f, 0.8f); }
+	if (LimpIn <= 0.0) { GetCharacterMovement()->StopMovementImmediately(); GoLimp(); }
+}
+
+/** Until the physics take over: what is left of it on its feet. */
+void AHabershamZombie::Dying(float Dt)
+{
+	if (IsLimp())
+	{
+		SinceLimp += Dt;
+		if (!bPooled && SinceLimp > 0.9 && IsDown())
+		{
+			bPooled = true;
+			if (Marks) { Marks->Pool(Lies(), FMath::FRandRange(60.0, 105.0)); if (HasLost(Head)) { Marks->Pool(GetMesh()->GetSocketLocation(TEXT("neck_01")), FMath::FRandRange(50.0, 80.0)); } }
+		}
+		return;
+	}
+	UHabershamSequenceAnim* A = Anim();
+	if (!A) { return; }
+	// How fast each part is going, so that it goes on like that.
+	for (const FName Bone : HabershamRagdoll::Bones())
+	{
+		const FVector P = GetMesh()->GetSocketLocation(Bone);
+		if (const FVector* Was = BoneWas.Find(Bone)) { if (Dt > 0.0f) { BoneSpeed.Add(Bone, (P - *Was) / Dt); } }
+		BoneWas.Add(Bone, P);
+	}
+	UCharacterMovementComponent* C = GetCharacterMovement();
+	switch (Death)
+	{
+	case Spun:
+		SetActorRotation(FRotator(0.0, GetActorRotation().Yaw + Spin * Dt, 0.0));
+		C->MaxWalkSpeed = 170.0f;
+		AddMovementInput(Shove, 1.0f);
+		break;
+	case Kneel:
+		A->FoldWeight = FMath::SmoothStep(0.0f, 1.0f, (float)(InMood / 0.34));
+		A->HipsWeight = FMath::Square(FMath::Min(1.0f, (float)(InMood / 0.36)));
+		A->HipsAt = 50.0f;
+		break;
+	case Slow:
+	{
+		A->FoldWeight = FMath::SmoothStep(0.0f, 1.0f, (float)(InMood / 0.4));
+		const double Left = FMath::Clamp((LimpIn - InMood) / 0.6, 0.15, 1.0);
+		A->SetRate((float)(Slowing * Left / WalkFeet));
+		C->MaxWalkSpeed = (float)FMath::Abs(Slowing * Left);
+		AddMovementInput(GetActorForwardVector(), Slowing > 0.0 ? 1.0f : -1.0f);
+		break;
+	}
+	default:
+	{
+		// It falls the way the animation does, until it is half down.
+		if (!A->Playing() || A->IsDone()) { LimpIn = 0.0; break; }
+		const float At = A->Time();
+		const double Forward = (RootForward(A->Playing(), At) - RootForward(A->Playing(), FMath::Max(0.0f, At - Dt * A->Rate))) / FMath::Max(Dt, 0.001f);
+		if (FMath::Abs(Forward) > 5.0)
+		{
+			C->MaxWalkSpeed = FMath::Min(FMath::Abs(Forward), 200.0);
+			AddMovementInput(GetActorForwardVector(), Forward > 0.0 ? 1.0f : -1.0f);
+		}
+		if (GetMesh()->GetSocketLocation(TEXT("pelvis")).Z - Feet().Z < 62.0 || GetMesh()->GetSocketLocation(TEXT("neck_01")).Z - Feet().Z < 80.0) { LimpIn = 0.0; }
+		break;
+	}
+	}
+	if (InMood >= LimpIn && BoneSpeed.Num() > 0) { GoLimp(); }
+}
+
+/** From here on it is only weight: each part keeps the speed it had, and the blow adds its own. */
+void AHabershamZombie::GoLimp()
+{
+	SinceLimp = 0.0;
+	USkeletalMeshComponent* M = GetMesh();
+	const FVector Went = GetCharacterMovement()->Velocity, Floor = Feet(), Ahead = GetActorForwardVector();
+	GetCharacterMovement()->DisableMovement();
+	if (UHabershamSequenceAnim* A = Anim()) { A->SetRate(0.0f); }
+	M->SetCollisionObjectType(ECC_PhysicsBody);
+	M->SetCollisionResponseToAllChannels(ECR_Ignore);
+	M->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+	M->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
+	if (M->Bodies.Num() == 0) { M->RecreatePhysicsState(); }
+	M->SetSimulatePhysics(true);
+	if (M->Bodies.Num() == 0) { M->SetCollisionEnabled(ECollisionEnabled::NoCollision); return; }
+	struct FOff { int32 Limb; const TCHAR* Bone; };
+	for (const FOff& O : { FOff{ Head, TEXT("head") }, FOff{ UpperArmL, TEXT("upperarm_l") }, FOff{ ForearmL, TEXT("lowerarm_l") }, FOff{ UpperArmR, TEXT("upperarm_r") }, FOff{ ForearmR, TEXT("lowerarm_r") }, FOff{ ShinL, TEXT("calf_l") }, FOff{ ShinR, TEXT("calf_r") } })
+	{
+		if (HasLost(O.Limb)) { M->TermBodiesBelow(O.Bone); }
+	}
+	const FVector Up = FVector::UpVector, Across = FVector::CrossProduct(Up, Shove);
+	const double Much = FMath::FRandRange(0.85, 1.2), Lean = FMath::FRandRange(-60.0, 60.0);
+	for (const FName Bone : HabershamRagdoll::Bones())
+	{
+		FBodyInstance* B = M->GetBodyInstance(Bone);
+		if (!B || !B->IsValidBodyInstance()) { continue; }
+		const FVector* Had = BoneSpeed.Find(Bone);
+		FVector V = Had ? *Had : Went;
+		const double High = FMath::Clamp((M->GetSocketLocation(Bone).Z - Floor.Z) / 160.0, 0.0, 1.1);       // 1 at the head
+		const bool bHead = Bone == TEXT("head"), bChest = Bone == TEXT("spine_03");
+		switch (Death)
+		{
+		case Snap: V = V * 0.35 + (bHead ? Shove * 420.0 + Up * 60.0 : Shove * 95.0 * High + Across * Lean * High); break;
+		case Thrown: V = V * 0.2 + (Shove * (150.0 + 330.0 * High) + Up * (170.0 + (High < 0.6 ? 60.0 : 0.0)) + Across * Lean * High) * Much; break;
+		case Spun: V += Shove * 60.0 * High; break;
+		case Pitch: V = Went * (0.55 + 0.75 * High) + Ahead * 70.0 * High + Across * Lean * High * 0.6 - Up * (bHead || bChest ? 60.0 : 0.0); break;
+		case Knocked: V = V * 0.4 + (Shove * (30.0 + 330.0 * High * High) + Up * 45.0 * High) * Much; break;
+		case Kneel: V += Ahead * (High > 0.35 ? 95.0 : 10.0) * Much + Across * Lean * 0.5 * High; break;
+		case Slow: V += Ahead * (Slowing > 0.0 ? 60.0 : -70.0) * High + Across * Lean * High; break;
+		case Limp: V = V * 0.5 + Shove * 90.0 + Up * 40.0; break;
+		default: break;
+		}
+		B->SetLinearVelocity(V.GetClampedToMaxSize(900.0), false);
+	}
+	M->WakeAllRigidBodies();
+}
+
+FVector AHabershamZombie::Lies() const { return GetMesh()->GetSocketLocation(TEXT("pelvis")); }
+
+bool AHabershamZombie::IsDown() const
+{
+	if (Mood != EMood::Dead) { return false; }
+	if (InMood > 3.0) { return true; }
+	const FVector Hips = Lies(), Top = GetMesh()->GetSocketLocation(TEXT("spine_03"));
+	return InMood > 0.3 && FMath::Max(Hips.Z, Top.Z) - FMath::Min(Feet().Z, Hips.Z - 10.0) < 48.0;
+}
+
+bool AHabershamZombie::IsAtRest() const
+{
+	if (Mood != EMood::Dead) { return false; }
+	if (!IsLimp() || GetMesh()->Bodies.Num() == 0) { return InMood > 2.9; }
+	if (Wounds.Num() > 0 || SinceLimp < 1.8) { return false; }
+	return SinceLimp > 4.5 || (GetMesh()->GetPhysicsLinearVelocity(TEXT("pelvis")).Size() < 6.0 && GetMesh()->GetPhysicsLinearVelocity(TEXT("spine_03")).Size() < 8.0);
+}
+
 void AHabershamZombie::Freeze()
 {
 	SetActorTickEnabled(false);
+	if (IsLimp())
+	{
+		// Left lying just as the physics put it.
+		GetMesh()->bNoSkeletonUpdate = true;
+		GetMesh()->PutAllRigidBodiesToSleep();
+		GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 	GetCharacterMovement()->DisableMovement();
 	GetCharacterMovement()->SetComponentTickEnabled(false);
 	SetActorEnableCollision(false);
@@ -705,7 +1074,7 @@ void AHabershamZombie::Think(float Dt)
 	InMood += Dt;
 	SinceStagger += Dt;
 	const double Speed = GetVelocity().Size2D();
-	A->BendTo = Mood == EMood::Attack || Mood == EMood::Break || Mood == EMood::Stagger || Mood == EMood::Dead ? 0.0f : 1.0f;
+	A->BendTo = bToCrawl || Mood == EMood::Attack || Mood == EMood::Break || Mood == EMood::Stagger || Mood == EMood::Dead ? 0.0f : 1.0f;
 	switch (Mood)
 	{
 	case EMood::Idle:
@@ -782,21 +1151,28 @@ void AHabershamZombie::Think(float Dt)
 		break;
 	}
 	case EMood::Stagger:
+		if (bToCrawl)
+		{
+			const float At = A->Time();
+			const double Forward = (RootForward(A->Playing(), At) - RootForward(A->Playing(), FMath::Max(0.0f, At - Dt * A->Rate))) / FMath::Max(Dt, 0.001f);
+			if (Forward > 5.0) { GetCharacterMovement()->MaxWalkSpeed = FMath::Min(Forward, 200.0); AddMovementInput(GetActorForwardVector(), 1.0f); }
+			if (InMood > StaggerFor)
+			{
+				bToCrawl = false;
+				SetWay(Crawler, false);
+				RunSpeed = WalksAt();
+				A->BendWeight = 0.0f;
+				A->Play(Crawls[bLeft && Crawls[1] ? 1 : 0], true, 0.6f, 0.7f, true);
+				Go(EMood::Chase);
+				AskIn = 0.0;
+			}
+			break;
+		}
 		if (InMood > StaggerFor) { Go(EMood::Chase); AskIn = 0.0; }
 		break;
 	case EMood::Dead:
-	{
-		// It falls the way the animation does.
-		if (!A->Playing() || A->IsDone()) { break; }
-		const float At = A->Time();
-		const double Forward = (RootForward(A->Playing(), At) - RootForward(A->Playing(), FMath::Max(0.0f, At - Dt * A->Rate))) / FMath::Max(Dt, 0.001f);
-		if (FMath::Abs(Forward) > 5.0)
-		{
-			GetCharacterMovement()->MaxWalkSpeed = FMath::Min(FMath::Abs(Forward), 200.0);
-			AddMovementInput(GetActorForwardVector(), Forward > 0.0 ? 1.0f : -1.0f);
-		}
+		Dying(Dt);
 		break;
-	}
 	case EMood::Break:
 	{
 		Turn(DoorSpot - Feet(), Dt, 300.0f);
@@ -825,8 +1201,9 @@ void AHabershamZombie::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	Hear(DeltaSeconds);
 	if (bPosed) { return; }
-	Look(DeltaSeconds);
+	if (Mood != EMood::Dead) { Look(DeltaSeconds); }
 	Think(DeltaSeconds);
+	if (Wounds.Num() > 0) { Bleeding(DeltaSeconds); }
 	// Its steps, when it is near enough to hear them.
 	Walked += GetCharacterMovement()->IsMovingOnGround() ? GetVelocity().Size2D() * DeltaSeconds : 0.0;
 	if (Walked > 85.0)

@@ -19,6 +19,16 @@ struct FBoneBend
 	bool bAlways = false;                   // also while it strikes, reels or falls
 };
 
+/** One arm put where it is wanted, on top of the animation: the hand at At, turned as Turn, the elbow toward Elbow. In the space of the mesh. */
+struct FArmReach
+{
+	FVector At = FVector::ZeroVector;
+	FQuat Turn = FQuat::Identity;
+	FVector Elbow = FVector(0, 0, -1);
+	FVector Shoulder = FVector::ZeroVector;     // where the arm comes from; zero: where the animation has it
+	float Weight = 0.0f;
+};
+
 /**
  * Plays one animation after another on a skeletal mesh, each fading into the next, with no Animation Blueprint:
  * any mesh on the right skeleton can be put in without touching an asset. Used by the zombie and the bodycam's arms.
@@ -44,6 +54,13 @@ public:
 	bool bClockHeld = false;
 	/** 0 to 1, now and then: how far into a fit a jerking one is. */
 	static float FitAt(double Time);
+	/** A second set of these, for falling: as much as the owner sets, on top of the first. And the hips brought down to this height. */
+	TSharedPtr<const TArray<FBoneBend>, ESPMode::ThreadSafe> Folds;
+	float FoldWeight = 0.0f, HipsAt = 50.0f, HipsWeight = 0.0f;
+	/** Left and right. */
+	FArmReach Arms[2];
+	/** Set: only this bone and what hangs on it is there, at the middle of the mesh and turned as the mesh is. For a part that came off. */
+	FName Only;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> Now;

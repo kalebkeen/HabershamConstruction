@@ -840,7 +840,9 @@ void AHabersham4DGameMode::TickShotList()
 		break;
 	}
 	case 2:   // let Lumen and the sky settle and the shaders compile, then shoot
+		if (ShotAfter > 0.0 && ShotFramesWaited >= 90) { ShotAfter -= GetWorld()->GetDeltaSeconds(); break; }
 		if (++ShotFramesWaited < 90 || (GShaderCompilingManager && GShaderCompilingManager->IsCompiling() && ShotFramesWaited < 3000)) { break; }
+		if (bZombies && ShotAfter < 0.0 && ShotIndex != ShotDied) { ShotDied = ShotIndex; PoseDeaths(S); if (ShotAfter > 0.0) { break; } }
 		if (bZombies) { UE_LOG(LogHabersham, Display, TEXT("shot %s: %s"), *Name, *ZombieLine()); }
 		IFileManager::Get().Delete(*Png, false, true, true);
 		FScreenshotRequest::RequestScreenshot(Png, true, false);

@@ -17,24 +17,24 @@
 
 namespace
 {
-	// name, mesh, part, part at, scale, grip, sight, muzzle, gun, one hand, auto, magazine, full, pack, pellets, damage, head, every, reload, spread, kick, aim fov, reach, heavy, sound, ammo
+	// name, mesh, part, part at, scale, grip, sight, muzzle, gun, one hand, auto, magazine, full, pack, pellets, damage, head, every, spread, kick, aim fov, reach, heavy, sound, ammo
 	const FWeaponSpec Specs[] = {
 		{ TEXT("knife"), TEXT("SM_knife_001"), nullptr, FVector::ZeroVector, 0.60f, FVector(0, 0, 2), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 0, 0, 1, 34.0f, 2.0f, 0.42f, 0.0f, 0.0f, 0.0f, 0.0f, 175.0f, false, nullptr, nullptr },
+			false, true, false, 0, 0, 0, 1, 34.0f, 2.0f, 0.42f, 0.0f, 0.0f, 0.0f, 175.0f, false, nullptr, nullptr },
 		{ TEXT("baseball bat"), TEXT("SM_baseball_bat_001"), nullptr, FVector::ZeroVector, 0.75f, FVector(0, 0, -8), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 0, 0, 1, 40.0f, 1.5f, 0.75f, 0.0f, 0.0f, 0.0f, 0.0f, 210.0f, true, nullptr, nullptr },
+			false, true, false, 0, 0, 0, 1, 40.0f, 1.5f, 0.75f, 0.0f, 0.0f, 0.0f, 210.0f, true, nullptr, nullptr },
 		{ TEXT("axe"), TEXT("SM_axe_001"), nullptr, FVector::ZeroVector, 0.65f, FVector(0, 0, 6), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 0, 0, 1, 70.0f, 1.5f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 200.0f, true, nullptr, nullptr },
+			false, true, false, 0, 0, 0, 1, 70.0f, 1.5f, 1.0f, 0.0f, 0.0f, 0.0f, 200.0f, true, nullptr, nullptr },
 		{ TEXT("hockey stick"), TEXT("SM_hockey_stick_001"), nullptr, FVector::ZeroVector, 0.85f, FVector(0, 0, -8), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 0, 0, 1, 34.0f, 1.5f, 0.7f, 0.0f, 0.0f, 0.0f, 0.0f, 235.0f, true, nullptr, nullptr },
+			false, true, false, 0, 0, 0, 1, 34.0f, 1.5f, 0.7f, 0.0f, 0.0f, 0.0f, 235.0f, true, nullptr, nullptr },
 		{ TEXT("revolver"), TEXT("SM_pistol_001"), TEXT("SM_pistol_drum_001"), FVector(20.08, 0, 11.67), 0.52f, FVector(-1.5, 0, -1), FVector(10, 0, 20.5), FVector(51, 0, 15),
-			true, true, false, 6, 36, 12, 1, 45.0f, 2.5f, 0.38f, 1.9f, 1.2f, 2.2f, 62.0f, 0.0f, false, TEXT("SW_Revolver"), TEXT("revolver rounds") },
-		{ TEXT("shotgun"), TEXT("SM_shotgun_001"), TEXT("SM_shotgun_handguard_001"), FVector(75.71, 0, 14.25), 0.55f, FVector(1, 0, 1), FVector(10, 0, 23.6), FVector(128, 0, 20),
-			true, false, false, 6, 30, 8, 9, 14.0f, 1.6f, 0.95f, 2.8f, 3.2f, 4.5f, 66.0f, 0.0f, true, TEXT("SW_Shotgun"), TEXT("shotgun shells") },
+			true, true, false, 6, 36, 12, 1, 45.0f, 2.5f, 0.38f, 1.2f, 2.2f, 62.0f, 0.0f, false, TEXT("SW_Revolver"), TEXT("revolver rounds") },
+		{ TEXT("shotgun"), TEXT("SM_shotgun_001"), TEXT("SM_shotgun_handguard_001"), FVector(68.0, 0, 14.25), 0.55f, FVector(1, 0, 1), FVector(10, 0, 23.6), FVector(128, 0, 20),
+			true, false, false, 6, 30, 8, 9, 14.0f, 1.6f, 0.95f, 3.2f, 4.5f, 66.0f, 0.0f, true, TEXT("SW_Shotgun"), TEXT("shotgun shells") },
 		{ TEXT("rifle"), TEXT("SM_rifle_001"), TEXT("SM_rifle_magazine_001"), FVector(46.64, 0, 5.13), 0.55f, FVector(0, 0, 6), FVector(48, 0, 37.0), FVector(119, 0, 25.5),
-			true, false, true, 30, 75, 30, 1, 26.0f, 3.0f, 0.11f, 2.2f, 1.5f, 0.9f, 58.0f, 0.0f, false, TEXT("SW_Rifle"), TEXT("rifle rounds") },
+			true, false, true, 30, 75, 30, 1, 26.0f, 3.0f, 0.11f, 1.5f, 0.9f, 58.0f, 0.0f, false, TEXT("SW_Rifle"), TEXT("rifle rounds") },
 		{ TEXT("sniper rifle"), TEXT("SM_sniper_rifle_001"), TEXT("SM_sight_001"), FVector(24.44, 0, 15.26), 0.60f, FVector(-1, 0, 1), FVector(0, 0, 23.0), FVector(128, 0, 10.5),
-			true, false, false, 5, 25, 5, 1, 110.0f, 3.0f, 1.35f, 2.6f, 4.0f, 5.0f, 18.0f, 0.0f, true, TEXT("SW_Sniper"), TEXT("sniper rounds") },
+			true, false, false, 5, 25, 5, 1, 110.0f, 3.0f, 1.35f, 4.0f, 5.0f, 18.0f, 0.0f, true, TEXT("SW_Sniper"), TEXT("sniper rounds") },
 	};
 	static_assert(UE_ARRAY_COUNT(Specs) == UHabershamWeapons::Num, "one line for each kind");
 
@@ -94,6 +94,11 @@ bool UHabershamWeapons::Load(UHabershamBodycam* InCam)
 		if (Specs[K].Part) { Parts[K] = LoadIfThere<UStaticMesh>(Pack + Specs[K].Part); }
 		if (!Meshes[K]) { return false; }
 	}
+	// The guns again with their bolt or handle loose, and what goes into them (Scripts/make_weapon_parts.py).
+	for (const TCHAR* N : { TEXT("SM_sniper_body"), TEXT("SM_sniper_bolt"), TEXT("SM_rifle_body"), TEXT("SM_rifle_handle"), TEXT("SM_round"), TEXT("SM_shell"), TEXT("SM_cases"), TEXT("SM_loader") })
+	{
+		if (UStaticMesh* M = LoadIfThere<UStaticMesh>(FString(TEXT("/Game/Weapons_Free/Habersham/")) + N)) { Pieces.Add(N, M); }
+	}
 	HoldSeq = LoadIfThere<UAnimSequence>(Anims + TEXT("FP_Rifle_Idle"));
 	RunSeq = LoadIfThere<UAnimSequence>(Anims + TEXT("FP_Rifle_Run"));
 	FireSeq = LoadIfThere<UAnimSequence>(Anims + TEXT("FP_Rifle_Fire"));
@@ -114,8 +119,14 @@ bool UHabershamWeapons::Load(UHabershamBodycam* InCam)
 		C->RegisterComponent();
 		return C;
 	};
-	Body = Make(TEXT("WeaponBody"), Cam->ArmsMesh(), TEXT("hand_r"));
+	Body = Make(TEXT("WeaponBody"), Cam->ArmsMesh(), NAME_None);
 	Extra = Make(TEXT("WeaponPart"), Body, NAME_None);
+	Bolt = Make(TEXT("WeaponBolt"), Body, NAME_None);
+	Item = Make(TEXT("WeaponItem"), Body, NAME_None);
+	Cases = Make(TEXT("WeaponCases"), Body, NAME_None);
+	Cases->SetStaticMesh(Pieces.FindRef(TEXT("SM_cases")));
+	for (int32 K = 0; K < 6; ++K) { Ejected.Add(Make(*FString::Printf(TEXT("WeaponEjected%d"), K), W->Camera, NAME_None)); }
+	Flying.SetNum(Ejected.Num());
 	MakeFlash();
 	bReady = true;
 	Empty();
@@ -177,7 +188,9 @@ void UHabershamWeapons::Empty()
 	Want = None;
 	bPosed = false;
 	Swing = -1.0f;
-	ReloadLeft = Wait = AimK = Bloom = KickLeft = Kicked = 0.0f;
+	Work = EWork::None;
+	bShootNext = false;
+	Wait = CycleIn = AimK = Bloom = KickLeft = Kicked = 0.0f;
 	bAim = false;
 	Raised = 1.0f;
 	Show(None);
@@ -198,7 +211,16 @@ void UHabershamWeapons::Say(const TCHAR* Sound, float Volume, float Pitch)
 void UHabershamWeapons::Show(int32 Kind)
 {
 	Now = Kind;
+	Work = EWork::None;
+	WorkAt = CycleIn = Free = 0.0f;
+	bStop = bShootNext = false;
+	Mixed = 1.0f;
 	if (!bReady) { return; }
+	Act = HabershamGunWork::At(Now, EWork::None, 0.0f, false);
+	if (Now == None) { if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Cam->ArmsMesh()->GetAnimInstance())) { A->Arms[0].Weight = A->Arms[1].Weight = 0.0f; } }
+	Bolt->SetVisibility(false);
+	Item->SetVisibility(false);
+	Cases->SetVisibility(false);
 	USkeletalMeshComponent* Arms = Cam->ArmsMesh();
 	Cam->SetTorch(Kind == None);
 	const bool bOn = Kind != None;
@@ -211,7 +233,12 @@ void UHabershamWeapons::Show(int32 Kind)
 	if (!bOn) { Arms->SetRelativeLocationAndRotation(UHabershamBodycam::ArmsAt(), UHabershamBodycam::ArmsTurn()); return; }
 
 	const FWeaponSpec& S = Specs[Kind];
-	Body->SetStaticMesh(Meshes[Kind]);
+	// With its bolt or handle apart, when there is one.
+	UStaticMesh* Whole = Pieces.FindRef(Kind == Sniper ? TEXT("SM_sniper_body") : TEXT("SM_rifle_body"));
+	UStaticMesh* Loose = Pieces.FindRef(Kind == Sniper ? TEXT("SM_sniper_bolt") : TEXT("SM_rifle_handle"));
+	const bool bApart = (Kind == Sniper || Kind == Rifle) && Whole && Loose;
+	Body->SetStaticMesh(bApart ? Whole : Meshes[Kind].Get());
+	Bolt->SetStaticMesh(bApart ? Loose : nullptr);
 	// Guns point ahead. Knife and clubs stand up out of the fist, leaning forward: the axe with its blade ahead, the stick turned over.
 	const FQuat Lean = FRotator(-38.0, -14.0, 0.0).Quaternion();
 	FQuat Turn = FQuat::Identity;
@@ -219,8 +246,9 @@ void UHabershamWeapons::Show(int32 Kind)
 	else if (Kind == Bat) { Turn = Lean; }
 	else if (Kind == Axe) { Turn = Lean * FRotator(0.0, 180.0, 0.0).Quaternion(); }
 	else if (Kind == Stick) { Turn = Lean * FRotator(180.0, 0.0, 0.0).Quaternion(); }
-	const FTransform InHold(Turn, Fist - Turn.RotateVector(S.Grip * S.Scale), FVector(S.Scale));
-	Body->SetRelativeTransform(InHold.GetRelativeTransform(HandInHold));
+	InHold = FTransform(Turn, Fist - Turn.RotateVector(S.Grip * S.Scale), FVector(S.Scale));
+	InHand = InHold.GetRelativeTransform(HandInHold);
+	Body->SetRelativeTransform(InHold);
 	if (Parts[Kind]) { Extra->SetStaticMesh(Parts[Kind]); Extra->SetRelativeLocation(S.PartAt); }
 	Flash->SetRelativeLocation(S.Muzzle);
 	if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Arms->GetAnimInstance())) { A->Play(HoldSeq, true, 1.0f, 0.0f, true); }
@@ -231,7 +259,6 @@ void UHabershamWeapons::Take(int32 Kind)
 {
 	if (!bReady || !Has(Kind) || Kind == Want) { return; }
 	Want = Kind;
-	ReloadLeft = 0.0f;
 	Swing = -1.0f;
 	Say(TEXT("SW_Take"), 0.35f, 1.1f);
 }
@@ -251,11 +278,157 @@ void UHabershamWeapons::Next(int32 Step)
 
 void UHabershamWeapons::Reload()
 {
-	if (!bReady || Now == None || Want != Now || !Specs[Now].bGun || ReloadLeft > 0.0f) { return; }
+	if (!bReady || Now == None || Want != Now || !Specs[Now].bGun || IsReloading()) { return; }
 	if (Loaded[Now] >= Specs[Now].Magazine || Reserve[Now] <= 0) { return; }
-	ReloadLeft = Specs[Now].ReloadTime;
-	bClicked = false;
-	Say(TEXT("SW_ReloadOut"), 0.7f);
+	bEmpty = Loaded[Now] == 0;
+	bStop = bShootNext = false;
+	CycleIn = 0.0f;
+	Begin(HabershamGunWork::ByOnes(Now) ? EWork::Open : EWork::Whole);
+}
+
+void UHabershamWeapons::Begin(EWork Next)
+{
+	From = Act;
+	Mixed = 0.0f;
+	MixTime = Next == EWork::None ? 0.16f : 0.09f;
+	Work = Next;
+	WorkAt = 0.0f;
+	if (Next != EWork::None) { Cam->ArmsMesh()->UnHideBoneByName(TEXT("clavicle_l")); }
+}
+
+void UHabershamWeapons::Happen(const FGunEvent& E)
+{
+	const FWeaponSpec& S = Specs[Now];
+	if (E.Do == FGunEvent::Sound) { Say(E.Name, E.Volume, E.Pitch * FMath::FRandRange(0.97f, 1.03f)); }
+	else if (E.Do == FGunEvent::Load)
+	{
+		const int32 N = FMath::Min(Work == EWork::One ? 1 : S.Magazine - Loaded[Now], Reserve[Now]);
+		Loaded[Now] += N;
+		Reserve[Now] -= N;
+	}
+	else
+	{
+		// Out to the right, spinning.
+		UStaticMeshComponent* C = Ejected[NextEjected];
+		FEjected& F = Flying[NextEjected];
+		NextEjected = (NextEjected + 1) % Ejected.Num();
+		C->SetStaticMesh(Pieces.FindRef(Now == Shotgun ? TEXT("SM_shell") : TEXT("SM_round")));
+		const FTransform G = Body->GetComponentTransform(), Eye = Walker()->Camera->GetComponentTransform();
+		F.At = Eye.InverseTransformPosition(G.TransformPosition(Now == Shotgun ? FVector(26, 4, 18) : Now == Sniper ? FVector(20, 4, 14) : FVector(26, 4, 26)));
+		F.Speed = FVector(FMath::FRandRange(-45.0, -10.0), FMath::FRandRange(110.0, 170.0), FMath::FRandRange(70.0, 130.0));
+		F.Spin = FVector(FMath::FRandRange(-500.0, 500.0), FMath::FRandRange(500.0, 1100.0), FMath::FRandRange(-300.0, 300.0));
+		F.Left = 0.7f;
+		C->SetRelativeScale3D(FVector(S.Scale) * (Now == Rifle ? FVector(0.55, 0.9, 0.9) : Now == Sniper ? FVector(0.75, 1.0, 1.0) : FVector::OneVector));
+		C->SetRelativeLocationAndRotation(F.At, FRotator::ZeroRotator);
+	}
+}
+
+/** On through the pump, the bolt or the reload; what happens at its moments happens. */
+void UHabershamWeapons::DoWork(float Dt)
+{
+	const FWeaponSpec& S = Specs[Now];
+	if (Want != Now) { return; }        // half done, it goes down as it is
+	if (CycleIn > 0.0f)
+	{
+		CycleIn -= Dt;
+		if (CycleIn <= 0.0f && Work == EWork::None && Loaded[Now] > 0) { Begin(EWork::Cycle); }
+	}
+	if (Mixed < 1.0f) { Mixed = FMath::Min(1.0f, Mixed + Dt / MixTime); }
+	if (Work != EWork::None)
+	{
+		const float Was = WorkAt, Long = HabershamGunWork::Length(Now, Work, bEmpty);
+		WorkAt += Dt;
+		for (const FGunEvent& E : HabershamGunWork::Events(Now, Work, bEmpty)) { if (E.At >= Was && E.At < WorkAt) { Happen(E); } }
+		const bool bMore = Loaded[Now] < S.Magazine && Reserve[Now] > 0 && !bStop;
+		if (Work == EWork::One && bStop && WorkAt < 0.2f) { Begin(EWork::Close); }
+		else if (WorkAt >= Long)
+		{
+			const float Over = WorkAt - Long;
+			switch (Work)
+			{
+			case EWork::Open: case EWork::One:
+				Begin(bMore ? EWork::One : EWork::Close);
+				if (Work == EWork::One) { Mixed = FMath::Max(Mixed, 0.5f); }
+				break;
+			case EWork::Close: Begin(Now == Shotgun && bEmpty && Loaded[Now] > 0 ? EWork::Cycle : EWork::None); bEmpty = false; break;
+			default: Begin(EWork::None); break;
+			}
+			WorkAt = Work == EWork::None ? 0.0f : FMath::Min(Over, 0.05f);
+		}
+		if (Work == EWork::None && bShootNext) { bShootNext = false; Mixed = 1.0f; Fire(); }
+	}
+	Act = FGunAct::Mix(From, HabershamGunWork::At(Now, Work, WorkAt, bEmpty), Mixed);
+	Free = FMath::Clamp(Free + (Act.Right.Weight > 0.0f || (S.bOneHand && Work == EWork::Whole && WorkAt < 2.45f) || (Now == Rifle && Work == EWork::Whole && bEmpty && WorkAt > 1.5f) ? Dt : -Dt) / 0.12f, 0.0f, 1.0f);
+	if (S.bOneHand && Work == EWork::None && Mixed >= 1.0f && !Cam->ArmsMesh()->IsBoneHiddenByName(TEXT("clavicle_l"))) { Cam->ArmsMesh()->HideBoneByName(TEXT("clavicle_l"), EPhysBodyOp::PBO_None); }
+}
+
+void UHabershamWeapons::Assemble()
+{
+	if (Now == None) { return; }
+	const FWeaponSpec& S = Specs[Now];
+	USkeletalMeshComponent* Arms = Cam->ArmsMesh();
+	// In the right hand, or left hanging where that holds it while the hand is busy.
+	FTransform G = InHand * Arms->GetSocketTransform(TEXT("hand_r"), RTS_Component);
+	if (Free > 0.0f) { FTransform B; B.Blend(G, InHold, FMath::SmoothStep(0.0f, 1.0f, Free)); G = B; }
+	Body->SetRelativeTransform(G);
+	if (!S.bGun) { if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Arms->GetAnimInstance())) { A->Arms[0].Weight = A->Arms[1].Weight = 0.0f; } return; }
+	Extra->SetRelativeTransform(Act.Part * FTransform(S.PartAt));
+	Bolt->SetRelativeTransform(Act.Bolt);
+	const bool bSeen = Body->IsVisible();
+	Bolt->SetVisibility(bSeen && Bolt->GetStaticMesh());
+	Item->SetVisibility(bSeen && Act.Item != EGunItem::None);
+	if (Act.Item != EGunItem::None)
+	{
+		Item->SetStaticMesh(Pieces.FindRef(Act.Item == EGunItem::Shell ? TEXT("SM_shell") : Act.Item == EGunItem::Round ? TEXT("SM_round") : TEXT("SM_loader")));
+		Item->SetRelativeTransform(Act.ItemAt);
+	}
+	Cases->SetVisibility(bSeen && Act.bCases);
+	Cases->SetRelativeTransform(Act.CasesAt);
+	if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Arms->GetAnimInstance()))
+	{
+		// The arms come from your own shoulders, below the picture, however the gun is turned.
+		const FTransform InView = Arms->GetRelativeTransform();
+		auto Shouldered = [&](FArmReach& R, double Mirror)
+		{
+			R.Shoulder = InView.InverseTransformPosition(FVector(-8.0, -20.0 * Mirror, -34.0));
+			R.Elbow = InView.InverseTransformVectorNoScale(FVector(-0.2, Mirror > 0.0 ? -1.1 : 0.55, Mirror > 0.0 ? -0.7 : -0.9));
+		};
+		auto Put = [&](FArmReach& R, const FHandAt& H, double Mirror)
+		{
+			R.Weight = H.Weight;
+			if (H.Weight <= 0.0f) { return; }
+			// The left hand's bones point along the fingers and out of its back; the right hand's the other way.
+			const FVector F = G.TransformVectorNoScale(H.Fingers).GetSafeNormal(), P = (G.TransformVectorNoScale(H.Palm) - F * FVector::DotProduct(G.TransformVectorNoScale(H.Palm), F)).GetSafeNormal();
+			R.Turn = FRotationMatrix::MakeFromXY(F * Mirror, P * -Mirror).ToQuat();
+			R.At = G.TransformPosition(H.At) - F * 8.5 - P * 3.5;
+			Shouldered(R, Mirror);
+		};
+		Put(A->Arms[0], Act.Left, 1.0);
+		Put(A->Arms[1], Act.Right, -1.0);
+		if (S.bOneHand && Free > 0.0f)
+		{
+			FArmReach& R = A->Arms[1];
+			R.Weight = Free;
+			R.At = HandInHold.GetLocation();
+			R.Turn = HandInHold.GetRotation();
+			Shouldered(R, -1.0);
+		}
+	}
+}
+
+void UHabershamWeapons::MoveEjected(float Dt)
+{
+	for (int32 K = 0; K < Flying.Num(); ++K)
+	{
+		FEjected& F = Flying[K];
+		if (F.Left <= 0.0f) { if (Ejected[K]->IsVisible()) { Ejected[K]->SetVisibility(false); } continue; }
+		F.Left -= Dt;
+		F.Speed.Z -= 700.0 * Dt;
+		F.At += F.Speed * Dt;
+		Ejected[K]->SetVisibility(true);
+		Ejected[K]->SetRelativeLocation(F.At);
+		Ejected[K]->AddLocalRotation(FRotator(F.Spin.Y * Dt, F.Spin.Z * Dt, F.Spin.X * Dt));
+	}
 }
 
 void UHabershamWeapons::Trigger(bool bPressed, bool bDown)
@@ -279,7 +452,12 @@ void UHabershamWeapons::Trigger(bool bPressed, bool bDown)
 		Say(TEXT("SW_Swing"), 0.6f, FMath::FRandRange(0.92f, 1.08f) * (Now == Knife ? 1.3f : 1.0f));
 		return;
 	}
-	if (ReloadLeft > 0.0f) { return; }
+	if (Work != EWork::None)
+	{
+		// Loading one at a time, you can stop early and shoot.
+		if (bPressed && HabershamGunWork::ByOnes(Now) && IsReloading() && Loaded[Now] > 0) { bStop = bShootNext = true; }
+		return;
+	}
 	if (Loaded[Now] <= 0)
 	{
 		if (!bPressed) { return; }
@@ -296,8 +474,9 @@ void UHabershamWeapons::Fire()
 	const FWeaponSpec& S = Specs[Now];
 	--Loaded[Now];
 	Wait = S.Every;
+	CycleIn = Now == Shotgun ? 0.24f : Now == Sniper ? 0.20f : 0.0f;
 	const double Wide = FMath::Lerp((double)S.Spread + Bloom, S.Pellets > 1 ? S.Spread * 0.7 : 0.05, (double)AimK);
-	const FVector From = W->Camera->GetComponentLocation(), Ahead = W->Camera->GetForwardVector();
+	const FVector Eye = W->Camera->GetComponentLocation(), Ahead = W->Camera->GetForwardVector();
 	TArray<FVector> Dirs;
 	for (int32 K = 0; K < S.Pellets; ++K) { Dirs.Add(FMath::VRandCone(Ahead, FMath::DegreesToRadians(Wide))); }
 	Bloom = FMath::Min(Bloom + (S.bAuto ? 0.5f : 1.0f), 3.0f);
@@ -309,7 +488,8 @@ void UHabershamWeapons::Fire()
 	const FString Other = FString(S.Sound) + TEXT("2");
 	Say(FMath::RandBool() && Sounds.Contains(*Other) ? *Other : S.Sound, 1.0f, FMath::FRandRange(0.97f, 1.03f));
 	if (FireSeq && !S.bOneHand) { if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Cam->ArmsMesh()->GetAnimInstance())) { A->Play(FireSeq, false, S.bAuto ? 2.0f : 1.0f, 0.03f, true); } }
-	if (OnShot) { OnShot(Now, From, Dirs); }
+	if (Now == Rifle) { Happen({ 0.0f, FGunEvent::Eject }); }
+	if (OnShot) { OnShot(Now, Eye, Dirs); }
 }
 
 /** The arms, and with them the weapon, where the moment wants them: at the hip, at the eye, dipping, jumping back or swinging. */
@@ -331,13 +511,8 @@ void UHabershamWeapons::PlaceArms()
 		At = FMath::Lerp(At, Sighted, (double)Ease(AimK));
 		At += FVector(-4.5, 0.0, 0.8) * Kicked * (S.bAuto ? 0.45 : 1.0);
 		Turn.Pitch += Kicked * (S.bOneHand ? 9.0 : S.bAuto ? 1.0 : 4.0) * (1.0 - 0.6 * AimK);
-		if (ReloadLeft > 0.0f)
-		{
-			const float Gone = S.ReloadTime - ReloadLeft;
-			const float K = Ease(FMath::Clamp(FMath::Min(Gone, ReloadLeft) / 0.35f, 0.0f, 1.0f));
-			At += FVector(-3.0, -2.0, -9.0) * K;
-			Turn += FRotator(24.0, -14.0, -22.0) * K;
-		}
+		At += Act.Move;
+		Turn += Act.Turn;
 	}
 	FVector Move = FVector::ZeroVector;
 	FRotator Arc = FRotator::ZeroRotator;
@@ -385,6 +560,18 @@ void UHabershamWeapons::Pose(int32 Kind, float AimAt, float Moment)
 	Body->SetVisibility(Kind != None && !IsScoped());
 	Cam->ArmsMesh()->SetVisibility(!IsScoped());
 	Extra->SetVisibility(Kind != None && Parts[Kind] && !IsScoped());
+	Assemble();
+}
+
+void UHabershamWeapons::PoseWork(EWork InWork, float T, bool bInEmpty)
+{
+	Work = InWork;
+	WorkAt = T;
+	Act = HabershamGunWork::At(Now, Work, T, bInEmpty);
+	Free = Act.Right.Weight > 0.0f || (Specs[Now].bOneHand && Work == EWork::Whole) ? 1.0f : 0.0f;
+	Cam->ArmsMesh()->UnHideBoneByName(TEXT("clavicle_l"));
+	PlaceArms();
+	Assemble();
 }
 
 void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -394,12 +581,11 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	if (!bReady || !W || Dt <= 0.0f) { return; }
 	if (!Cam->IsOn())       // flying, driving: nothing in the hands
 	{
-		if (Body->IsVisible()) { Body->SetVisibility(false); Extra->SetVisibility(false); }
+		if (Body->IsVisible()) { Body->SetVisibility(false); Extra->SetVisibility(false); Bolt->SetVisibility(false); Item->SetVisibility(false); Cases->SetVisibility(false); }
 		if (FlashLight->IsVisible()) { FlashLight->SetVisibility(false); Flash->SetVisibility(false); }
 		return;
 	}
-	if (bPosed) { return; }
-	const float WaitBefore = Wait;
+	if (bPosed) { Assemble(); return; }
 	Wait = FMath::Max(0.0f, Wait - Dt);
 	Kicked = FMath::FInterpTo(Kicked, 0.0f, Dt, 11.0f);
 	Bloom = FMath::Max(0.0f, Bloom - Dt * 3.5f);
@@ -415,24 +601,12 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	const FWeaponSpec* S = Now == None ? nullptr : &Specs[Now];
 	const double Speed = W->GetVelocity().Size2D();
 	const bool bRuns = Speed > 220.0;
-	const bool bAiming = bAim && S && S->bGun && ReloadLeft <= 0.0f && !IsChanging() && !bRuns;
+	const bool bAiming = bAim && S && S->bGun && !IsReloading() && !(Work == EWork::Cycle && Now == Sniper && WorkAt < 0.75f) && !IsChanging() && !bRuns;
 	AimK = FMath::Clamp(AimK + (bAiming ? Dt : -Dt) / (Now == Sniper ? 0.28f : 0.18f), 0.0f, 1.0f);
 	Cam->AimFov = AimK > 0.0f && S ? FMath::Lerp(Cam->PlainFov(), IsScoped() || Now != Sniper ? (double)S->AimFov : 60.0, (double)Ease(AimK)) : 0.0;
 
-	if (ReloadLeft > 0.0f)
-	{
-		ReloadLeft -= Dt;
-		if (!bClicked && ReloadLeft < 0.55f) { bClicked = true; Say(Now == Shotgun || Now == Sniper ? TEXT("SW_Pump") : TEXT("SW_ReloadIn"), 0.7f); }
-		if (ReloadLeft <= 0.0f)
-		{
-			ReloadLeft = 0.0f;
-			const int32 N = FMath::Min(S->Magazine - Loaded[Now], Reserve[Now]);
-			Loaded[Now] += N;
-			Reserve[Now] -= N;
-		}
-	}
-	// The pump and the bolt between shots.
-	if ((Now == Shotgun || Now == Sniper) && ReloadLeft <= 0.0f && Loaded[Now] > 0 && WaitBefore > S->Every - 0.4f && Wait <= S->Every - 0.4f && Wait > 0.0f) { Say(TEXT("SW_Pump"), 0.6f); }
+	if (S && S->bGun) { DoWork(Dt); }
+	MoveEjected(Dt);
 	if (Swing >= 0.0f)
 	{
 		Swing += Dt / (S ? FMath::Max(S->Every * 0.95f, 0.2f) : 1.0f);
@@ -460,8 +634,9 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	{
 		if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Cam->ArmsMesh()->GetAnimInstance()))
 		{
-			if (A->Playing() != FireSeq || A->IsDone()) { A->Play(bRuns && RunSeq && S->bGun ? RunSeq.Get() : HoldSeq.Get(), true, 1.0f, 0.15f); }
+			if (A->Playing() != FireSeq || A->IsDone()) { A->Play(bRuns && RunSeq && S->bGun && Work == EWork::None ? RunSeq.Get() : HoldSeq.Get(), true, 1.0f, 0.15f); }
 		}
 	}
 	PlaceArms();
+	Assemble();
 }

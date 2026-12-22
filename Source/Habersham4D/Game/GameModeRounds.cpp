@@ -492,7 +492,7 @@ void AHabersham4DGameMode::TestRounds()
 	static float Fastest = 0.0f;
 	auto DropAll = [this]()
 	{
-		for (AHabershamZombie* Z : AllZombies()) { ZombieHurtBy(Z, 1000.0f, HabershamCoords::ToUE(Walker->EyePosition()), false, false); }
+		for (AHabershamZombie* Z : AllZombies()) { FZombieBlow B; B.Amount = 1000.0f; B.From = HabershamCoords::ToUE(Walker->EyePosition()); ZombieHurtBy(Z, B); }
 	};
 	switch (TestStep)
 	{

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Pawns/WeaponWork.h"
 #include "Weapons.generated.h"
 
 class AHabershamWalkPawn;
@@ -34,7 +35,6 @@ struct FWeaponSpec
 	float Damage;                   // of one pellet or one blow, out of a zombie's 100
 	float HeadTimes;
 	float Every;                    // seconds between shots or blows
-	float ReloadTime;
 	float Spread;                   // degrees either side when not aiming
 	float Kick;                     // degrees the view jumps
 	float AimFov;                   // horizontal, degrees
@@ -72,6 +72,8 @@ public:
 	void Give(int32 Kind);
 	int32 Held() const { return Now; }
 	int32 InMagazine(int32 Kind) const { return Loaded[Kind]; }
+	/** For the tests. */
+	void SetLoaded(int32 Kind, int32 Count) { Loaded[Kind] = Count; }
 	int32 Spare(int32 Kind) const { return Reserve[Kind]; }
 	/** Room for this many more rounds. */
 	int32 Room(int32 Kind) const { return FMath::Max(0, Spec(Kind).Full - Loaded[Kind] - Reserve[Kind]); }
@@ -88,12 +90,17 @@ public:
 	void Reload();
 	/** In the hand at once, held still, for pictures: aiming 0 to 1 and the moment of a swing (0 to 1) or of the flash. */
 	void Pose(int32 Kind, float AimAt, float Moment);
+	/** And at this moment of a pump or a reload. */
+	void PoseWork(EWork InWork, float T, bool bInEmpty);
 	void Say(const TCHAR* Sound, float Volume = 1.0f, float Pitch = 1.0f);
 
-	bool IsReloading() const { return ReloadLeft > 0.0f; }
+	bool IsReloading() const { return Work > EWork::Cycle; }
+	/** Pumping, working the bolt or reloading. */
+	EWork Working() const { return Work; }
 	bool IsChanging() const { return Want != Now || Raised < 1.0f; }
 	float Aimed() const { return AimK; }
 	bool IsScoped() const { return Now == Sniper && AimK > 0.85f; }
+	int32 SwungTo() const { return SwingSide > 0 ? 1 : -1; }
 	int32 NumSounds() const { return Sounds.Num(); }
 
 	/** A shot: once per trigger pull, with every pellet's direction (Unreal). */
@@ -105,6 +112,12 @@ private:
 	void Show(int32 Kind);
 	void Fire();
 	void PlaceArms();
+	void Begin(EWork Next);
+	void DoWork(float Dt);
+	void Happen(const FGunEvent& E);
+	/** The gun's moving pieces and the hands on them. */
+	void Assemble();
+	void MoveEjected(float Dt);
 	void MakeFlash();
 	AHabershamWalkPawn* Walker() const;
 
@@ -120,6 +133,16 @@ private:
 	TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Extra;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Bolt;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Item;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Cases;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Ejected;
+	UPROPERTY()
+	TMap<FName, TObjectPtr<UStaticMesh>> Pieces;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Flash;
 	UPROPERTY()
@@ -141,8 +164,19 @@ private:
 	bool bAim = false;
 	float AimK = 0.0f;
 	float Wait = 0.0f;              // until the next shot or blow
-	float ReloadLeft = 0.0f;
-	bool bClicked = false;
+	EWork Work = EWork::None;
+	float WorkAt = 0.0f;            // seconds into it
+	bool bEmpty = false;            // when the reload began
+	bool bStop = false;             // no more rounds: you want to shoot
+	bool bShootNext = false;
+	float CycleIn = 0.0f;           // until the pump or the bolt is worked
+	FGunAct Act, From;              // now, and what it is still blending from
+	float Mixed = 1.0f, MixTime = 0.1f;
+	float Free = 0.0f;              // 1: the gun hangs in the air while the right hand is off it
+	FTransform InHold, InHand;
+	struct FEjected { FVector At, Speed, Spin; float Left = 0.0f; };
+	TArray<FEjected> Flying;
+	int32 NextEjected = 0;
 	float Swing = -1.0f;            // 0 to 1 through a blow, or -1
 	bool bLanded = false;
 	int32 SwingSide = 1;

@@ -649,7 +649,7 @@ private:
 	void TestRounds();
 	void TestCrowd();
 	TArray<AHabershamZombie*> AllZombies() const;
-	AHabershamZombie* FirstHit(const TArray<AHabershamZombie*>& All, const FVector& From, const FVector& Dir, double Far, double Fat, FVector& OutAt, bool& bOutHead) const;
+	AHabershamZombie* FirstHit(const TArray<AHabershamZombie*>& All, const FVector& From, const FVector& Dir, double Far, double Fat, FVector& OutAt, int32& OutLimb) const;
 	bool LayDown(AHabershamZombie* Z);
 	void StandForZombies();
 	void Heal(float DeltaSeconds);
@@ -692,7 +692,14 @@ private:
 	bool TakePickup();
 	void WeaponShot(int32 Kind, const FVector& From, const TArray<FVector>& Dirs);
 	void WeaponBlow(int32 Kind);
-	void ZombieHurtBy(AHabershamZombie* Z, float Amount, const FVector& From, bool bHeavy, bool bHead);
+	void ZombieHurtBy(AHabershamZombie* Z, const struct FZombieBlow& B);
+	/** For the shot list: "die": each of a row of ten dies its own way, "after" seconds before the picture. */
+	void PoseDeaths(const TSharedPtr<FJsonObject>& Shot);
+	double ShotAfter = -1.0;
+	int32 ShotDied = -1;
+	void KeepPiece(class AHabershamPiece* P);
+	UPROPERTY()
+	TArray<TObjectPtr<class AHabershamPiece>> Pieces;
 	void TickBody();
 	void TickWeapons(float DeltaSeconds);
 	void PoseWeapon(const TSharedPtr<FJsonObject>& Shot);
