@@ -82,7 +82,7 @@ void AHabersham4DGameMode::SetReflection(int32 Record)
 
 void AHabersham4DGameMode::TickMirrors(float DeltaSeconds)
 {
-	if (!Reflection || !IsWalkingOrFree() || CamViewing >= 0)
+	if (!Reflection || !IsWalkingOrFree() || CamViewing >= 0 || bZombies)
 	{
 		SetReflection(-1);
 		return;

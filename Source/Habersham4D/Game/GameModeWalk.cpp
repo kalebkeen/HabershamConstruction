@@ -6,6 +6,7 @@
 #include "Sim/SiteGround.h"
 #include "Pawns/OrbitPawn.h"
 #include "Pawns/WalkPawn.h"
+#include "Pawns/Bodycam.h"
 #include "Game/HabershamPlayerController.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
@@ -162,6 +163,7 @@ void AHabersham4DGameMode::BuildCollision()
 	Reg->BuildCollision(Collide);
 	Ground->BuildCollision();
 	bDoorCollisionDirty = true;
+	BuildZombieGlass();
 	SettleCarts();   // parked carts sit on what is built today
 }
 
@@ -263,6 +265,6 @@ void AHabersham4DGameMode::ApplyLighting()
 		PS.BlueCorrection = Curve * 0.6f;
 	}
 	Walker->Flashlight->SetIntensityUnits(ELightUnits::Candelas);
-	Walker->Flashlight->SetIntensity(1.2f * FlashCandela * LightScale);
+	Walker->Flashlight->SetIntensity(1.2f * FlashCandela * LightScale * (Bodycam && Bodycam->IsOn() ? UHabershamBodycam::Brighter : 1.0f));
 	Reg->SetFixturesLit((Walking >= 0 || bRoaming || OutsideLightsOn()) && bLightsOn);
 }

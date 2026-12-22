@@ -183,6 +183,8 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("steps")) { TestSteps(); }
 	else if (TestName == TEXT("radios")) { TestRadios(); }
 	else if (TestName == TEXT("plans")) { TestPlans(); }
+	else if (TestName == TEXT("bodycam")) { TestBodycam(); }
+	else if (TestName == TEXT("zombies") || TestName == TEXT("zombiedoors")) { TestZombies(); }
 	else if (!TestName.IsEmpty())
 	{
 		UE_LOG(LogHabersham, Error, TEXT("Unknown test '%s' (smoke, freecam or grades)"), *TestName);
@@ -823,11 +825,18 @@ void AHabersham4DGameMode::TickShotList()
 			S->TryGetNumberField(TEXT("fire_minutes"), More);
 			Weather->SkipFire(More);
 		}
+		// "zombies": true turns the mode on; "zombie": [meters ahead, meters to the right, moment], "zombie_does": "run".
+		bool bZ = false;
+		S->TryGetBoolField(TEXT("zombies"), bZ);
+		SetZombieMode(false);
+		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); }
+		ToastText.Empty();
 		ShotPhase = 2;
 		break;
 	}
 	case 2:   // let Lumen and the sky settle and the shaders compile, then shoot
 		if (++ShotFramesWaited < 90 || (GShaderCompilingManager && GShaderCompilingManager->IsCompiling() && ShotFramesWaited < 3000)) { break; }
+		if (bZombies) { UE_LOG(LogHabersham, Display, TEXT("shot %s: %s"), *Name, *ZombieLine()); }
 		IFileManager::Get().Delete(*Png, false, true, true);
 		FScreenshotRequest::RequestScreenshot(Png, true, false);
 		ShotPhase = 3;

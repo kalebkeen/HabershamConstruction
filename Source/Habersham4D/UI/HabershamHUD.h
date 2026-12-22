@@ -22,4 +22,5 @@ private:
 	TSharedPtr<SHabershamPanels> Panels;
 	TSharedPtr<SHabershamTools> Tools;
 	TSharedPtr<class SHabershamClipboard> Clipboard;
+	TSharedPtr<class SHabershamZombieOverlay> Zombies;
 };

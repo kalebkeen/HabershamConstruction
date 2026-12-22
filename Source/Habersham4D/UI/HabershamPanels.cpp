@@ -464,6 +464,8 @@ TSharedRef<SWidget> SHabershamPanels::ConditionsPanel()
 		[ Check(TEXT("Footstep sounds when walking (Y)"), [Gm]() { return Gm() && Gm()->bFootsteps; }, [Gm](bool B) { if (Gm()) { Gm()->SetFootsteps(B); } }) ]
 		+ SVerticalBox::Slot().AutoHeight()
 		[ Check(TEXT("Workers' radios in the units (M)"), [Gm]() { return Gm() && Gm()->bRadios; }, [Gm](bool B) { if (Gm()) { Gm()->SetRadios(B); } }) ]
+		+ SVerticalBox::Slot().AutoHeight()
+		[ Check(TEXT("Zombie mode (bodycam view)"), [Gm]() { return Gm() && Gm()->bZombies; }, [Gm](bool B) { if (Gm()) { Gm()->SetZombieMode(B); } }) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 		[
 			SNew(SHorizontalBox)

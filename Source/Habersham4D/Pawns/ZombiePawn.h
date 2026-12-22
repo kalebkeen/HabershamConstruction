@@ -1,0 +1,117 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "ZombiePawn.generated.h"
+
+class FZombiePaths;
+class UAnimSequence;
+class UHabershamSequenceAnim;
+class USoundBase;
+class USoundAttenuation;
+
+/** What the zombies know about you this frame (Unreal centimeters). */
+struct FZombiePrey
+{
+	bool bThere = false;        // on foot and alive
+	FVector Feet = FVector::ZeroVector;
+	FVector Eye = FVector::ZeroVector;
+	double Speed = 0.0;         // cm/s: running is heard farther than walking
+};
+
+/**
+ * One zombie: wanders, notices you by sight or by sound, runs you down and strikes. It is moved by the same
+ * character movement as the walker, on the same walk collision; the way comes from FZombiePaths. The body is any
+ * skeletal mesh on the UE5 mannequin's bones (Habersham4D.ini or -zombie=), so models can be swapped freely.
+ */
+UCLASS()
+class HABERSHAM4D_API AHabershamZombie : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	enum class EMood : uint8 { Idle, Wander, Notice, Chase, Attack, Break };
+
+	static constexpr double WanderSpeed = 60.0;
+	static constexpr double ChaseSpeed = 240.0;    // faster than your walk (150), slower than your run (340)
+	static constexpr double Reach = 135.0;         // starts a strike this close
+	static constexpr double HitReach = 165.0;      // and it lands if you are still this close
+	static constexpr double SeeRange = 3000.0;
+	static constexpr float Damage = 25.0f;
+	static constexpr int32 DoorBlows = 3;
+
+	AHabershamZombie();
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** The body, the animations and the sounds. False without a model or the animation packs. */
+	bool Dress(const FString& MeshPath);
+	void PlaceAt(const FVector& Feet, double YawDeg);
+	FVector Feet() const;
+	/** Held still in one moment of an animation (walk, run, attack, idle), for pictures. */
+	void Pose(const FString& What, double At);
+	static const TCHAR* MoodName(EMood M);
+
+	EMood Mood = EMood::Idle;
+	FZombiePaths* Paths = nullptr;
+	FZombiePrey Prey;
+	/** A strike landed. */
+	TFunction<void()> OnHit;
+	/** The closed door in the way when walking from A toward B, or -1. */
+	TFunction<int32(const FVector& A, const FVector& B)> DoorAhead;
+	/** It has beaten this door open. */
+	TFunction<void(int32)> OnDoorBroken;
+
+	bool SeesPrey() const { return bSees; }
+	bool HasWay() const { return Way.Num() > 0; }
+	int32 Strikes = 0, Hits = 0, Unstuck = 0;
+
+private:
+	struct FStrike { UAnimSequence* Seq = nullptr; float HitAt = 0.0f, Until = 0.0f, Rate = 1.0f; };
+	void Go(EMood M);
+	void Look(float Dt);
+	void Think(float Dt);
+	bool Follow(float Dt, double Speed);
+	void Turn(const FVector& Toward, float Dt, float DegPerSec);
+	void FindWay(float Dt);
+	void PickWander();
+	void Say(USoundBase* S, float Volume, float Pitch = 1.0f);
+	double Gap() const;
+	static double RootForward(const UAnimSequence* Seq, float At);
+
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> Kept;       // animations and sounds
+	UPROPERTY()
+	TObjectPtr<USoundAttenuation> Far;
+	UHabershamSequenceAnim* Anim() const;
+	UAnimSequence* Load(const TCHAR* Path);
+	USoundBase* LoadSound(const TCHAR* Path);
+	UAnimSequence* IdleSeq = nullptr;
+	UAnimSequence* WalkSeq = nullptr;
+	UAnimSequence* RunSeq = nullptr;
+	UAnimSequence* ScreamSeq = nullptr;
+	TArray<FStrike> StrikeList;
+	TArray<USoundBase*> Moans;
+	TArray<USoundBase*> Growls;
+	USoundBase* ScreamSound = nullptr;
+
+	TArray<FVector> Way;
+	int32 WayAt = 0;
+	bool bAsked = false;
+	bool bToward = false;
+	double AskIn = 0.0;
+	double InMood = 0.0;
+	double Unseen = 0.0;
+	double LookIn = 0.0;
+	double MoanIn = 3.0;
+	double Rest = 0.0;
+	bool bSees = false, bHears = false, bTouches = false;
+	int32 Strike = -1;
+	bool bStruck = false;
+	int32 Door = -1, Blows = 0;
+	FVector DoorSpot = FVector::ZeroVector;
+	FVector StuckAt = FVector::ZeroVector;
+	double StuckFor = 0.0;
+	int32 StuckCount = 0;
+	double Facing = 0.0;
+	bool bPosed = false;
+};

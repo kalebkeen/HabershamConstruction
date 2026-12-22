@@ -571,6 +571,7 @@ void AHabersham4DGameMode::StartView()
 	}
 	bDirty = true;
 	OpenPlansArg();
+	if (FParse::Param(FCommandLine::Get(), TEXT("zombies"))) { SetZombieMode(true); }
 }
 
 AHabershamOrbitPawn* AHabersham4DGameMode::OrbitPawn() const
@@ -729,6 +730,7 @@ void AHabersham4DGameMode::Tick(float DeltaSeconds)
 	TickLights(DeltaSeconds);
 	TickWeather(DeltaSeconds);
 	TickColors(DeltaSeconds);
+	TickZombies(DeltaSeconds);
 	TickMirrors(DeltaSeconds);
 	TickCameras(DeltaSeconds);
 	TickBugStatus(DeltaSeconds);

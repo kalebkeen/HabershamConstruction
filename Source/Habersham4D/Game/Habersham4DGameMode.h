@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Data/ScheduleStore.h"
 #include "Sim/FourD.h"
+#include "Sim/ZombiePaths.h"
 #include "Async/Future.h"
 #include "Habersham4DGameMode.generated.h"
 
@@ -11,6 +12,8 @@ class AHabershamElements;
 class AHabershamGround;
 class AHabershamOrbitPawn;
 class AHabershamWalkPawn;
+class AHabershamZombie;
+class UHabershamBodycam;
 class AHabershamCartPawn;
 class AHabershamPlayerController;
 class ADirectionalLight;
@@ -279,6 +282,14 @@ public:
 	/** The sheets for an element, or for the ground at a point (Record -1), most useful first. */
 	TArray<int32> PlansFor(int32 Record, const FVector& At, FString* OutNote = nullptr) const;
 
+	/** Zombie mode (GameModeZombies.cpp): the bodycam view and a zombie that hunts you. Off at every start, not remembered. */
+	bool bZombies = false;
+	void SetZombieMode(bool bOn);
+	bool OnFootForZombies() const;        // the mode is on and you are walking, not flying, driving or at a camera
+	float PlayerHealth = 100.0f;
+	float ZombieHurt = 0.0f;              // 1 when just struck, fading
+	float ZombieFade = 0.0f;              // black screen after it got you
+
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
 	int32 MirrorActive = -1;
 	bool bMirrors = true;                 // -nomirrors turns them off
@@ -525,6 +536,33 @@ private:
 	void PlanKeys(AHabershamPlayerController* PC);
 	void OpenPlansArg();
 	FString PlansLine() const;            // for the info panel
+
+	// zombie mode (GameModeZombies.cpp)
+	UPROPERTY()
+	TObjectPtr<UHabershamBodycam> Bodycam;
+	UPROPERTY()
+	TObjectPtr<AHabershamZombie> Zombie;
+	FZombiePaths ZombiePaths;
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> ZombieGlass;   // glass doors that do not open: in a zombie's way only
+	void BuildZombieGlass();
+	bool bZombiePlacing = false;          // looking for a place to put it
+	bool bZombieLooking = false;
+	double ZombieWait = 0.0;
+	FVector ZombieSpot = FVector::ZeroVector;
+	double SinceBlow = 0.0;
+	double DeadFor = -1.0;
+	int32 ZombieBlows = 0;
+	int32 ZombieDeaths = 0;
+	FString ZombieModel() const;
+	void TickZombies(float DeltaSeconds);
+	void PlaceZombie(float DeltaSeconds);
+	void ZombieBlow();
+	FString ZombieLine() const;
+	int32 ClosedDoorBetween(const FVector& A, const FVector& B) const;
+	void PoseZombie(const TSharedPtr<FJsonObject>& Shot);
+	void TestBodycam();
+	void TestZombies();
 
 	void TestPlans();
 	void TestMirrors();

@@ -45,7 +45,12 @@ public:
 	void SetFeetPosition(const FVector& Feet);
 	FVector EyePosition() const;
 	FVector LookVector() const;
-	double VerticalFov() const { return 72.0; }
+	double VerticalFov() const;
+	/** Zombie mode's bodycam (Pawns/Bodycam.h): moves the camera itself while it is on. Horizontal field of view, or 0. */
+	double BodycamFov = 0.0;
+	double EyeAboveCenter() const;          // cm
+	/** Puts the camera back on the head, looking where the walker looks. */
+	void ResetCamera();
 
 	double Yaw = 0.0;
 	double Pitch = 0.0;
@@ -60,6 +65,8 @@ public:
 	TFunction<void(bool)> OnModeChanged;
 	/** A foot comes down while walking on something (true when hurrying). */
 	TFunction<void(bool)> OnStep;
+	/** F switched the flashlight. */
+	TFunction<void(bool)> OnFlashlight;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Camera;
@@ -70,6 +77,7 @@ public:
 private:
 	void ApplyLook();
 	void TickStride(bool bHurry);
+	double Aspect = 16.0 / 9.0;
 	int32 SnapTries = 0;
 	FVector StrideFrom = FVector::ZeroVector;   // feet at the last tick
 	double Stride = 0.0;                        // meters walked since the last step

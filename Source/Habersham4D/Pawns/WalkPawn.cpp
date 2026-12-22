@@ -152,7 +152,20 @@ void AHabershamWalkPawn::ApplyLook()
 {
 	const FVector Flat = HabershamCoords::DirToUE(FVector(-FMath::Sin(Yaw), 0.0, -FMath::Cos(Yaw)));
 	SetActorRotation(FRotator(0.0, Flat.Rotation().Yaw, 0.0));
-	Camera->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(Pitch), 0.0, 0.0));
+	if (BodycamFov <= 0.0) { Camera->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(Pitch), 0.0, 0.0)); }
+}
+
+double AHabershamWalkPawn::EyeAboveCenter() const { return (Eye - Half) * 100.0; }
+
+double AHabershamWalkPawn::VerticalFov() const
+{
+	return BodycamFov > 0.0 ? FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(BodycamFov * 0.5)) / Aspect)) : 72.0;
+}
+
+void AHabershamWalkPawn::ResetCamera()
+{
+	Camera->SetRelativeLocation(FVector(0.0, 0.0, EyeAboveCenter()));
+	ApplyLook();
 }
 
 void AHabershamWalkPawn::Tick(float DeltaSeconds)
@@ -175,6 +188,7 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 	PC->GetViewportSize(Vx, Vy);
 	if (Vx > 0 && Vy > 0)
 	{
+		Aspect = (double)Vx / Vy;
 		Camera->SetFieldOfView((float)FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VerticalFov() * 0.5)) * Vx / Vy)));
 	}
 
@@ -222,6 +236,7 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 	if (Pressed(EKeys::F))
 	{
 		Flashlight->SetVisibility(!Flashlight->IsVisible());
+		if (OnFlashlight) { OnFlashlight(Flashlight->IsVisible()); }
 	}
 
 	FVector2D In = FVector2D::ZeroVector;

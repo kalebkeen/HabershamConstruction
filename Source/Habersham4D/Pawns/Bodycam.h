@@ -1,0 +1,88 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Bodycam.generated.h"
+
+class AHabershamWalkPawn;
+class APostProcessVolume;
+class UAnimSequence;
+class UCameraShakeBase;
+class UMaterialInterface;
+class USkeletalMeshComponent;
+class USoundBase;
+class UStaticMeshComponent;
+
+/**
+ * The bodycam look of zombie mode, put on the walker: a camera that trails and leans, shakes with each step, looks
+ * through a curved lens, and shows two arms with a flashlight. The values and the assets are the Zombie Survival Bodycam
+ * Kit's (Content/FirstPersonHorrorKit, a Fab pack that is not in the GitHub repository). The walker stays the same body, so
+ * doors, stairs, dates and everything else keep working. What is missing from the pack is simply left out.
+ */
+UCLASS()
+class HABERSHAM4D_API UHabershamBodycam : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UHabershamBodycam();
+	/** Loads the pack's assets and makes the arms. Call once; costs nothing until then. */
+	void Load();
+	void SetOn(bool bInOn, APostProcessVolume* Post);
+	bool IsOn() const { return bOn; }
+	virtual void TickComponent(float DeltaSeconds, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	/** Struck: the camera is thrown about. */
+	void Jolt();
+	/** The flashlight was switched. */
+	void Click(bool bLit);
+
+	bool HasArms() const;
+	bool HasLens() const { return Lens != nullptr; }
+	int32 NumShakes() const { return (IdleShake ? 1 : 0) + (WalkShake ? 1 : 0) + (RunShake ? 1 : 0) + (HitShake ? 1 : 0); }
+	USkeletalMeshComponent* ArmsMesh() const { return Arms; }
+
+	static constexpr double StillFov = 87.0;    // degrees, horizontal
+	static constexpr double RunFov = 90.0;
+	static constexpr float Brighter = 5.0f;    // than the plain flashlight, whose cone is wider and has no pattern
+
+private:
+	AHabershamWalkPawn* Walker() const;
+	class UHabershamSequenceAnim* ArmsAnim() const;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMeshComponent> Arms;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Torch;
+	UPROPERTY()
+	TObjectPtr<class UPointLightComponent> Spill;   // what comes back from the beam onto the hands
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> Lens;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> Beam;
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> ArmsIdle;
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> ArmsWalk;
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> ArmsRun;
+	UPROPERTY()
+	TSubclassOf<UCameraShakeBase> IdleShake;
+	UPROPERTY()
+	TSubclassOf<UCameraShakeBase> WalkShake;
+	UPROPERTY()
+	TSubclassOf<UCameraShakeBase> RunShake;
+	UPROPERTY()
+	TSubclassOf<UCameraShakeBase> HitShake;
+	UPROPERTY()
+	TObjectPtr<USoundBase> ClickOn;
+	UPROPERTY()
+	TObjectPtr<USoundBase> ClickOff;
+
+	bool bLoaded = false;
+	bool bOn = false;
+	bool bFresh = false;            // just switched on or moved elsewhere: no trailing in from there
+	FVector Eye = FVector::ZeroVector;
+	FQuat View = FQuat::Identity;
+	double Lean = 0.0;
+	double Fov = StillFov;
+};

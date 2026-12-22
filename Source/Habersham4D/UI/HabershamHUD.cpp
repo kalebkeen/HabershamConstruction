@@ -2,6 +2,7 @@
 #include "UI/HabershamPanels.h"
 #include "UI/HabershamTools.h"
 #include "UI/HabershamClipboard.h"
+#include "UI/HabershamZombieOverlay.h"
 #include "Game/Habersham4DGameMode.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -23,6 +24,8 @@ void AHabershamHUD::Tick(float DeltaSeconds)
 	{
 		Panels = SNew(SHabershamPanels).GameMode(GM);
 		GEngine->GameViewport->AddViewportWidgetContent(Panels.ToSharedRef(), 10);
+		Zombies = SNew(SHabershamZombieOverlay).GameMode(GM);
+		GEngine->GameViewport->AddViewportWidgetContent(Zombies.ToSharedRef(), 5);   // under the panels
 		Tools = SNew(SHabershamTools).GameMode(GM);
 		Tools->SetVisibility(EVisibility::SelfHitTestInvisible);   // clicks pass through to the panels and the view
 		GEngine->GameViewport->AddViewportWidgetContent(Tools.ToSharedRef(), 11);
@@ -37,10 +40,12 @@ void AHabershamHUD::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(Panels.ToSharedRef());
 		if (Tools.IsValid()) { GEngine->GameViewport->RemoveViewportWidgetContent(Tools.ToSharedRef()); }
+		if (Zombies.IsValid()) { GEngine->GameViewport->RemoveViewportWidgetContent(Zombies.ToSharedRef()); }
 		if (Clipboard.IsValid()) { GEngine->GameViewport->RemoveViewportWidgetContent(Clipboard.ToSharedRef()); }
 	}
 	Panels.Reset();
 	Tools.Reset();
 	Clipboard.Reset();
+	Zombies.Reset();
 	Super::EndPlay(Reason);
 }
