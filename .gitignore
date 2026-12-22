@@ -30,3 +30,7 @@ PlanSheets/
 Content/ZombieAnimationPack/
 Content/Weapons_Free/
 Content/InfectedNPCSampler/
+# Our own zombie models. Kept out for now: SKEL_Zombie is a copy of Epic's mannequin skeleton from the pack above.
+Content/Zombies/
+# Zombie Survival Bodycam Kit (Fab): the bodycam look and sounds. Not ours to republish.
+Content/FirstPersonHorrorKit/
