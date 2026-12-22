@@ -61,7 +61,7 @@ FString AHabersham4DGameMode::ClockText(double HourLocal)
 
 void AHabersham4DGameMode::SetHour(double NewHour)
 {
-	if (IsTimeHeld()) { return; }
+	if (IsNight()) { return; }
 	Hour = FMath::Fmod(NewHour + 48.0, 24.0);
 	bSunClock = true;
 	bEvening = false;
@@ -70,7 +70,7 @@ void AHabersham4DGameMode::SetHour(double NewHour)
 
 void AHabersham4DGameMode::UseStandardLight()
 {
-	if (IsTimeHeld()) { return; }
+	if (IsNight()) { return; }
 	bSunClock = false;
 	bLightDirty = true;
 }

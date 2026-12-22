@@ -2,6 +2,8 @@
 // kitchen counters that stand on the current date, on material deliveries, by the golf carts, and a few on the ground near
 // where you start; other places every time. The models are the Weapons FREE pack's (ASSET_SOURCES.md): without it there are none.
 // Left button fires or swings, right aims, R reloads, E takes, 1 is the flashlight, 2 to 9 and the wheel are the weapons.
+// A gun comes with all the ammo you can carry for it. One in ten zombies leaves ammo or a health kit. Those, and any ammo for a
+// gun you have, you take up by walking over them.
 #include "Game/Habersham4DGameMode.h"
 #include "Habersham4D.h"
 #include "Data/HabershamCoords.h"
@@ -29,6 +31,9 @@ namespace
 {
 	constexpr double TakeReach = 240.0;       // cm from the eye
 	constexpr int32 MaxBodies = 4;
+	constexpr double WalkReach = 61.0;        // 2 ft: taken up by walking over it
+	constexpr float DropChance = 0.10f;
+	constexpr float KitHealth = 40.0f;
 
 	/** Something to find: mostly ammo. */
 	void PickKind(int32& Kind, bool& bAmmo)
@@ -53,6 +58,17 @@ void AHabersham4DGameMode::DropSomething(const FVector& At)
 	bool bAmmo = false;
 	PickKind(Kind, bAmmo);
 	AddPickup(Kind, bAmmo, At);
+}
+
+/** One in ten leaves something: a health kit, or ammo for a gun you carry. */
+bool AHabersham4DGameMode::DropFrom(const FVector& At)
+{
+	if (!Arsenal || !Arsenal->IsLoaded() || FMath::FRand() >= DropChance) { return false; }
+	TArray<int32> Guns;
+	for (int32 K = UHabershamWeapons::Revolver; K < UHabershamWeapons::Num; ++K) { if (Arsenal->Has(K)) { Guns.Add(K); } }
+	const bool bHealth = Guns.Num() == 0 || FMath::RandBool();
+	AddPickup(bHealth ? HealthKind : Guns[FMath::RandHelper(Guns.Num())], !bHealth, At);
+	return true;
 }
 
 /** Zombie mode went on: the weapons come out, with only a knife. */
@@ -92,7 +108,7 @@ void AHabersham4DGameMode::ClearWeapons()
 
 void AHabersham4DGameMode::ClearPickups()
 {
-	for (FPickup& P : Pickups) { P.Box = -1; HidePickup(P); }
+	for (FPickup& P : Pickups) { P.Boxes.Empty(); HidePickup(P); }
 	Pickups.Empty();
 	PickupAimed = -1;
 	if (AmmoBoxes) { AmmoBoxes->ClearInstances(); }
@@ -103,8 +119,8 @@ void AHabersham4DGameMode::HidePickup(FPickup& P)
 {
 	for (const TWeakObjectPtr<UStaticMeshComponent>& C : P.Meshes) { if (C.IsValid()) { C->DestroyComponent(); } }
 	P.Meshes.Empty();
-	if (P.Box >= 0 && AmmoBoxes) { AmmoBoxes->UpdateInstanceTransform(P.Box, FTransform(FQuat::Identity, P.At, FVector::ZeroVector), true, true, true); }
-	P.Box = -1;
+	for (const int32 B : P.Boxes) { if (AmmoBoxes) { AmmoBoxes->UpdateInstanceTransform(B, FTransform(FQuat::Identity, P.At, FVector::ZeroVector), true, true, true); } }
+	P.Boxes.Empty();
 }
 
 /** The floor as drawn: outdoors the paving has a thickness the collision leaves out. */
@@ -125,7 +141,7 @@ void AHabersham4DGameMode::AddPickup(int32 Kind, bool bAmmo, const FVector& Wher
 	P.Kind = Kind;
 	P.bAmmo = bAmmo;
 	P.At = At;
-	const FWeaponSpec& S = UHabershamWeapons::Spec(Kind);
+	const FWeaponSpec& S = UHabershamWeapons::Spec(P.IsHealth() ? 0 : Kind);
 	const FQuat Round = FRotator(0.0, FMath::FRandRange(0.0, 360.0), 0.0).Quaternion();
 	// Each its own component: the pack's material cannot be drawn instanced.
 	auto Put = [&](UStaticMesh* M, const FTransform& X)
@@ -141,7 +157,7 @@ void AHabersham4DGameMode::AddPickup(int32 Kind, bool bAmmo, const FVector& Wher
 		C->SetWorldTransform(X);
 		P.Meshes.Add(C);
 	};
-	if (bAmmo && (Kind == UHabershamWeapons::Shotgun || Kind == UHabershamWeapons::Sniper))
+	if (P.IsHealth() || (bAmmo && (Kind == UHabershamWeapons::Shotgun || Kind == UHabershamWeapons::Sniper)))
 	{
 		if (!AmmoBoxes)
 		{
@@ -155,9 +171,19 @@ void AHabersham4DGameMode::AddPickup(int32 Kind, bool bAmmo, const FVector& Wher
 			AmmoBoxes->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			AmmoBoxes->RegisterComponent();
 		}
-		P.Box = AmmoBoxes->AddInstance(FTransform(Round, At + FVector(0, 0, 3.0), FVector(0.13, 0.08, 0.06)), true);
-		const FLinearColor Paint = Kind == UHabershamWeapons::Shotgun ? FLinearColor(0.45f, 0.03f, 0.02f) : FLinearColor(0.05f, 0.16f, 0.06f);
-		AmmoBoxes->SetCustomData(P.Box, TArray<float>{ Paint.R, Paint.G, Paint.B, 0.0f }, true);
+		auto Box = [&](double Up, const FVector& Size, const FLinearColor& Paint)
+		{
+			const int32 B = AmmoBoxes->AddInstance(FTransform(Round, At + FVector(0, 0, Up), Size / 100.0), true);
+			AmmoBoxes->SetCustomData(B, TArray<float>{ Paint.R, Paint.G, Paint.B, 0.0f }, true);
+			P.Boxes.Add(B);
+		};
+		if (P.IsHealth())      // a white case with a red cross on the lid
+		{
+			Box(5.5, FVector(30, 21, 11), FLinearColor(0.80f, 0.80f, 0.78f));
+			Box(11.1, FVector(13, 4.5, 0.6), FLinearColor(0.62f, 0.01f, 0.01f));
+			Box(11.1, FVector(4.5, 13, 0.6), FLinearColor(0.62f, 0.01f, 0.01f));
+		}
+		else { Box(3.0, FVector(13, 8, 6), Kind == UHabershamWeapons::Shotgun ? FLinearColor(0.45f, 0.03f, 0.02f) : FLinearColor(0.05f, 0.16f, 0.06f)); }
 	}
 	else if (bAmmo && Kind == UHabershamWeapons::Revolver) { Put(Arsenal->PartOf(Kind), FTransform(Round * FRotator(90.0, 0.0, 0.0).Quaternion(), At + FVector(0, 0, 3.6), FVector(0.95))); }
 	else if (bAmmo) { Put(Arsenal->PartOf(Kind), FTransform(Round * FRotator(0.0, 0.0, 90.0).Quaternion(), At + FVector(0, 0, 1.6), FVector(0.65))); }
@@ -278,26 +304,61 @@ int32 AHabersham4DGameMode::FindPickup() const
 bool AHabersham4DGameMode::TakePickup()
 {
 	if (!OnFootForZombies() || !Pickups.IsValidIndex(PickupAimed) || Pickups[PickupAimed].bTaken) { return false; }
-	FPickup& P = Pickups[PickupAimed];
-	const FWeaponSpec& S = UHabershamWeapons::Spec(P.Kind);
-	if (P.bAmmo) 
+	TakeUp(Pickups[PickupAimed], true);
+	return true;
+}
+
+/** Takes it, if there is any use for it. Asked for with E it tells why not. */
+bool AHabersham4DGameMode::TakeUp(FPickup& P, bool bAsked)
+{
+	FString Why;
+	if (P.IsHealth())
 	{
-		Arsenal->AddAmmo(P.Kind, S.Magazine);
-		ShowToast(FString::Printf(TEXT("%d %s%s"), S.Magazine, S.AmmoName, Arsenal->Has(P.Kind) ? TEXT("") : *FString::Printf(TEXT(" (no %s yet)"), S.Name)));
+		if (PlayerHealth >= 100.0f) { Why = TEXT("You are not hurt"); }
+		else
+		{
+			PlayerHealth = FMath::Min(100.0f, PlayerHealth + KitHealth);
+			ShowToast(TEXT("Health"));
+		}
 	}
-	else if (Arsenal->Has(P.Kind) && !S.bGun) { ShowToast(FString::Printf(TEXT("You already have a %s"), S.Name)); return true; }
 	else
 	{
-		const bool bNew = !Arsenal->Has(P.Kind);
-		Arsenal->Give(P.Kind);
-		if (bNew) { Arsenal->Take(P.Kind); }
-		ShowToast(bNew ? FString::Printf(TEXT("You have the %s   (key %d)"), S.Name, P.Kind + 2) : FString::Printf(TEXT("%d %s out of it"), S.Magazine, S.AmmoName));
+		const FWeaponSpec& S = UHabershamWeapons::Spec(P.Kind);
+		const bool bHas = Arsenal->Has(P.Kind);
+		if (P.bAmmo && !bHas) { Why = FString::Printf(TEXT("You have no %s yet, and it comes with its own ammo"), S.Name); }
+		else if (bHas && !S.bGun) { Why = FString::Printf(TEXT("You already have a %s"), S.Name); }
+		else if (bHas && Arsenal->Room(P.Kind) == 0) { Why = FString::Printf(TEXT("You cannot carry more %s"), S.AmmoName); }
+		else if (bHas) { ShowToast(FString::Printf(TEXT("%d %s"), Arsenal->AddAmmo(P.Kind, P.bAmmo ? S.Pack : S.Full), S.AmmoName)); }
+		else
+		{
+			Arsenal->Give(P.Kind);
+			Arsenal->Take(P.Kind);
+			ShowToast(S.bGun ? FString::Printf(TEXT("You have the %s and %d %s   (key %d)"), S.Name, S.Full, S.AmmoName, P.Kind + 2) : FString::Printf(TEXT("You have the %s   (key %d)"), S.Name, P.Kind + 2));
+		}
+	}
+	if (!Why.IsEmpty())
+	{
+		if (bAsked) { ShowToast(Why); }
+		return false;
 	}
 	Arsenal->Say(TEXT("SW_Take"), 0.7f);
 	P.bTaken = true;
 	HidePickup(P);
 	PickupAimed = -1;
 	return true;
+}
+
+/** Health, and ammo for a gun you have: on the ground or a counter within 2 ft of you, with no wall between. */
+void AHabersham4DGameMode::WalkOver()
+{
+	const FVector Feet = HabershamCoords::ToUE(Walker->FeetPosition());
+	for (FPickup& P : Pickups)
+	{
+		if (P.bTaken || !(P.IsHealth() || P.bAmmo) || FVector::DistSquared2D(P.At, Feet) > FMath::Square(WalkReach) || P.At.Z < Feet.Z - 40.0 || P.At.Z > Feet.Z + 140.0) { continue; }
+		FHitResult H;
+		if (GetWorld()->LineTraceSingleByObjectType(H, Walker->Camera->GetComponentLocation(), P.At + FVector(0, 0, 8), FCollisionObjectQueryParams(ECC_WorldStatic)) && FVector::Dist(H.ImpactPoint, P.At) > 40.0) { continue; }
+		TakeUp(P, false);
+	}
 }
 
 void AHabersham4DGameMode::WeaponShot(int32 Kind, const FVector& From, const TArray<FVector>& Dirs)
@@ -398,14 +459,11 @@ bool AHabersham4DGameMode::LayDown(AHabershamZombie* Z)
 	if (!Z->bFell && Z->SinceDead() > 0.85)
 	{
 		Z->bFell = true;
+		DropFrom(Z->Feet());
 		if (Arsenal) { Arsenal->Say(TEXT("SW_Fall"), 0.6f * (float)FMath::GetMappedRangeValueClamped(FVector2D(300.0, 2500.0), FVector2D(1.0, 0.1), FVector::Dist(Z->Feet(), HabershamCoords::ToUE(Walker->FeetPosition())))); }
 	}
 	if (Z->SinceDead() < 2.9) { return false; }
 	Z->Freeze();
-	// Now and then it had something on it, for a gun you carry.
-	TArray<int32> Guns;
-	for (int32 K = UHabershamWeapons::Revolver; K < UHabershamWeapons::Num; ++K) { if (Arsenal && Arsenal->Has(K)) { Guns.Add(K); } }
-	if (Guns.Num() > 0 && FMath::FRand() < 0.6f) { AddPickup(Guns[FMath::RandHelper(Guns.Num())], true, Z->Feet() + Z->GetActorRightVector() * 45.0); }
 	Corpses.Add(Z);
 	if (Corpses.Num() > (InRounds() ? 2 * MaxBodies : MaxBodies)) { if (Corpses[0]) { Corpses[0]->Destroy(); } Corpses.RemoveAt(0); }
 	return true;
@@ -428,13 +486,14 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 	if (!bZombies || !Arsenal || !Arsenal->IsLoaded()) { return; }
 	const AHabershamPlayerController* PC = Controller();
 	const bool bGoes = OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold && DeadFor < 0.0 && Game.Phase != ERound::Over;
+	if (bGoes) { WalkOver(); }
 	PickupAimed = bGoes ? FindPickup() : -1;
 	if (!bGoes || !PC) { Arsenal->Aim(false); bFireHeld = false; if (Glint) { Glint->SetVisibility(false); } return; }
 	if (PickupAimed >= 0)
 	{
 		const FPickup& P = Pickups[PickupAimed];
-		const FWeaponSpec& S = UHabershamWeapons::Spec(P.Kind);
-		DoorHint = P.bAmmo ? FString::Printf(TEXT("E   take %d %s"), S.Magazine, S.AmmoName) : FString::Printf(TEXT("E   take the %s"), S.Name);
+		const FWeaponSpec& S = UHabershamWeapons::Spec(P.IsHealth() ? 0 : P.Kind);
+		DoorHint = P.IsHealth() ? TEXT("E   take the health kit") : P.bAmmo ? FString::Printf(TEXT("E   take %d %s"), S.Pack, S.AmmoName) : FString::Printf(TEXT("E   take the %s"), S.Name);
 	}
 	// A faint light over the nearest thing, so it can be found in the dark.
 	if (!Glint)
@@ -443,7 +502,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 		Glint->SetupAttachment(Reg->GetRootComponent());
 		Glint->SetMobility(EComponentMobility::Movable);
 		Glint->SetIntensityUnits(ELightUnits::Candelas);
-		Glint->SetIntensity(0.35f);
+		Glint->SetIntensity(0.8f);
 		Glint->SetAttenuationRadius(110.0f);
 		Glint->SetLightColor(FLinearColor(1.0f, 0.82f, 0.5f));
 		Glint->SetCastShadows(false);
@@ -458,7 +517,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 		if (D < NearD) { NearD = D; Near = I; }
 	}
 	Glint->SetVisibility(Near >= 0);
-	if (Near >= 0) { Glint->SetWorldLocation(Pickups[Near].At + FVector(0, 0, 45.0)); }
+	if (Near >= 0) { Glint->SetLightColor(Pickups[Near].IsHealth() ? FLinearColor(0.45f, 1.0f, 0.5f) : FLinearColor(1.0f, 0.82f, 0.5f)); Glint->SetWorldLocation(Pickups[Near].At + FVector(0, 0, 45.0)); }
 
 	// The keys. The click that takes hold of the mouse does not fire.
 	const bool bMouse = PC->IsLookCaptured() || IsTesting();
@@ -502,7 +561,7 @@ FString AHabersham4DGameMode::AmmoText() const
 
 bool AHabersham4DGameMode::IsScoped() const { return Arsenal && Arsenal->IsLoaded() && Arsenal->IsScoped(); }
 
-/** For the shot list: "weapon": "shotgun", "aim": 0 to 1, "weapon_at": the moment of a swing, or above 0 the flash; "drop": kinds laid down ahead (100 more: ammo). */
+/** For the shot list: "weapon": "shotgun", "aim": 0 to 1, "weapon_at": the moment of a swing, or above 0 the flash; "drop": kinds laid down ahead (100 more: ammo; 200: health). */
 void AHabersham4DGameMode::PoseWeapon(const TSharedPtr<FJsonObject>& Shot)
 {
 	if (!Arsenal || !Arsenal->IsLoaded()) { return; }
@@ -536,7 +595,7 @@ void AHabersham4DGameMode::PoseWeapon(const TSharedPtr<FJsonObject>& Shot)
 	for (int32 K = 0; K < A->Num(); ++K)
 	{
 		const int32 Kind = (int32)(*A)[K]->AsNumber();
-		AddPickup(Kind % 100, Kind >= 100, You + Walker->GetActorForwardVector() * (110.0 + 55.0 * (K / 4)) + Walker->GetActorRightVector() * (-75.0 + 50.0 * (K % 4)));
+		AddPickup(Kind == 200 ? HealthKind : Kind % 100, Kind >= 100 && Kind < 200, You + Walker->GetActorForwardVector() * (110.0 + 55.0 * (K / 4)) + Walker->GetActorRightVector() * (-75.0 + 50.0 * (K % 4)));
 	}
 }
 
@@ -611,7 +670,12 @@ void AHabersham4DGameMode::TestWeapons()
 		}
 		Check(bFound, TEXT("open ground to stand on"));
 		if (!bFound) { EndTest(false); return; }
-		for (int32 K = 0; K < UHabershamWeapons::Num; ++K) { if (!Arsenal->Has(K)) { Arsenal->Give(K); } if (UHabershamWeapons::Spec(K).bGun) { Arsenal->AddAmmo(K, 60); } }
+		for (int32 K = 0; K < UHabershamWeapons::Num; ++K) { if (!Arsenal->Has(K)) { Arsenal->Give(K); } }
+		for (int32 K = UHabershamWeapons::Revolver; K < UHabershamWeapons::Num; ++K)
+		{
+			const int32 All = Arsenal->InMagazine(K) + Arsenal->Spare(K);
+			Check(All == UHabershamWeapons::Spec(K).Full && All >= 25 && All <= 75 && Arsenal->AddAmmo(K, 10) == 0, FString::Printf(TEXT("the %s comes with all you can carry: %d"), UHabershamWeapons::Spec(K).Name, All));
+		}
 		Kind = 0;
 		TestStep = 3;
 		break;
@@ -695,12 +759,31 @@ void AHabersham4DGameMode::TestWeapons()
 	case 9:
 		Check(PickupAimed == Pickups.Num() - 1 && DoorHint.Contains(TEXT("shotgun shells")), FString::Printf(TEXT("the shells are offered: %s"), *DoorHint));
 		Before = Arsenal->Spare(UHabershamWeapons::Shotgun);
+		Shots = FMath::Min(UHabershamWeapons::Spec(UHabershamWeapons::Shotgun).Pack, Arsenal->Room(UHabershamWeapons::Shotgun));
 		TestTap(EKeys::E);
 		TestWait = 5;
 		TestStep = 10;
 		break;
 	case 10:
-		Check(Arsenal->Spare(UHabershamWeapons::Shotgun) == Before + 6 && PickupAimed != Pickups.Num() - 1, TEXT("E takes them"));
+		Check(Arsenal->Spare(UHabershamWeapons::Shotgun) == Before + Shots && Shots > 0 && Pickups.Last().bTaken, FString::Printf(TEXT("E takes them (%d)"), Shots));
+		{
+			// By walking over: health within 2 ft, not from farther off, and not when you are well.
+			const FVector Feet = HabershamCoords::ToUE(Walker->FeetPosition()), Off = Walker->GetActorRightVector();
+			ClearPickups();
+			AddPickup(HealthKind, false, Feet + Off * 55.0);
+			AddPickup(HealthKind, false, Feet - Off * 75.0);
+			PlayerHealth = 100.0f;
+			WalkOver();
+			Check(!Pickups[0].bTaken, TEXT("a health kit stays where it is while you are well"));
+			PlayerHealth = 30.0f;
+			WalkOver();
+			Check(Pickups[0].bTaken && !Pickups[1].bTaken && FMath::Abs(PlayerHealth - 70.0f) < 0.1f, FString::Printf(TEXT("hurt, you take it up from 55 cm, and not the one 75 cm off (health %.0f)"), PlayerHealth));
+			int32 Health = 0, Drops = 0;
+			for (int32 K = 0; K < 3000; ++K) { if (DropFrom(Feet + Off * 500.0)) { ++Drops; Health += Pickups.Last().IsHealth() ? 1 : 0; } }
+			Check(Drops > 230 && Drops < 370 && Health > Drops / 3 && Health < Drops * 2 / 3, FString::Printf(TEXT("%d of 3000 zombies leave something, %d of them health"), Drops, Health));
+			ClearPickups();
+			PlayerHealth = 100.0f;
+		}
 		TestTap(EKeys::Nine);
 		TestKey(EKeys::RightMouseButton, true);
 		TestWait = 90;

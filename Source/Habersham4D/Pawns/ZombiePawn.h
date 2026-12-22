@@ -9,6 +9,8 @@ class UAnimSequence;
 class UHabershamSequenceAnim;
 class USoundBase;
 class USoundAttenuation;
+class USoundConcurrency;
+class UAudioComponent;
 
 /** What the zombies know about you this frame (Unreal centimeters). */
 struct FZombiePrey
@@ -83,6 +85,13 @@ public:
 	/** It has beaten this door open. */
 	TFunction<void(int32)> OnDoorBroken;
 
+	/** Shared by all of them: only so many moan at once, the nearest. */
+	USoundConcurrency* Together = nullptr;
+	const TArray<USoundBase*>* StepSounds = nullptr;     // or none
+	/** Moans now (0, 1 or 2), for the test. */
+	void Moan(int32 Which);
+	float MuffledNow() const { return Muffled; }
+	void Hear(float Dt);
 	bool SeesPrey() const { return bSees; }
 	bool HasWay() const { return Way.Num() > 0; }
 	int32 Strikes = 0, Hits = 0, Unstuck = 0;
@@ -101,6 +110,11 @@ private:
 	double Gap() const;
 	static double RootForward(const UAnimSequence* Seq, float At);
 
+	// Its voice: one mouth, a pitch of its own, and quieter and duller through walls and floors.
+	TWeakObjectPtr<UAudioComponent> Voice;
+	float VoicePitch = 1.0f, VoiceVolume = 1.0f;
+	float Muffled = 0.0f, MuffleTo = 0.0f;  // 0 in the open, 1 behind walls
+	double HearIn = 0.0, Walked = 0.0;
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> Kept;       // animations and sounds
 	UPROPERTY()
@@ -125,6 +139,8 @@ private:
 
 	const FZombiePaths::FField* Field = nullptr;
 	double RunSpeed = ChaseSpeed;
+	static constexpr double HurrySpeed = 430.0;   // one of a crowd while you are far off
+	static constexpr double HurryFrom = 1300.0;
 	TArray<FVector> Way;
 	int32 WayAt = 0;
 	bool bAsked = false;

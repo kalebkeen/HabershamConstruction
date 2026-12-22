@@ -28,6 +28,8 @@ struct FWeaponSpec
 	bool bOneHand;
 	bool bAuto;
 	int32 Magazine;
+	int32 Full;                     // rounds it comes with, and the most you carry for it
+	int32 Pack;                     // rounds in what lies about or is dropped
 	int32 Pellets;
 	float Damage;                   // of one pellet or one blow, out of a zombie's 100
 	float HeadTimes;
@@ -66,11 +68,15 @@ public:
 
 	// What you carry.
 	bool Has(int32 Kind) const { return Kind == None || (Kind >= 0 && Kind < Num && bHave[Kind]); }
+	/** With all the ammo you can carry for it; one you have is filled up again. */
 	void Give(int32 Kind);
 	int32 Held() const { return Now; }
 	int32 InMagazine(int32 Kind) const { return Loaded[Kind]; }
 	int32 Spare(int32 Kind) const { return Reserve[Kind]; }
-	void AddAmmo(int32 Kind, int32 Count) { Reserve[Kind] += Count; }
+	/** Room for this many more rounds. */
+	int32 Room(int32 Kind) const { return FMath::Max(0, Spec(Kind).Full - Loaded[Kind] - Reserve[Kind]); }
+	/** As many as there is room for; how many that was. */
+	int32 AddAmmo(int32 Kind, int32 Count) { const int32 N = FMath::Min(Count, Room(Kind)); Reserve[Kind] += N; return N; }
 	UStaticMesh* MeshOf(int32 Kind) const { return Meshes[Kind]; }
 	UStaticMesh* PartOf(int32 Kind) const { return Parts[Kind]; }
 

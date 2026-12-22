@@ -208,17 +208,17 @@ void AHabersham4DGameMode::ApplyLighting()
 		// The air's tint on sunlight (orange when low). The engine only does this for the atmosphere's own light.
 		if (Atmosphere) { Sun->GetLightComponent()->SetLightColor(Atmosphere->GetAtmosphereTransmitanceOnGroundAtPlanetTop(Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))); }
 	}
-	if (Sun) { Sun->GetLightComponent()->SetCastShadows(!InRounds()); }
-	if (Sun && InRounds())
+	if (Sun) { Sun->GetLightComponent()->SetCastShadows(!IsNight()); }
+	if (Sun && IsNight())
 	{
-		// The rounds: the power is out and the moon is up, wherever it really is, so that they show against the dark.
+		// Zombie mode: the power is out and the moon is up, wherever it really is, so that they show against the dark.
 		// Without shadows, which would cost a third of the frame rate; so none of it indoors.
 		static const float MoonK = []() { float K = 0.09f; FParse::Value(FCommandLine::Get(), TEXT("moon="), K); return K; }();
 		Sun->GetLightComponent()->SetIntensity(Here.bInside ? 0.0f : SunLux * MoonK);
 		Sun->GetLightComponent()->SetWorldRotation(FRotator(-38.0, 62.0, 0.0));
 		Sun->GetLightComponent()->SetLightColor(FLinearColor(0.55f, 0.72f, 1.0f));
 	}
-	if (Sky) { Sky->GetLightComponent()->SetIntensity(SkyIntensity * AmbientK * (InRounds() ? 1.8f : 1.0f) * (1.0f - 0.35f * GloomShown)); }
+	if (Sky) { Sky->GetLightComponent()->SetIntensity(SkyIntensity * AmbientK * (IsNight() ? 1.8f : 1.0f) * (1.0f - 0.35f * GloomShown)); }
 	if (SkyDome)
 	{
 		const float DomeK = bSunClock ? FMath::Max(SkyK, 0.004f) : bEvening ? 0.12f : 1.0f;

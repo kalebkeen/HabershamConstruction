@@ -657,7 +657,7 @@ TSharedRef<SWidget> SHabershamPanels::LeftPanel()
 			[ Button([]() { return FString(TEXT("Walk")); }, [Gm]() { if (Gm()) { Gm()->EnterWalk(Gm()->WalkPick, true); } }) ]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
-		[ Check(TEXT("Light fixtures on (as installed by this date)"), [Gm]() { return Gm() && Gm()->bLightsOn; }, [Gm](bool B) { if (Gm()) { Gm()->bLightsOn = B; Gm()->MarkDirty(); } }) ]
+		[ Check(TEXT("Light fixtures on (as installed by this date)"), [Gm]() { return Gm() && Gm()->bLightsOn; }, [Gm](bool B) { if (Gm() && !Gm()->IsNight()) { Gm()->bLightsOn = B; Gm()->MarkDirty(); } }) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
 		[ Check(TEXT("Evening light"), [Gm]() { return Gm() && Gm()->bEvening; }, [Gm](bool B) { if (Gm()) { Gm()->SetEvening(B); } }) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)

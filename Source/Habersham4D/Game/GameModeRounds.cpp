@@ -1,6 +1,7 @@
 // The game in zombie mode: Start (the button in the panel, or Enter on foot) stops the schedule, turns to night and sends rounds of
-// zombies, 6 in the first and 3 more each time, with a 30 second break between them to look for guns and ammo. When they get
-// you it shows how far you came and your best. Stopping puts the date, the time of day and the panels back as they were.
+// zombies, 10 in the first and 5 more each time, with a 15 second break between them to look for guns and ammo. When they get
+// you it shows how far you came and your best. It is night as long as zombie mode is on; turning that off puts the time of day,
+// the lights and the panels back as they were.
 // All of them follow one map of the ways to you (FZombiePaths::FField), worked out again and again a little each frame.
 #include "Game/Habersham4DGameMode.h"
 #include "Habersham4D.h"
@@ -29,20 +30,20 @@
 
 namespace
 {
-	constexpr double BreakSeconds = 30.0;
-	constexpr double FirstSeconds = 8.0;        // before the first round
+	constexpr double BreakSeconds = 15.0;
+	constexpr double FirstSeconds = 6.0;        // before the first round
 	constexpr double NightHour = 22.75;
-	constexpr double WideField = 4500.0;        // walking distance, cm: they come from up to this far
-	constexpr double SpawnFrom = 1800.0;
-	constexpr double LostFor = 8.0;             // without a way to you: it comes from somewhere else instead
+	constexpr double WideField = 3200.0;        // walking distance, cm: they come from up to this far
+	constexpr double SpawnFrom = 1000.0;
+	constexpr double LostFor = 5.0;             // without a way to you: it comes from somewhere else instead
 	constexpr double Elbow = 85.0;              // they keep this far apart
 	const TCHAR* Section = TEXT("Habersham4D");
 
-	/** How fast one of a round runs. You walk at 150 and run at 340. */
+	/** How fast one of a round runs once it is near (far off they all hurry). You walk at 150 and run at 340. */
 	float SpeedIn(int32 Number)
 	{
-		if (Number > 3 && FMath::FRand() < FMath::Min(0.5f, 0.1f * (Number - 3))) { return FMath::FRandRange(295.0f, 325.0f); }
-		return FMath::Clamp(185.0f + 12.0f * (Number - 1) + FMath::FRandRange(-25.0f, 25.0f), 150.0f, 300.0f);
+		if (Number > 1 && FMath::FRand() < FMath::Min(0.6f, 0.12f * (Number - 1))) { return FMath::FRandRange(305.0f, 330.0f); }
+		return FMath::Clamp(230.0f + 14.0f * (Number - 1) + FMath::FRandRange(-25.0f, 25.0f), 200.0f, 310.0f);
 	}
 }
 
@@ -71,35 +72,43 @@ void AHabersham4DGameMode::PutBack()
 {
 	if (!BeforeGame.bKept) { return; }
 	BeforeGame.bKept = false;
-	if (T != BeforeGame.T) { T = BeforeGame.T; bDirty = true; }
 	Hour = BeforeGame.Hour;
 	bSunClock = BeforeGame.bSunClock;
 	bEvening = BeforeGame.bEvening;
 	bPlaying = BeforeGame.bPlaying;
 	bLightsOn = BeforeGame.bLights;
 	bLightsDirty = true;
-	bLeftPanel = BeforeGame.bLeft;
-	bRightPanel = BeforeGame.bRight;
 	bLightDirty = true;
+}
+
+/** Night, with the power out: darker, and it leaves the graphics card time for the crowd. */
+void AHabersham4DGameMode::MakeNight()
+{
+	Hour = NightHour;
+	bSunClock = true;
+	bEvening = false;
+	bLightsOn = false;
+	bLightDirty = bLightsDirty = true;
+	SayGame(TEXT("SW_Night"), 0.0f);      // loads it
+	if (USoundWave* W = Cast<USoundWave>(GameSounds.FindRef(TEXT("SW_Night"))))
+	{
+		W->bLooping = true;
+		if (NightSound) { NightSound->Stop(); }
+		NightSound = UGameplayStatics::SpawnSound2D(this, W, 0.4f);
+	}
 }
 
 void AHabersham4DGameMode::StartRounds()
 {
 	if (!bReady || (InRounds() && Game.Phase != ERound::Over)) { return; }
-	const bool bWasPlaying = bPlaying;
+	const bool bAgain = InRounds();
 	SetZombieMode(true);
 	if (!bZombies) { return; }
 	Game = FRounds();
 	HoldPawns();
 	StandForZombies();
-	KeepBefore();
-	BeforeGame.bPlaying |= bWasPlaying;
 	SetPlaying(false);
-	Hour = NightHour;
-	bSunClock = true;
-	bEvening = false;
-	bLightsOn = false;                    // the power is out: darker, and it leaves the graphics card time for the crowd
-	bLightDirty = bLightsDirty = true;
+	if (!bAgain) { BeforeGame.bLeft = bLeftPanel; BeforeGame.bRight = bRightPanel; }
 	bLeftPanel = bRightPanel = false;
 
 	if (Zombie) { Zombie->Destroy(); Zombie = nullptr; }
@@ -132,13 +141,6 @@ void AHabersham4DGameMode::StartRounds()
 	Game.Left = FirstSeconds;
 	bRestock = true;
 	FieldWait = SpotWait = 0.0;
-	SayGame(TEXT("SW_Night"), 0.0f);      // loads it
-	if (USoundWave* W = Cast<USoundWave>(GameSounds.FindRef(TEXT("SW_Night"))))
-	{
-		W->bLooping = true;
-		if (NightSound) { NightSound->Stop(); }
-		NightSound = UGameplayStatics::SpawnSound2D(this, W, 0.5f);
-	}
 	ToastText.Empty();
 	UE_LOG(LogHabersham, Log, TEXT("Rounds started"));
 }
@@ -151,12 +153,12 @@ void AHabersham4DGameMode::StopRounds()
 	ClearCrowd();
 	for (AHabershamZombie* Z : Corpses) { if (Z) { Z->Destroy(); } }
 	Corpses.Empty();
-	if (NightSound) { NightSound->FadeOut(1.0f, 0.0f); NightSound = nullptr; }
 	CrowdModels.Reset();
 	PlayerHealth = 100.0f;
 	ZombieHurt = ZombieFade = 0.0f;
 	DeadFor = -1.0;
-	PutBack();
+	bLeftPanel = BeforeGame.bLeft;
+	bRightPanel = BeforeGame.bRight;
 	bZombiePlacing = true;                // walking about again: one of them turns up
 	bZombieLooking = false;
 	ZombieWait = 5.0;
@@ -315,7 +317,6 @@ void AHabersham4DGameMode::TickRounds(float Dt, bool bGoes)
 	Heal(Dt);
 	HeartWait -= Dt;
 	if (PlayerHealth < 45.0f && HeartWait <= 0.0) { HeartWait = PlayerHealth < 30.0f ? 0.75 : 1.0; SayGame(TEXT("SW_Heart"), 0.8f); }
-	if (Here.bInside != bMoonOut) { bMoonOut = Here.bInside; bLightDirty = true; }      // no moonlight indoors
 	TickField(Dt);
 	TellZombies(AllZombies());
 
@@ -327,7 +328,7 @@ void AHabersham4DGameMode::TickRounds(float Dt, bool bGoes)
 			Game.Phase = ERound::Fight;
 			Game.ToCome = ZombiesIn(Game.Number);
 			Game.Shown = 0.0;
-			SpawnWait = 0.5;
+			SpawnWait = 0.0;
 			SayGame(TEXT("SW_Round"), 0.9f);
 			UE_LOG(LogHabersham, Log, TEXT("Round %d: %d zombies"), Game.Number, Game.ToCome);
 		}
@@ -356,7 +357,7 @@ void AHabersham4DGameMode::TickRounds(float Dt, bool bGoes)
 	SpawnWait -= Dt;
 	if (SpawnWait <= 0.0 && (bLost || (Game.ToCome > 0 && Alive.Num() < MaxAlive)))
 	{
-		SpawnWait = SendOne() ? FMath::Max(0.45, 1.9 - 0.15 * Game.Number) : 0.3;
+		SpawnWait = SendOne() ? FMath::Max(0.2, 0.8 - 0.08 * Game.Number) : 0.15;
 		if (Game.Phase != ERound::Fight) { return; }
 	}
 	if (ZombiesLeft() == 0)
@@ -400,10 +401,7 @@ void AHabersham4DGameMode::PoseRounds(const TSharedPtr<FJsonObject>& Shot)
 		}
 	}
 	if (!Shot->TryGetNumberField(TEXT("round"), Game.Number)) { return; }
-	KeepBefore();
 	BeforeGame.bLeft = bLeftPanel;
-	bLightsOn = false;
-	bLightDirty = bLightsDirty = true;
 	Game.Phase = ERound::Fight;
 	Game.Shown = 10.0;
 	Game.ToCome = FMath::Max(0, ZombiesIn(Game.Number) - N - 5);
@@ -449,7 +447,7 @@ void AHabersham4DGameMode::TestRounds()
 		break;
 	case 1:
 		Check(SunNow.Elevation < -12.0 && bSunClock && !bLightsOn, FString::Printf(TEXT("it is night (sun at %.0f degrees)"), SunNow.Elevation));
-		Check(Game.Phase == ERound::Break && Game.Number == 1 && Game.Left > 5.0, FString::Printf(TEXT("round 1 in %.0f s"), Game.Left));
+		Check(Game.Phase == ERound::Break && Game.Number == 1 && Game.Left > FirstSeconds - 2.0, FString::Printf(TEXT("round 1 in %.0f s"), Game.Left));
 		if (!FPackageName::DoesPackageExist(ZombieModel(0)))
 		{
 			UE_LOG(LogHabersham, Display, TEXT("  no zombie models here: only the start and the end are checked"));
@@ -464,7 +462,7 @@ void AHabersham4DGameMode::TestRounds()
 		break;
 	case 2:
 		if (Game.Phase == ERound::Break && ++Waited < 60 * 12) { return; }
-		Check(Game.Phase == ERound::Fight && ZombiesLeft() == 6, FString::Printf(TEXT("round 1 has %d"), ZombiesLeft()));
+		Check(Game.Phase == ERound::Fight && ZombiesLeft() == ZombiesIn(1), FString::Printf(TEXT("round 1 has %d"), ZombiesLeft()));
 		Had = Pickups.Num();
 		Check(!Arsenal->IsLoaded() || Had > 20, FString::Printf(TEXT("%d things to find"), Had));
 		Waited = 0;
@@ -473,16 +471,17 @@ void AHabersham4DGameMode::TestRounds()
 	case 3:   // they turn up and come at you
 		PlayerHealth = 100.0f;
 		if ((Game.ToCome > 0 || ZombieBlows == 0) && ++Waited < 60 * 60) { return; }
-		Check(Game.ToCome == 0 && AllZombies().Num() == 6 && !Zombie, FString::Printf(TEXT("all six are there after %.0f s"), Waited / 60.0));
+		Check(Game.ToCome == 0 && AllZombies().Num() == ZombiesIn(1) && !Zombie, FString::Printf(TEXT("all of them are there after %.0f s"), Waited / 60.0));
+		Check(Waited < 60 * 20, TEXT("no long wait for them"));
 		Check(ZombieBlows > 0, TEXT("and one has struck you"));
 		DropAll();
-		Check(ZombieKills == 6 && AllZombies().Num() == 0, FString::Printf(TEXT("%d down"), ZombieKills));
+		Check(ZombieKills == ZombiesIn(1) && AllZombies().Num() == 0, FString::Printf(TEXT("%d down"), ZombieKills));
 		TestWait = 5;
 		TestStep = 4;
 		Turn = 2;
 		break;
 	case 4:   // the break, then the next round is bigger
-		Check(Game.Phase == ERound::Break && Game.Number == Turn && Game.Left > 29.0, FString::Printf(TEXT("a break of %.0f s before round %d"), Game.Left, Game.Number));
+		Check(Game.Phase == ERound::Break && Game.Number == Turn && Game.Left > BreakSeconds - 1.0, FString::Printf(TEXT("a break of %.0f s before round %d"), Game.Left, Game.Number));
 		Waited = 0;
 		TestStep = 5;
 		break;
@@ -494,8 +493,8 @@ void AHabersham4DGameMode::TestRounds()
 		TestWait = 60 * 4;
 		break;
 	case 6:
-		Check(Game.Phase == ERound::Fight && ZombiesIn(Game.Number) == 3 + 3 * Turn, FString::Printf(TEXT("Enter cuts the break short; round %d has %d"), Game.Number, ZombiesIn(Game.Number)));
-		if (Turn == 2) { Turn = 3; Game.Number = 9; Game.ToCome = 40; }   // a late one
+		Check(Game.Phase == ERound::Fight && ZombiesIn(Game.Number) == 5 + 5 * Turn, FString::Printf(TEXT("Enter cuts the break short; round %d has %d"), Game.Number, ZombiesIn(Game.Number)));
+		if (Turn == 2) { Turn = 3; Game.Number = 9; Game.ToCome = 60; }   // a late one
 		Most = 0;
 		Fastest = 0.0f;
 		Waited = 0;
@@ -542,8 +541,9 @@ void AHabersham4DGameMode::TestRounds()
 		TestStep = 12;
 		break;
 	case 12:
-		Check(!InRounds() && bZombies && !Walker->bHold, TEXT("back to walking about"));
-		Check(T >= WasT && T < WasT + FScheduleStore::Day * 30.0 && FMath::Abs(Hour - WasHour) < 2.0 && bLeftPanel && bRightPanel && bLightsOn, FString::Printf(TEXT("the date, the time (%s) and the panels are back"), *ClockText(Hour)));
+		Check(!InRounds() && bZombies && !Walker->bHold && bLeftPanel && bRightPanel && Hour > 22.0 && !bLightsOn, TEXT("back to walking about, still at night"));
+		SetZombieMode(false);
+		Check(T >= WasT && T < WasT + FScheduleStore::Day * 30.0 && FMath::Abs(Hour - WasHour) < 2.0 && bLeftPanel && bRightPanel && bLightsOn, FString::Printf(TEXT("the date, the time (%s) and the lights are back"), *ClockText(Hour)));
 		StartRounds();
 		SetZombieMode(false);
 		Check(!InRounds() && !bZombies && Hour < 20.0 && Crowd.Num() == 0 && !Bodycam->IsOn(), TEXT("clearing the box ends a game too"));

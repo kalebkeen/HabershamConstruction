@@ -11,6 +11,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundAttenuation.h"
+#include "Sound/SoundConcurrency.h"
+#include "Components/AudioComponent.h"
 #include "Sound/SoundBase.h"
 
 namespace
@@ -107,8 +109,18 @@ bool AHabershamZombie::Dress(const FString& MeshPath)
 	Far = NewObject<USoundAttenuation>(this);
 	Far->Attenuation.bAttenuate = true;
 	Far->Attenuation.bSpatialize = true;
-	Far->Attenuation.AttenuationShapeExtents = FVector(150.0);
-	Far->Attenuation.FalloffDistance = 3000.0f;
+	// From one point (the kit's recordings are stereo and would come from all round otherwise), fading as sound does.
+	Far->Attenuation.StereoSpread = 0.0f;
+	Far->Attenuation.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+	Far->Attenuation.dBAttenuationAtMax = -38.0f;
+	Far->Attenuation.AttenuationShapeExtents = FVector(130.0);
+	Far->Attenuation.FalloffDistance = 3600.0f;
+	Far->Attenuation.bAttenuateWithLPF = true;
+	Far->Attenuation.LPFRadiusMin = 400.0f;
+	Far->Attenuation.LPFRadiusMax = 2600.0f;
+	Far->Attenuation.LPFFrequencyAtMin = 20000.0f;
+	Far->Attenuation.LPFFrequencyAtMax = 500.0f;
+	VoicePitch = FMath::FRandRange(0.78f, 1.16f);
 	if (!Body || !IdleSeq || !WalkSeq || !RunSeq || StrikeList.Num() == 0)
 	{
 		UE_LOG(LogHabersham, Warning, TEXT("Zombie: %s"), Body ? TEXT("the animation packs are not installed") : *FString::Printf(TEXT("no model at %s"), *MeshPath));
@@ -175,7 +187,36 @@ double AHabershamZombie::RootForward(const UAnimSequence* Seq, float At)
 
 void AHabershamZombie::Say(USoundBase* S, float Volume, float Pitch)
 {
-	if (S) { UGameplayStatics::SpawnSoundAttached(S, GetCapsuleComponent(), NAME_None, FVector(0, 0, 80), EAttachLocation::KeepRelativeOffset, true, Volume, Pitch, 0.0f, Far); }
+	if (!S) { return; }
+	if (Voice.IsValid()) { Voice->FadeOut(0.12f, 0.0f); }
+	HearIn = 0.0;
+	Hear(0.0f);
+	Muffled = MuffleTo;
+	VoiceVolume = Volume;
+	Voice = UGameplayStatics::SpawnSoundAttached(S, GetCapsuleComponent(), NAME_None, FVector(0, 0, 80), EAttachLocation::KeepRelativeOffset, true, Volume * FMath::Lerp(1.0f, 0.35f, Muffled), Pitch * VoicePitch, 0.0f, Far, Moans.Contains(S) ? Together : nullptr);
+	if (Voice.IsValid()) { Voice->SetLowPassFilterEnabled(true); }
+	Hear(0.0f);
+}
+
+void AHabershamZombie::Moan(int32 Which) { if (Moans.IsValidIndex(Which)) { Say(Moans[Which], 0.9f); } }
+
+/** Walls and floors between its mouth and you. */
+void AHabershamZombie::Hear(float Dt)
+{
+	HearIn -= Dt;
+	if (HearIn <= 0.0)
+	{
+		HearIn = 0.2;
+		FHitResult H;
+		const FVector Mouth = Feet() + FVector(0, 0, 155);
+		const FCollisionQueryParams Q(TEXT("ZombieVoice"), false, this);
+		const bool bWall = GetWorld()->LineTraceSingleByObjectType(H, Prey.Eye, Mouth, FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+		MuffleTo = !bWall ? 0.0f : FMath::Abs(Prey.Eye.Z - Mouth.Z) > 200.0 ? 1.0f : 0.7f;
+	}
+	Muffled = FMath::FInterpTo(Muffled, MuffleTo, Dt, 5.0f);
+	if (!Voice.IsValid()) { return; }
+	Voice->SetVolumeMultiplier(VoiceVolume * FMath::Lerp(1.0f, 0.35f, Muffled));
+	Voice->SetLowPassFilterFrequency(20000.0f * FMath::Pow(0.015f, Muffled));      // 300 Hz through a floor
 }
 
 void AHabershamZombie::Go(EMood M)
@@ -476,7 +517,7 @@ void AHabershamZombie::Think(float Dt)
 		}
 		FindWay(Dt);
 		if (WayAt >= Way.Num()) { MakeRoom(); }
-		if (Mood == EMood::Chase && Follow(Dt, RunSpeed) && Mood == EMood::Chase && Speed > 40.0) { A->Play(RunSeq, true, FMath::Clamp((float)Speed / RunFeet, 0.5f, 1.6f), 0.25f); }
+		if (Mood == EMood::Chase && Follow(Dt, Field && FVector::Dist(Prey.Feet, Feet()) > HurryFrom ? HurrySpeed : RunSpeed) && Mood == EMood::Chase && Speed > 40.0) { A->Play(RunSeq, true, FMath::Clamp((float)Speed / RunFeet, 0.5f, 1.9f), 0.25f); }
 		else if (Mood == EMood::Chase && Speed <= 40.0) { A->Play(IdleSeq, true, 1.3f, 0.3f); }
 		break;
 	}
@@ -543,13 +584,24 @@ void AHabershamZombie::Think(float Dt)
 void AHabershamZombie::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	Hear(DeltaSeconds);
 	if (bPosed) { return; }
 	Look(DeltaSeconds);
 	Think(DeltaSeconds);
+	// Its steps, when it is near enough to hear them.
+	Walked += GetCharacterMovement()->IsMovingOnGround() ? GetVelocity().Size2D() * DeltaSeconds : 0.0;
+	if (Walked > 85.0)
+	{
+		Walked = 0.0;
+		if (StepSounds && StepSounds->Num() > 0 && FVector::DistSquared(Prey.Eye, GetActorLocation()) < FMath::Square(1400.0))
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, (*StepSounds)[FMath::RandHelper(StepSounds->Num())], Feet(), FRotator::ZeroRotator, FMath::Lerp(0.55f, 0.15f, Muffled), VoicePitch * FMath::FRandRange(0.85f, 0.95f), 0.0f, Far, Together);
+		}
+	}
 	MoanIn -= DeltaSeconds;
 	if (MoanIn <= 0.0 && Mood != EMood::Dead)
 	{
-		MoanIn = Field ? FMath::FRandRange(6.0, 14.0) : Mood == EMood::Chase ? FMath::FRandRange(2.5, 5.0) : FMath::FRandRange(5.0, 11.0);
+		MoanIn = Field ? FMath::FRandRange(9.0, 20.0) : Mood == EMood::Chase ? FMath::FRandRange(2.5, 5.0) : FMath::FRandRange(5.0, 11.0);
 		if (Moans.Num() > 0 && Mood != EMood::Attack && Mood != EMood::Notice) { Say(Moans[FMath::RandHelper(Moans.Num())], Mood == EMood::Chase ? 0.9f : 0.6f, FMath::FRandRange(0.92f, 1.08f)); }
 	}
 }

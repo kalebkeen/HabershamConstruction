@@ -311,13 +311,14 @@ public:
 	struct FBest { int32 Number = 0, Kills = 0; double Seconds = 0.0; };
 	FBest BestGame;                           // kept between runs
 	bool InRounds() const { return Game.Phase != ERound::None; }
-	/** Playing: the date and the time of day stay put. */
+	/** It is always night in zombie mode, with the power out. In a game the date stays put too. */
+	bool IsNight() const { return bZombies; }
 	bool IsTimeHeld() const { return Game.Phase != ERound::None; }
 	void StartRounds();                   // the Start button, or Enter on foot in zombie mode; again after a game is over
-	void StopRounds();                    // back to walking about, with the date and time as they were
-	static int32 ZombiesIn(int32 Number) { return 6 + 3 * (Number - 1); }
+	void StopRounds();                    // back to walking about in the night
+	static int32 ZombiesIn(int32 Number) { return 10 + 5 * (Number - 1); }
 	int32 ZombiesLeft() const;
-	int32 MaxAlive = 24;
+	int32 MaxAlive = 40;
 	float HitShown = 0.0f;                // 1 when a shot or a blow just hit, fading
 	bool bHitHead = false;
 	FString WeaponText() const;           // what is in your hand, and its ammo
@@ -607,6 +608,9 @@ private:
 	TMap<FName, TObjectPtr<class USoundBase>> GameSounds;
 	UPROPERTY()
 	TObjectPtr<class UAudioComponent> NightSound;
+	UPROPERTY()
+	TObjectPtr<class USoundConcurrency> ZombieTalk;
+	void TestVoices();
 	FZombiePaths::FField CrowdField;
 	TArray<int32> SpawnSpots;             // of the last wide field, far enough off
 	bool bFieldWide = false, bFieldAsked = false, bRestock = false, bMoonOut = false;
@@ -617,6 +621,7 @@ private:
 	FBefore BeforeGame;
 	void KeepBefore();
 	void PutBack();
+	void MakeNight();
 	void ClearCrowd();
 	void TickRounds(float DeltaSeconds, bool bGoes);
 	void TickField(float DeltaSeconds);
@@ -636,7 +641,8 @@ private:
 	AHabershamZombie* MakeZombie(const FVector& At, const FString& Model);
 
 	// its weapons (GameModeWeapons.cpp)
-	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; int32 Box = -1; };
+	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; TArray<int32, TInlineAllocator<3>> Boxes; bool IsHealth() const { return Kind == HealthKind; } };
+	static constexpr int32 HealthKind = 100;
 	UPROPERTY()
 	TObjectPtr<UHabershamWeapons> Arsenal;
 	UPROPERTY()
@@ -661,6 +667,9 @@ private:
 	double DrawnZ(const FVector& W) const;
 	void AddPickup(int32 Kind, bool bAmmo, const FVector& At);
 	void DropSomething(const FVector& At);
+	bool DropFrom(const FVector& At);
+	void WalkOver();
+	bool TakeUp(FPickup& P, bool bAsked);
 	void SeedPickups();
 	void DropNear(const TArray<TPair<int32, double>>& Spots, int32 Extra = 0);
 	int32 FindPickup() const;

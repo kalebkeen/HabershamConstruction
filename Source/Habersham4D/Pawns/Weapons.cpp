@@ -17,24 +17,24 @@
 
 namespace
 {
-	// name, mesh, part, part at, scale, grip, sight, muzzle, gun, one hand, auto, magazine, pellets, damage, head, every, reload, spread, kick, aim fov, reach, heavy, sound, ammo
+	// name, mesh, part, part at, scale, grip, sight, muzzle, gun, one hand, auto, magazine, full, pack, pellets, damage, head, every, reload, spread, kick, aim fov, reach, heavy, sound, ammo
 	const FWeaponSpec Specs[] = {
 		{ TEXT("knife"), TEXT("SM_knife_001"), nullptr, FVector::ZeroVector, 0.60f, FVector(0, 0, 2), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 1, 34.0f, 2.0f, 0.42f, 0.0f, 0.0f, 0.0f, 0.0f, 175.0f, false, nullptr, nullptr },
+			false, true, false, 0, 0, 0, 1, 34.0f, 2.0f, 0.42f, 0.0f, 0.0f, 0.0f, 0.0f, 175.0f, false, nullptr, nullptr },
 		{ TEXT("baseball bat"), TEXT("SM_baseball_bat_001"), nullptr, FVector::ZeroVector, 0.75f, FVector(0, 0, -8), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 1, 40.0f, 1.5f, 0.75f, 0.0f, 0.0f, 0.0f, 0.0f, 210.0f, true, nullptr, nullptr },
+			false, true, false, 0, 0, 0, 1, 40.0f, 1.5f, 0.75f, 0.0f, 0.0f, 0.0f, 0.0f, 210.0f, true, nullptr, nullptr },
 		{ TEXT("axe"), TEXT("SM_axe_001"), nullptr, FVector::ZeroVector, 0.65f, FVector(0, 0, 6), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 1, 70.0f, 1.5f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 200.0f, true, nullptr, nullptr },
+			false, true, false, 0, 0, 0, 1, 70.0f, 1.5f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 200.0f, true, nullptr, nullptr },
 		{ TEXT("hockey stick"), TEXT("SM_hockey_stick_001"), nullptr, FVector::ZeroVector, 0.85f, FVector(0, 0, -8), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 1, 34.0f, 1.5f, 0.7f, 0.0f, 0.0f, 0.0f, 0.0f, 235.0f, true, nullptr, nullptr },
+			false, true, false, 0, 0, 0, 1, 34.0f, 1.5f, 0.7f, 0.0f, 0.0f, 0.0f, 0.0f, 235.0f, true, nullptr, nullptr },
 		{ TEXT("revolver"), TEXT("SM_pistol_001"), TEXT("SM_pistol_drum_001"), FVector(20.08, 0, 11.67), 0.52f, FVector(-1.5, 0, -1), FVector(10, 0, 20.5), FVector(51, 0, 15),
-			true, true, false, 6, 1, 45.0f, 2.5f, 0.38f, 1.9f, 1.2f, 2.2f, 62.0f, 0.0f, false, TEXT("SW_Revolver"), TEXT("revolver rounds") },
+			true, true, false, 6, 36, 12, 1, 45.0f, 2.5f, 0.38f, 1.9f, 1.2f, 2.2f, 62.0f, 0.0f, false, TEXT("SW_Revolver"), TEXT("revolver rounds") },
 		{ TEXT("shotgun"), TEXT("SM_shotgun_001"), TEXT("SM_shotgun_handguard_001"), FVector(75.71, 0, 14.25), 0.55f, FVector(1, 0, 1), FVector(10, 0, 23.6), FVector(128, 0, 20),
-			true, false, false, 6, 9, 14.0f, 1.6f, 0.95f, 2.8f, 3.2f, 4.5f, 66.0f, 0.0f, true, TEXT("SW_Shotgun"), TEXT("shotgun shells") },
+			true, false, false, 6, 30, 8, 9, 14.0f, 1.6f, 0.95f, 2.8f, 3.2f, 4.5f, 66.0f, 0.0f, true, TEXT("SW_Shotgun"), TEXT("shotgun shells") },
 		{ TEXT("rifle"), TEXT("SM_rifle_001"), TEXT("SM_rifle_magazine_001"), FVector(46.64, 0, 5.13), 0.55f, FVector(0, 0, 6), FVector(48, 0, 37.0), FVector(119, 0, 25.5),
-			true, false, true, 30, 1, 26.0f, 3.0f, 0.11f, 2.2f, 1.5f, 0.9f, 58.0f, 0.0f, false, TEXT("SW_Rifle"), TEXT("rifle rounds") },
+			true, false, true, 30, 75, 30, 1, 26.0f, 3.0f, 0.11f, 2.2f, 1.5f, 0.9f, 58.0f, 0.0f, false, TEXT("SW_Rifle"), TEXT("rifle rounds") },
 		{ TEXT("sniper rifle"), TEXT("SM_sniper_rifle_001"), TEXT("SM_sight_001"), FVector(24.44, 0, 15.26), 0.60f, FVector(-1, 0, 1), FVector(0, 0, 23.0), FVector(128, 0, 10.5),
-			true, false, false, 5, 1, 110.0f, 3.0f, 1.35f, 2.6f, 4.0f, 5.0f, 18.0f, 0.0f, true, TEXT("SW_Sniper"), TEXT("sniper rounds") },
+			true, false, false, 5, 25, 5, 1, 110.0f, 3.0f, 1.35f, 2.6f, 4.0f, 5.0f, 18.0f, 0.0f, true, TEXT("SW_Sniper"), TEXT("sniper rounds") },
 	};
 	static_assert(UE_ARRAY_COUNT(Specs) == UHabershamWeapons::Num, "one line for each kind");
 
@@ -185,9 +185,8 @@ void UHabershamWeapons::Empty()
 
 void UHabershamWeapons::Give(int32 Kind)
 {
-	if (bHave[Kind]) { Reserve[Kind] += Specs[Kind].Magazine; return; }
-	bHave[Kind] = true;
-	Loaded[Kind] = Specs[Kind].Magazine;
+	if (!bHave[Kind]) { bHave[Kind] = true; Loaded[Kind] = Specs[Kind].Magazine; }
+	Reserve[Kind] = Specs[Kind].Full - Loaded[Kind];
 }
 
 void UHabershamWeapons::Say(const TCHAR* Sound, float Volume, float Pitch)

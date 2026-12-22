@@ -22,6 +22,8 @@
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StreamableManager.h"
 #include "Misc/PackageName.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundConcurrency.h"
 #include "Misc/Paths.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -76,6 +78,8 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	{
 		StopRounds();
 		bZombies = false;
+		PutBack();
+		if (NightSound) { NightSound->FadeOut(1.0f, 0.0f); NightSound = nullptr; }
 		if (Bodycam) { Bodycam->SetOn(false, Post); }
 		if (Zombie) { Zombie->Destroy(); Zombie = nullptr; }
 		ClearWeapons();
@@ -95,7 +99,9 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	PlayerHealth = 100.0f;
 	ZombieHurt = ZombieFade = 0.0f;
 	DeadFor = -1.0;
+	KeepBefore();
 	SetPlaying(false);
+	MakeNight();
 	if (!Bodycam)
 	{
 		Bodycam = NewObject<UHabershamBodycam>(Walker, TEXT("Bodycam"));
@@ -109,7 +115,7 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	Zombie = nullptr;
 	bZombiePlacing = true;
 	bZombieLooking = false;
-	ZombieWait = 1.0;
+	ZombieWait = 0.5;
 	TickZombies(0.0f);
 	SetupWeapons();
 	if (InfoText == WalkHelp) { InfoText = ZombieHelp; }
@@ -202,6 +208,14 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 		return nullptr;
 	}
 	Z->Paths = &ZombiePaths;
+	if (!ZombieTalk)
+	{
+		ZombieTalk = NewObject<USoundConcurrency>(this);
+		ZombieTalk->Concurrency.MaxCount = 7;
+		ZombieTalk->Concurrency.ResolutionRule = EMaxConcurrentResolutionRule::StopFarthestThenPreventNew;
+	}
+	Z->Together = ZombieTalk;
+	Z->StepSounds = StepTakes.Find(TEXT("Dirt"));
 	Z->OnHit = [this]() { ZombieBlow(); };
 	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return ClosedDoorBetween(A, B); };
 	Z->OnDoorBroken = [this](int32 D) { if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
@@ -314,6 +328,7 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 		bLightDirty = true;
 	}
 	// It waits while you fly, drive, look through a camera, read the plans or write a note.
+	if (Here.bInside != bMoonOut) { bMoonOut = Here.bInside; bLightDirty = true; }      // no moonlight indoors
 	const bool bGoes = bOnFoot && !bPlansOpen && !bNoteOpen && !Walker->bHold;
 	if (Zombie) { Zombie->CustomTimeDilation = bGoes ? 1.0f : 0.0f; }
 	if (InRounds())
