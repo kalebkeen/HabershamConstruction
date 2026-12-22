@@ -33,9 +33,10 @@ Sizes come from the submittals. Small details (knobs, buttons, handle shapes) we
 ## Songs
 - Music for the workers' radios: songs the owner licensed (`Music_src`, made into `Content/WorkerRadio` by `Scripts/make_music.bat`). They are not in the GitHub repository; without them there is no music.
 
-## Zombie models (`Content/Zombies`; zombie mode uses `High/Suit`)
+## Zombie models (`Content/Zombies`; zombie mode starts with `High/SuitCombo`, then the others in turn)
 - Six models of our own (Suit, Gaunt, OldShirt, Woman, Worker, TeeShirt), built 2026-12-21 with scripts from the MakeHuman base mesh, clothes, hair and skin assets.
 - License: the MakeHuman 1.1.1 package files carry AGPLv3 headers; the MakeHuman project's current LICENSE.md says its bundled assets are CC0 and that exports belong to the user.
+- `High/SuitCombo` is our Suit with a new jacket shape made with TRELLIS.2 from a reference picture that uses a tweed photo by devin rowe (CC BY 3.0).
 - `SKEL_Zombie` is a copy of Epic's mannequin skeleton from the Fab pack Infected NPC Sampler, so the folder is not in the GitHub repository.
 
 ## Zombie mode (Fab asset packs)
