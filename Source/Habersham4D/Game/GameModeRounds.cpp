@@ -298,7 +298,7 @@ bool AHabersham4DGameMode::SendOne()
 		Rank += 0.8 * FMath::Min(FMath::Abs(FMath::FindDeltaAngleDegrees(From, LastSide[0])), 120.0) / 120.0 + 0.5 * FMath::Min(FMath::Abs(FMath::FindDeltaAngleDegrees(From, LastSide[1])), 90.0) / 90.0;
 		FHitResult H;
 		if (FVector::Dist(P, Eye) > UHabershamBodycam::TorchReach + 100.0 || GetWorld()->LineTraceSingleByObjectType(H, Eye, P + FVector(0, 0, 140), FCollisionObjectQueryParams(ECC_WorldStatic))) { Rank += 2.0; }
-		else if (FVector::DotProduct((P - Eye).GetSafeNormal(), Ahead) < 0.4 && FVector::Dist(P, Eye) > 800.0) { Rank += 1.5; }
+		else if (FVector::DotProduct((P - Eye).GetSafeNormal(), Ahead) < 0.4 && FVector::Dist(P, Eye) > EyesReach) { Rank += 1.5; }
 		for (const AHabershamZombie* Z : Crowd) { if (Z && FVector::DistSquared(Z->Feet(), P) < FMath::Square(200.0)) { Rank -= 2.0; } }
 		if (Rank > BestRank) { BestRank = Rank; At = P; }
 	}

@@ -751,7 +751,8 @@ void AHabershamZombie::Think(float Dt)
 		}
 		FindWay(Dt);
 		if (WayAt >= Way.Num()) { MakeRoom(); }
-		const bool bHurry = Field && FVector::Dist(Prey.Feet, Feet()) > HurryFrom;
+		const double Away = FVector::Dist(Prey.Feet, Feet());
+		const bool bHurry = Field && (Away > SeeRange + 150.0 || (Away > HurryFrom && !bSees));
 		const bool bGoes = Follow(Dt, bHurry ? FMath::Max(HurrySpeed, RunSpeed) : RunSpeed);
 		if (Mood != EMood::Chase) { break; }
 		if (Moves == Crawler || (bGoes && (Speed > 25.0 || Moves == Twitcher))) { Step(bRuns || bHurry, Speed); }

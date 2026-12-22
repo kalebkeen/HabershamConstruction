@@ -9,7 +9,7 @@ Needs 64-bit Windows 10 or 11, a DirectX 12 graphics card and about 3 GB of free
 
 The construction drawings are not included. To see plan sheets on the clipboard (Tab), put a `PlanSheets` folder beside HabershamSimulator.exe.
 
-**Zombie mode** is off at every start. Tick "Zombie mode (bodycam view)" in the panel while on foot. Enter, or "Start the game", begins the rounds: 10 zombies in the first, coming one after another from all sides, up to 100 from round 30, with at most 24 on their feet at a time and 15 seconds between rounds to find guns. Early rounds walk, later ones run and take more hits. It is always night in this mode: you see 25 ft around you, 50 ft with the flashlight (F). Guns come with all the ammo you can carry, and one zombie in ten (fewer in late rounds) drops ammo or health, picked up by walking over it. The zombies, bodycam arms and weapons are in the exe but not in this repository.
+**Zombie mode** is off at every start. Tick "Zombie mode (bodycam view)" in the panel while on foot. Enter, or "Start the game", begins the rounds: 10 zombies in the first, coming one after another from all sides, up to 100 from round 30, with at most 24 on their feet at a time and 15 seconds between rounds to find guns. Early rounds walk, later ones run and take more hits. It is always night in this mode: you see 50 ft around you, 100 ft with the flashlight (F). Guns come with all the ammo you can carry, and one zombie in ten (fewer in late rounds) drops ammo or health, picked up by walking over it. The zombies, bodycam arms and weapons are in the exe but not in this repository.
 
 ## Work on it
 - `Source`, `Config`, `Content`: the Unreal project. Set the Unreal folder in `Scripts/env.bat`, then run `Scripts/build.bat` and `Scripts/run.bat`.

@@ -323,7 +323,7 @@ public:
 	static float RunShare(int32 Number);      // how many of them run, 0 to 1
 	static float CrawlShare(int32 Number);
 	static float DropShare(int32 Number);     // how many leave something behind
-	/** Zombie mode on foot: you see 25 ft round you, 50 ft with the flashlight and nothing at all past that. */
+	/** Zombie mode on foot: you see 50 ft round you, 100 ft with the flashlight and nothing at all past that. */
 	bool IsDark() const;
 	int32 ZombiesLeft() const;
 	int32 MaxAlive = 24;                  // the others wait until some of these are down
@@ -622,6 +622,7 @@ private:
 	FZombiePaths::FField CrowdField;
 	UPROPERTY()
 	TObjectPtr<class UPointLightComponent> NightEyes;    // what you can make out in the dark without a flashlight
+	static constexpr float EyesReach = 1524.0f;     // 50 ft
 	float EyesK = 14.0f, InsideK = 1.0f;
 	TArray<int32> WaysToCome;             // ways to move for the next ones, shuffled so that neighbors differ
 	int32 LastWay = -1;

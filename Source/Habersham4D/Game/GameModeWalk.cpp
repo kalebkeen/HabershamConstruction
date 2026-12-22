@@ -219,7 +219,7 @@ void AHabersham4DGameMode::ApplyLighting()
 	if (Sun && IsNight())
 	{
 		// Zombie mode from above: the power is out and the moon is up, wherever it really is. On foot there is no light at all but
-		// your own: a faint one that ends 25 ft from you, so that you can make out what is close, and the flashlight.
+		// your own: a faint one that ends 50 ft from you, so that you can make out what is close, and the flashlight.
 		// Without shadows, which would cost a third of the frame rate; so none of it indoors.
 		static const float MoonK = []() { float K = 0.09f; FParse::Value(FCommandLine::Get(), TEXT("moon="), K); return K; }();
 		Sun->GetLightComponent()->SetIntensity(Here.bInside || IsDark() ? 0.0f : SunLux * MoonK);
@@ -235,7 +235,7 @@ void AHabersham4DGameMode::ApplyLighting()
 		NightEyes->SetCastShadows(false);
 		NightEyes->bUseInverseSquaredFalloff = false;      // even, and over at the end of its reach
 		NightEyes->LightFalloffExponent = 1.6f;
-		NightEyes->SetAttenuationRadius(762.0f);
+		NightEyes->SetAttenuationRadius(EyesReach);
 		NightEyes->SetLightColor(FLinearColor(0.55f, 0.72f, 1.0f));
 		NightEyes->SetSpecularScale(0.25f);
 		NightEyes->RegisterComponent();

@@ -158,7 +158,7 @@ private:
 
 	const FZombiePaths::FField* Field = nullptr;
 	double RunSpeed = ChaseSpeed;
-	static constexpr double HurrySpeed = 300.0;   // one of a crowd while it is too far off to be seen in the dark
+	static constexpr double HurrySpeed = 300.0;   // one of a crowd while it is far off and out of your sight
 	static constexpr double HurryFrom = 1900.0;
 	TArray<FVector> Way;
 	int32 WayAt = 0;
