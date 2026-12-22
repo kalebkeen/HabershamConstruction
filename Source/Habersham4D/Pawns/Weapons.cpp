@@ -98,7 +98,7 @@ bool UHabershamWeapons::Load(UHabershamBodycam* InCam)
 	RunSeq = LoadIfThere<UAnimSequence>(Anims + TEXT("FP_Rifle_Run"));
 	FireSeq = LoadIfThere<UAnimSequence>(Anims + TEXT("FP_Rifle_Fire"));
 	if (!HoldSeq) { return false; }
-	for (const TCHAR* N : { TEXT("SW_Revolver"), TEXT("SW_Shotgun"), TEXT("SW_Rifle"), TEXT("SW_Sniper"), TEXT("SW_Dry"), TEXT("SW_ReloadOut"), TEXT("SW_ReloadIn"), TEXT("SW_Pump"),
+	for (const TCHAR* N : { TEXT("SW_Revolver"), TEXT("SW_Shotgun"), TEXT("SW_Rifle"), TEXT("SW_Sniper"), TEXT("SW_Revolver2"), TEXT("SW_Shotgun2"), TEXT("SW_Rifle2"), TEXT("SW_Sniper2"), TEXT("SW_Dry"), TEXT("SW_ReloadOut"), TEXT("SW_ReloadIn"), TEXT("SW_Pump"),
 		TEXT("SW_Swing"), TEXT("SW_HitBody"), TEXT("SW_HitHard"), TEXT("SW_Take"), TEXT("SW_Fall") })
 	{
 		if (USoundBase* S = LoadIfThere<USoundBase>(Ours + N)) { Sounds.Add(N, S); }
@@ -306,7 +306,8 @@ void UHabershamWeapons::Fire()
 	FlashLeft = FlashTime;
 	Flash->SetRelativeRotation(FRotator(0.0, 0.0, FMath::FRandRange(0.0, 360.0)));
 	Flash->SetRelativeScale3D(FVector(FMath::FRandRange(0.8, 1.2) * (S.Pellets > 1 || Now == Sniper ? 1.5 : 1.0)));
-	Say(S.Sound, 1.0f, FMath::FRandRange(0.97f, 1.03f));
+	const FString Other = FString(S.Sound) + TEXT("2");
+	Say(FMath::RandBool() && Sounds.Contains(*Other) ? *Other : S.Sound, 1.0f, FMath::FRandRange(0.97f, 1.03f));
 	if (FireSeq && !S.bOneHand) { if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Cam->ArmsMesh()->GetAnimInstance())) { A->Play(FireSeq, false, S.bAuto ? 2.0f : 1.0f, 0.03f, true); } }
 	if (OnShot) { OnShot(Now, From, Dirs); }
 }

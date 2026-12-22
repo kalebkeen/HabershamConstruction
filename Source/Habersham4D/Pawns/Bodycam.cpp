@@ -109,6 +109,20 @@ void UHabershamBodycam::Load()
 	Spill->SetLightColor(FLinearColor(0.80f, 0.90f, 1.0f));
 	Spill->SetVisibility(false);
 	Spill->RegisterComponent();
+	// A real beam falls off so fast that its far half shows nothing. This one is even, and over at the end of its reach.
+	Throw = NewObject<USpotLightComponent>(W, TEXT("BodycamThrow"));
+	Throw->SetupAttachment(W->Flashlight);
+	Throw->bUseInverseSquaredFalloff = false;
+	Throw->LightFalloffExponent = 1.0f;
+	Throw->SetAttenuationRadius(TorchReach);
+	Throw->SetInnerConeAngle(5.0f);
+	Throw->SetOuterConeAngle(32.0f);
+	Throw->SetRelativeRotation(FRotator(5.0, 0.0, 0.0));
+	Throw->SetCastShadows(false);
+	Throw->SetSpecularScale(0.3f);
+	Throw->SetLightColor(FLinearColor(0.80f, 0.90f, 1.0f));
+	Throw->SetVisibility(false);
+	Throw->RegisterComponent();
 	UE_LOG(LogHabersham, Log, TEXT("Bodycam: arms %s, lens %s, %d of 4 camera shakes"), HasArms() ? TEXT("yes") : TEXT("no"), Lens ? TEXT("yes") : TEXT("no"), NumShakes());
 }
 
@@ -130,10 +144,10 @@ void UHabershamBodycam::SetOn(bool bInOn, APostProcessVolume* Post)
 	if (Arms) { Arms->SetVisibility(bOn); }
 	if (Torch) { Torch->SetVisibility(bOn && bTorch); }
 	AimFov = 0.0;
-	if (Spill && !bOn) { Spill->SetVisibility(false); }
+	if (Spill && !bOn) { Spill->SetVisibility(false); Throw->SetVisibility(false); }
 	USpotLightComponent* F = W->Flashlight;
 	const USpotLightComponent* Plain = GetDefault<AHabershamWalkPawn>()->Flashlight;
-	F->SetAttenuationRadius(bOn ? 1866.0f : Plain->AttenuationRadius);
+	F->SetAttenuationRadius(bOn ? TorchReach : Plain->AttenuationRadius);
 	F->SetOuterConeAngle(bOn ? 46.0f : Plain->OuterConeAngle);
 	F->SetInnerConeAngle(bOn ? 16.0f : Plain->InnerConeAngle);
 	F->SetCastShadows(bOn);
@@ -178,7 +192,8 @@ void UHabershamBodycam::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	Super::TickComponent(Dt, TickType, ThisTickFunction);
 	AHabershamWalkPawn* W = Walker();
 	if (!bOn || !W || Dt <= 0.0f) { return; }
-	if (Spill && Spill->IsVisible() != W->Flashlight->IsVisible()) { Spill->SetVisibility(W->Flashlight->IsVisible()); }
+	if (Spill && Spill->IsVisible() != W->Flashlight->IsVisible()) { Spill->SetVisibility(W->Flashlight->IsVisible()); Throw->SetVisibility(W->Flashlight->IsVisible()); }
+	if (Throw) { Throw->SetIntensity(ThrowK * RoomK * FMath::Lerp(0.3f, 1.0f, Dim)); }
 	const FVector Velocity = W->GetVelocity();
 	const double Speed = W->bHold ? 0.0 : Velocity.Size2D();
 	const bool bRun = Speed > 220.0;

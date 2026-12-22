@@ -51,6 +51,8 @@ public:
 
 	static constexpr double StillFov = 87.0;    // degrees, horizontal
 	static constexpr double RunFov = 90.0;
+	float ThrowK = 20.0f, RoomK = 1.0f;                       // how bright the far end of the beam is
+	static constexpr float TorchReach = 1524.0f;    // 50 ft, and nothing beyond
 	static constexpr float Brighter = 5.0f;    // than the plain flashlight, whose cone is wider and has no pattern
 
 private:
@@ -62,7 +64,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Torch;
 	UPROPERTY()
-	TObjectPtr<class UPointLightComponent> Spill;   // what comes back from the beam onto the hands
+	TObjectPtr<class UPointLightComponent> Spill;
+	UPROPERTY()
+	TObjectPtr<class USpotLightComponent> Throw;     // carries the beam to 50 ft, evenly   // what comes back from the beam onto the hands
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Lens;
 	UPROPERTY()

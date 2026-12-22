@@ -7,6 +7,7 @@
 #include "ISubmixBufferListener.h"
 #include "Misc/App.h"
 #include "Pawns/WalkPawn.h"
+#include "Pawns/Weapons.h"
 #include "Pawns/ZombiePawn.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -116,7 +117,28 @@ void AHabersham4DGameMode::TestVoices()
 		Meter->Take(L[At], R[At], B[At]);
 		UE_LOG(LogHabersham, Display, TEXT("    %s: left %.5f, right %.5f, brightness %.3f, muffled %.2f"), Spots[At].Name, L[At], R[At], B[At], Zombie->MuffledNow());
 		TestStep = ++At < 6 ? 2 : 5;
+		At %= 6;
 		break;
+	case 5:   // the four guns: a real shot is loud and bright, not a thud
+	{
+		if (!Arsenal || !Arsenal->IsLoaded()) { TestStep = 7; return; }
+		double X;
+		Meter->Take(X, X, X);
+		Arsenal->Say(UHabershamWeapons::Spec(UHabershamWeapons::Revolver + At).Sound);
+		Since = FPlatformTime::Seconds();
+		TestStep = 6;
+		break;
+	}
+	case 6:
+	{
+		if (FPlatformTime::Seconds() - Since < 0.35) { return; }
+		double SL, SR, SB;
+		Meter->Take(SL, SR, SB);
+		Check(SL + SR > 0.05 && SB > 0.12, FString::Printf(TEXT("%s: loudness %.3f, brightness %.3f"), UHabershamWeapons::Spec(UHabershamWeapons::Revolver + At).Sound, SL + SR, SB));
+		TestStep = ++At < 4 ? 5 : 7;
+		TestWait = 240;
+		break;
+	}
 	default:
 	{
 		auto Both = [](int32 K) { return FMath::Sqrt(L[K] * L[K] + R[K] * R[K]); };

@@ -15,6 +15,7 @@
 #include "Sim/ZombiePaths.h"
 #include "View/ElementsActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -260,6 +261,7 @@ void AHabersham4DGameMode::PlaceZombie(float Dt)
 	if (!Zombie)
 	{
 		Zombie = MakeZombie(ZombieSpot, ZombieModel(ZombieTurn));
+		if (Zombie) { Zombie->SetWay(FMath::RandRange(0, (int32)AHabershamZombie::Wild), true); }
 		if (!Zombie)
 		{
 			bZombiePlacing = false;
@@ -329,6 +331,10 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 	}
 	// It waits while you fly, drive, look through a camera, read the plans or write a note.
 	if (Here.bInside != bMoonOut) { bMoonOut = Here.bInside; bLightDirty = true; }      // no moonlight indoors
+	// White walls close by throw so much back that a room would look lit.
+	InsideK = FMath::FInterpTo(InsideK, Here.bInside ? 0.16f : 1.0f, Dt, 2.5f);
+	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK); }
+	if (Bodycam) { Bodycam->RoomK = InsideK; }
 	const bool bGoes = bOnFoot && !bPlansOpen && !bNoteOpen && !Walker->bHold;
 	if (Zombie) { Zombie->CustomTimeDilation = bGoes ? 1.0f : 0.0f; }
 	if (InRounds())

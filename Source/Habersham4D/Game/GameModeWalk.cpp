@@ -13,6 +13,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
+#include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -189,6 +190,12 @@ void AHabersham4DGameMode::MakeFills()
 	}
 }
 
+bool AHabersham4DGameMode::IsDark() const
+{
+	static const bool bLit = FParse::Param(FCommandLine::Get(), TEXT("nodark"));      // for pictures of the zombies
+	return bZombies && !bLit && (Walking >= 0 || (bRoaming && !Walker->bFlying));
+}
+
 void AHabersham4DGameMode::ApplyLighting()
 {
 	// Godot: sun 0.8 -> 0.06, ambient 0.55 -> 0.06, sky 1 -> 0.12. Unreal's sky light is a capture of
@@ -211,27 +218,47 @@ void AHabersham4DGameMode::ApplyLighting()
 	if (Sun) { Sun->GetLightComponent()->SetCastShadows(!IsNight()); }
 	if (Sun && IsNight())
 	{
-		// Zombie mode: the power is out and the moon is up, wherever it really is, so that they show against the dark.
+		// Zombie mode from above: the power is out and the moon is up, wherever it really is. On foot there is no light at all but
+		// your own: a faint one that ends 25 ft from you, so that you can make out what is close, and the flashlight.
 		// Without shadows, which would cost a third of the frame rate; so none of it indoors.
 		static const float MoonK = []() { float K = 0.09f; FParse::Value(FCommandLine::Get(), TEXT("moon="), K); return K; }();
-		Sun->GetLightComponent()->SetIntensity(Here.bInside ? 0.0f : SunLux * MoonK);
+		Sun->GetLightComponent()->SetIntensity(Here.bInside || IsDark() ? 0.0f : SunLux * MoonK);
 		Sun->GetLightComponent()->SetWorldRotation(FRotator(-38.0, 62.0, 0.0));
 		Sun->GetLightComponent()->SetLightColor(FLinearColor(0.55f, 0.72f, 1.0f));
 	}
-	if (Sky) { Sky->GetLightComponent()->SetIntensity(SkyIntensity * AmbientK * (IsNight() ? 1.8f : 1.0f) * (1.0f - 0.35f * GloomShown)); }
+	const float Dark = IsDark() ? 0.0f : 1.0f;
+	if (!NightEyes && IsDark())
+	{
+		NightEyes = NewObject<UPointLightComponent>(Walker, TEXT("NightEyes"));
+		NightEyes->SetupAttachment(Walker->Camera);
+		NightEyes->SetRelativeLocation(FVector(-20.0, 0.0, 45.0));
+		NightEyes->SetCastShadows(false);
+		NightEyes->bUseInverseSquaredFalloff = false;      // even, and over at the end of its reach
+		NightEyes->LightFalloffExponent = 1.6f;
+		NightEyes->SetAttenuationRadius(762.0f);
+		NightEyes->SetLightColor(FLinearColor(0.55f, 0.72f, 1.0f));
+		NightEyes->SetSpecularScale(0.25f);
+		NightEyes->RegisterComponent();
+	}
+	if (NightEyes)
+	{
+		NightEyes->SetIntensity(EyesK * InsideK);
+		NightEyes->SetVisibility(IsDark());
+	}
+	if (Sky) { Sky->GetLightComponent()->SetIntensity(Dark * SkyIntensity * AmbientK * (IsNight() ? 1.8f : 1.0f) * (1.0f - 0.35f * GloomShown)); }
 	if (SkyDome)
 	{
 		const float DomeK = bSunClock ? FMath::Max(SkyK, 0.004f) : bEvening ? 0.12f : 1.0f;
-		SkyDome->SetScalarParameterValue(TEXT("Brightness"), SkyBright * DomeK);
-		SkyDome->SetScalarParameterValue(TEXT("GroundBrightness"), GroundBright * DomeK);
+		SkyDome->SetScalarParameterValue(TEXT("Brightness"), Dark * SkyBright * DomeK);
+		SkyDome->SetScalarParameterValue(TEXT("GroundBrightness"), Dark * GroundBright * DomeK);
 		SkyDome->SetScalarParameterValue(TEXT("Overcast"), GloomShown);
 		const FVector To = HabershamCoords::DirToUE(SunNow.ToSun);
 		SkyDome->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(To.X, To.Y, To.Z, 0.0f));
 		// Sunset color: strongest with the sun on the horizon, none above 12 degrees or below -12.
 		const float Warm = bSunClock ? FMath::Clamp(1.0f - FMath::Abs((float)SunNow.Elevation) / 12.0f, 0.0f, 1.0f) : 0.0f;
 		SkyDome->SetScalarParameterValue(TEXT("Sunset"), Warm);
-		SkyDome->SetScalarParameterValue(TEXT("SunDisk"), bSunClock ? 1.0f : 0.0f);
-		SkyDome->SetScalarParameterValue(TEXT("Stars"), bSunClock ? FMath::Clamp((float)(-SunNow.Elevation - 6.0) / 6.0f, 0.0f, 1.0f) : 0.0f);
+		SkyDome->SetScalarParameterValue(TEXT("SunDisk"), bSunClock && Dark > 0.0f ? 1.0f : 0.0f);
+		SkyDome->SetScalarParameterValue(TEXT("Stars"), bSunClock && Dark > 0.0f ? FMath::Clamp((float)(-SunNow.Elevation - 6.0) / 6.0f, 0.0f, 1.0f) : 0.0f);
 	}
 	// Godot has no global illumination: a flat ambient lights every room as if the walls were not
 	// there. Lumen shuts that light out of a closed room, so walking switches to a flat sky light
@@ -240,7 +267,7 @@ void AHabersham4DGameMode::ApplyLighting()
 	// sky light comes from above and Lumen shuts it out of a closed room, so walking adds shadowless
 	// fill lights from below and the four sides at Godot's ambient level (-walkfill= scales them).
 	// The fill was tuned against the 14 lux sun and the filmic curve the walk still uses (below).
-	const float FillLux = (Here.bInside ? BounceLux : 0.0f) + 14.0f * (0.55f / 0.8f) * WalkFill * (bSunClock ? FMath::Max(SkyK, 0.012f) : bEvening ? 0.06f / 0.55f : 1.0f);
+	const float FillLux = Dark * (Here.bInside ? BounceLux : 0.0f) + 14.0f * (0.55f / 0.8f) * WalkFill * (bSunClock ? FMath::Max(SkyK, 0.012f) : bEvening ? 0.06f / 0.55f : 1.0f) * Dark;
 	for (UDirectionalLightComponent* F : Fills)
 	{
 		F->SetIntensity(FillLux);

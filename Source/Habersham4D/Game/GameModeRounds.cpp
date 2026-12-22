@@ -1,6 +1,6 @@
 // The game in zombie mode: Start (the button in the panel, or Enter on foot) stops the schedule, turns to night and sends rounds of
-// zombies, 10 in the first and 5 more each time, with a 15 second break between them to look for guns and ammo. When they get
-// you it shows how far you came and your best. It is night as long as zombie mode is on; turning that off puts the time of day,
+// zombies: 10 in the first, 100 from the 30th, one after another from all sides and never more than 24 at a time, with a 15 second
+// break between the rounds to look for guns and ammo. When they get you it shows how far you came and your best. It is night as long as zombie mode is on; turning that off puts the time of day,
 // the lights and the panels back as they were.
 // All of them follow one map of the ways to you (FZombiePaths::FField), worked out again and again a little each frame.
 #include "Game/Habersham4DGameMode.h"
@@ -36,15 +36,47 @@ namespace
 	constexpr double WideField = 3200.0;        // walking distance, cm: they come from up to this far
 	constexpr double SpawnFrom = 1000.0;
 	constexpr double LostFor = 5.0;             // without a way to you: it comes from somewhere else instead
-	constexpr double Elbow = 85.0;              // they keep this far apart
+	constexpr double Elbow = 105.0;             // they keep this far apart
 	const TCHAR* Section = TEXT("Habersham4D");
 
-	/** How fast one of a round runs once it is near (far off they all hurry). You walk at 150 and run at 340. */
-	float SpeedIn(int32 Number)
+	/** How fast one of a round comes. You walk at 150 and run at 340. */
+	float SpeedIn(const AHabershamZombie* Z, int32 Number)
 	{
-		if (Number > 1 && FMath::FRand() < FMath::Min(0.6f, 0.12f * (Number - 1))) { return FMath::FRandRange(305.0f, 330.0f); }
-		return FMath::Clamp(230.0f + 14.0f * (Number - 1) + FMath::FRandRange(-25.0f, 25.0f), 200.0f, 310.0f);
+		const float More = Number - 1;
+		if (Z->Runs()) { return FMath::Min(FMath::FRandRange(210.0f, 270.0f) + 8.0f * More, FMath::FRandRange(305.0f, 330.0f)); }
+		return (float)Z->WalksAt() * (Z->MovesAs() == AHabershamZombie::Crawler ? FMath::Min(1.8f, 1.0f + 0.05f * More) : FMath::Min(1.4f, 1.0f + 0.03f * More));
 	}
+}
+
+/** Black Ops' numbers for one player, but 10 to begin with, never fewer than the round before and 100 at the most. */
+int32 AHabersham4DGameMode::ZombiesIn(int32 Number)
+{
+	static const int32 First[] = { 10, 12, 14, 18, 24, 27, 28, 28, 29 };
+	if (Number <= 9) { return First[FMath::Max(Number, 1) - 1]; }
+	return FMath::Min(100, FMath::RoundToInt32(24.0 + 0.09 * Number * Number));
+}
+
+float AHabersham4DGameMode::HealthIn(int32 Number)
+{
+	return Number <= 10 ? 100.0f + 14.0f * FMath::Max(0, Number - 1) : FMath::Min(500.0f, 226.0f * FMath::Pow(1.04f, (float)(Number - 10)));
+}
+
+double AHabersham4DGameMode::SpawnEvery(int32 Number) { return FMath::Max(0.3, 2.0 * FMath::Pow(0.93, (double)FMath::Max(0, Number - 1))); }
+float AHabersham4DGameMode::RunShare(int32 Number) { return FMath::Clamp(0.1f * (Number - 1), 0.0f, 0.92f); }
+float AHabersham4DGameMode::CrawlShare(int32 Number) { return Number < 3 ? 0.0f : FMath::Min(0.18f, 0.05f + 0.008f * (Number - 3)); }
+float AHabersham4DGameMode::DropShare(int32 Number) { return FMath::Clamp(0.10f - 0.002f * (Number - 5), 0.05f, 0.10f); }
+
+/** The next way to move: all of them come up before one does again. */
+void AHabersham4DGameMode::GiveWay(AHabershamZombie* Z)
+{
+	if (FMath::FRand() < CrawlShare(Game.Number)) { Z->SetWay(AHabershamZombie::Crawler, false); return; }
+	if (WaysToCome.Num() == 0)
+	{
+		for (int32 K = 0; K < AHabershamZombie::Crawler; ++K) { WaysToCome.Insert(K, FMath::RandHelper(WaysToCome.Num() + 1)); }
+		if (WaysToCome.Last() == LastWay) { WaysToCome.Swap(0, WaysToCome.Num() - 1); }
+	}
+	LastWay = WaysToCome.Pop();
+	Z->SetWay(LastWay, FMath::FRand() < RunShare(Game.Number) * (LastWay == AHabershamZombie::Wild ? 2.0f : 1.0f));
 }
 
 void AHabersham4DGameMode::SayGame(const TCHAR* Sound, float Volume)
@@ -249,7 +281,7 @@ void AHabersham4DGameMode::Restock()
 	UE_LOG(LogHabersham, Log, TEXT("Restocked: %d things, %d of them new (%d before)"), Pickups.Num(), Pickups.Num() - Kept, Had);
 }
 
-/** One more of the round, out of your sight if there is such a place: indoors, behind something, or behind you. */
+/** One more of the round, from another side than the last ones, where you do not see it: behind something, in the dark or behind you. */
 bool AHabersham4DGameMode::SendOne()
 {
 	if (SpawnSpots.Num() == 0 || !ZombiePaths.IsCurrent(CrowdField) || (CrowdModels && !CrowdModels->HasLoadCompleted())) { return false; }
@@ -260,10 +292,13 @@ bool AHabersham4DGameMode::SendOne()
 	{
 		const int32 Spot = SpawnSpots[FMath::RandHelper(SpawnSpots.Num())];
 		const FVector P = ZombiePaths.SpotAt(Spot);
-		double Rank = FMath::FRand() * 0.6 + CrowdField.Cost[Spot] / WideField;
+		// Not too far to walk, and all round you.
+		double Rank = FMath::FRand() * 0.5 - 0.9 * CrowdField.Cost[Spot] / WideField + 1.0;
+		const double From = (P - Eye).Rotation().Yaw;
+		Rank += 0.8 * FMath::Min(FMath::Abs(FMath::FindDeltaAngleDegrees(From, LastSide[0])), 120.0) / 120.0 + 0.5 * FMath::Min(FMath::Abs(FMath::FindDeltaAngleDegrees(From, LastSide[1])), 90.0) / 90.0;
 		FHitResult H;
-		if (GetWorld()->LineTraceSingleByObjectType(H, Eye, P + FVector(0, 0, 140), FCollisionObjectQueryParams(ECC_WorldStatic))) { Rank += 2.0; }
-		else if (FVector::DotProduct((P - Eye).GetSafeNormal(), Ahead) < 0.4) { Rank += 1.0; }
+		if (FVector::Dist(P, Eye) > UHabershamBodycam::TorchReach + 100.0 || GetWorld()->LineTraceSingleByObjectType(H, Eye, P + FVector(0, 0, 140), FCollisionObjectQueryParams(ECC_WorldStatic))) { Rank += 2.0; }
+		else if (FVector::DotProduct((P - Eye).GetSafeNormal(), Ahead) < 0.4 && FVector::Dist(P, Eye) > 800.0) { Rank += 1.5; }
 		for (const AHabershamZombie* Z : Crowd) { if (Z && FVector::DistSquared(Z->Feet(), P) < FMath::Square(200.0)) { Rank -= 2.0; } }
 		if (Rank > BestRank) { BestRank = Rank; At = P; }
 	}
@@ -290,9 +325,13 @@ bool AHabersham4DGameMode::SendOne()
 		}
 		Crowd.Add(Z);
 		--Game.ToCome;
+		GiveWay(Z);
 	}
+	const float Had = Z->Health;
 	Z->PlaceAt(At, (Eye - At).Rotation().Yaw);
-	Z->Join(&CrowdField, bNew ? SpeedIn(Game.Number) : (float)Z->RunsAt());
+	Z->Join(&CrowdField, bNew ? SpeedIn(Z, Game.Number) : (float)Z->RunsAt(), bNew ? HealthIn(Game.Number) : Had);
+	LastSide[1] = LastSide[0];
+	LastSide[0] = (At - Eye).Rotation().Yaw;
 	return true;
 }
 
@@ -357,7 +396,7 @@ void AHabersham4DGameMode::TickRounds(float Dt, bool bGoes)
 	SpawnWait -= Dt;
 	if (SpawnWait <= 0.0 && (bLost || (Game.ToCome > 0 && Alive.Num() < MaxAlive)))
 	{
-		SpawnWait = SendOne() ? FMath::Max(0.2, 0.8 - 0.08 * Game.Number) : 0.15;
+		SpawnWait = SendOne() ? SpawnEvery(Game.Number) : 0.15;
 		if (Game.Phase != ERound::Fight) { return; }
 	}
 	if (ZombiesLeft() == 0)
@@ -376,6 +415,7 @@ void AHabersham4DGameMode::PoseRounds(const TSharedPtr<FJsonObject>& Shot)
 	int32 N = 0;
 	double Left = 0.0;
 	bool bOver = false;
+	if (Shot->HasField(TEXT("crowd")) || Shot->HasField(TEXT("ways"))) { ClearCrowd(); }
 	if (Shot->TryGetNumberField(TEXT("crowd"), N))
 	{
 		const FVector You = HabershamCoords::ToUE(Walker->FeetPosition()), Ahead = Walker->GetActorForwardVector(), Right = Walker->GetActorRightVector();
@@ -396,7 +436,33 @@ void AHabersham4DGameMode::PoseRounds(const TSharedPtr<FJsonObject>& Shot)
 			AHabershamZombie* Z = MakeZombie(At, ZombieModel(K));
 			if (!Z) { return; }
 			Z->PlaceAt(FVector(At.X, At.Y, ZombiePaths.SpotAt(Spot).Z), (You - At).Rotation().Yaw + R.FRandRange(-14.0, 14.0));
-			Z->Pose(K % 5 == 0 ? TEXT("attack") : K % 3 == 0 ? TEXT("walk") : TEXT("run"), R.FRandRange(0.1, 0.9));
+			Z->SetWay(K % AHabershamZombie::NumWays, K % 3 == 0);
+			Z->Pose(K % 7 == 0 ? TEXT("attack") : TEXT("way"), K % 7 == 0 ? 0.6 : R.FRandRange(0.1, 1.1));
+			Crowd.Add(Z);
+		}
+	}
+	bool bTorch = true;
+	if (Shot->TryGetBoolField(TEXT("torch"), bTorch)) { Walker->Flashlight->SetVisibility(bTorch); }
+	double Lit = 0.0;
+	if (Shot->TryGetNumberField(TEXT("eyes"), Lit)) { EyesK = Lit; bLightDirty = true; }
+	if (Bodycam && Shot->TryGetNumberField(TEXT("throw"), Lit)) { Bodycam->ThrowK = Lit; }
+	// "ways": all ten side by side, this many seconds into their walk; "ways_run": running.
+	double Into = 0.0;
+	const TArray<TSharedPtr<FJsonValue>>* Line = nullptr;      // with it, a name for AHabershamZombie::Pose for each instead
+	Shot->TryGetArrayField(TEXT("line"), Line);
+	if (Shot->TryGetNumberField(TEXT("ways"), Into))
+	{
+		const FVector You = HabershamCoords::ToUE(Walker->FeetPosition()), Ahead = Walker->GetActorForwardVector(), Right = Walker->GetActorRightVector();
+		for (int32 K = 0; K < AHabershamZombie::NumWays; ++K)
+		{
+			const FVector At = You + Ahead * 620.0 + Right * (K - 4.5) * 125.0;
+			const int32 Spot = ZombiePaths.Nearest(At);
+			AHabershamZombie* Z = Spot >= 0 ? MakeZombie(At, ZombieModel(K)) : nullptr;
+			if (!Z) { continue; }
+			FMath::RandInit(100 + K);
+			Z->PlaceAt(FVector(At.X, At.Y, ZombiePaths.SpotAt(Spot).Z), (-Ahead).Rotation().Yaw + 25.0);
+			Z->SetWay(K, Shot->HasField(TEXT("ways_run")));
+			Z->Pose(Line && Line->IsValidIndex(K) ? (*Line)[K]->AsString() : TEXT("way"), Into);
 			Crowd.Add(Z);
 		}
 	}
@@ -463,16 +529,38 @@ void AHabersham4DGameMode::TestRounds()
 	case 2:
 		if (Game.Phase == ERound::Break && ++Waited < 60 * 12) { return; }
 		Check(Game.Phase == ERound::Fight && ZombiesLeft() == ZombiesIn(1), FString::Printf(TEXT("round 1 has %d"), ZombiesLeft()));
+		{
+			bool bUp = true;
+			for (int32 N = 2; N <= 60; ++N) { bUp &= ZombiesIn(N) >= ZombiesIn(N - 1) && HealthIn(N) >= HealthIn(N - 1) && SpawnEvery(N) <= SpawnEvery(N - 1); }
+			Check(bUp && ZombiesIn(1) == 10 && ZombiesIn(10) == 33 && ZombiesIn(20) == 60 && ZombiesIn(28) < 100 && ZombiesIn(30) == 100 && ZombiesIn(60) == 100, TEXT("no round is easier than the one before: 10, 33 in the 10th, 60 in the 20th, 100 from the 30th"));
+			Check(RunShare(1) == 0.0f && RunShare(10) > 0.85f && CrawlShare(2) == 0.0f && CrawlShare(20) > CrawlShare(5) && DropShare(1) == 0.10f && DropShare(30) == 0.05f, TEXT("they walk at first and run by the 10th; later there are more crawlers and fewer drops"));
+		}
 		Had = Pickups.Num();
 		Check(!Arsenal->IsLoaded() || Had > 20, FString::Printf(TEXT("%d things to find"), Had));
 		Waited = 0;
 		TestStep = 3;
 		break;
 	case 3:   // they turn up and come at you
+	{
+		static int32 AllAt = 0, Seen = 0;
+		static uint32 Sides = 0;
+		if (Waited == 0) { AllAt = Seen = 0; Sides = 0; }
+		if (Crowd.Num() > Seen)      // which quarter of the way round you the new one is in
+		{
+			Seen = Crowd.Num();
+			Sides |= 1u << (int32)(FMath::UnwindDegrees((Crowd.Last()->Feet() - HabershamCoords::ToUE(Walker->FeetPosition())).Rotation().Yaw) + 180.0) / 90 % 4;
+		}
 		PlayerHealth = 100.0f;
+		if (Game.ToCome > 0) { AllAt = Waited; }
 		if ((Game.ToCome > 0 || ZombieBlows == 0) && ++Waited < 60 * 60) { return; }
-		Check(Game.ToCome == 0 && AllZombies().Num() == ZombiesIn(1) && !Zombie, FString::Printf(TEXT("all of them are there after %.0f s"), Waited / 60.0));
-		Check(Waited < 60 * 20, TEXT("no long wait for them"));
+		Check(Game.ToCome == 0 && AllZombies().Num() == ZombiesIn(1) && !Zombie, FString::Printf(TEXT("all of them are there after %.0f s"), AllAt / 60.0));
+		Check(AllAt > 60 * 15 && AllAt < 60 * 26, TEXT("one after another, about 20 s in all"));
+		Check(FMath::CountBits(Sides) >= 3, FString::Printf(TEXT("from %d sides"), (int32)FMath::CountBits(Sides)));
+		TSet<int32> Ways;
+		bool bRunner = false, bPairs = false;
+		for (int32 K = 0; K < Crowd.Num(); ++K) { Ways.Add(Crowd[K]->MovesAs()); bRunner |= Crowd[K]->Runs(); bPairs |= K > 0 && Crowd[K]->MovesAs() == Crowd[K - 1]->MovesAs(); }
+		Check(Ways.Num() == 9 && !bRunner && !bPairs, FString::Printf(TEXT("%d ways to move among them, no two the same in a row, none runs"), Ways.Num()));
+		Check(Waited < 60 * 40, FString::Printf(TEXT("the first blow or the last of them after %.0f s"), Waited / 60.0));
 		Check(ZombieBlows > 0, TEXT("and one has struck you"));
 		DropAll();
 		Check(ZombieKills == ZombiesIn(1) && AllZombies().Num() == 0, FString::Printf(TEXT("%d down"), ZombieKills));
@@ -480,6 +568,7 @@ void AHabersham4DGameMode::TestRounds()
 		TestStep = 4;
 		Turn = 2;
 		break;
+	}
 	case 4:   // the break, then the next round is bigger
 		Check(Game.Phase == ERound::Break && Game.Number == Turn && Game.Left > BreakSeconds - 1.0, FString::Printf(TEXT("a break of %.0f s before round %d"), Game.Left, Game.Number));
 		Waited = 0;
@@ -493,7 +582,7 @@ void AHabersham4DGameMode::TestRounds()
 		TestWait = 60 * 4;
 		break;
 	case 6:
-		Check(Game.Phase == ERound::Fight && ZombiesIn(Game.Number) == 5 + 5 * Turn, FString::Printf(TEXT("Enter cuts the break short; round %d has %d"), Game.Number, ZombiesIn(Game.Number)));
+		Check(Game.Phase == ERound::Fight && ZombiesIn(Game.Number) == 8 + 2 * Turn, FString::Printf(TEXT("Enter cuts the break short; round %d has %d"), Game.Number, ZombiesIn(Game.Number)));
 		if (Turn == 2) { Turn = 3; Game.Number = 9; Game.ToCome = 60; }   // a late one
 		Most = 0;
 		Fastest = 0.0f;

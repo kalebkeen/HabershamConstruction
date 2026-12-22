@@ -6,6 +6,19 @@
 
 class UAnimSequence;
 
+/** One bone turned away from what the animation does, for a way of moving of its own. In the space of the mesh: x left, y ahead, z up. */
+struct FBoneBend
+{
+	FName Bone;
+	FName Child;                            // set: the bone points along Turn; not set: it is turned by Turn (degrees about x, y and z)
+	FVector Turn = FVector::ZeroVector;
+	FVector Swing = FVector::ZeroVector;    // to and fro, on top of Turn
+	float Every = 2.0f, Phase = 0.0f;       // seconds; 0 to 1
+	float Weight = 1.0f;
+	bool bJerk = false;                     // Swing comes in sudden fits
+	bool bAlways = false;                   // also while it strikes, reels or falls
+};
+
 /**
  * Plays one animation after another on a skeletal mesh, each fading into the next, with no Animation Blueprint:
  * any mesh on the right skeleton can be put in without touching an asset. Used by the zombie and the bodycam's arms.
@@ -24,6 +37,13 @@ public:
 	bool IsDone() const;
 	/** The animation moves the character over the floor: keep it in place (the character is moved by the code). */
 	bool bHoldRoot = false;
+	/** Bones turned on top of the animation, parents before children. BendWeight fades them in and out. */
+	TSharedPtr<const TArray<FBoneBend>, ESPMode::ThreadSafe> Bends;
+	float BendWeight = 0.0f, BendTo = 1.0f;
+	double Clock = 0.0;
+	bool bClockHeld = false;
+	/** 0 to 1, now and then: how far into a fit a jerking one is. */
+	static float FitAt(double Time);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> Now;

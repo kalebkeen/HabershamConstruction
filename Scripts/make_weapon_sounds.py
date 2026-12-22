@@ -1,4 +1,4 @@
-"""The sounds of zombie mode's weapons and of its rounds, made from scratch (no recordings). Scripts\\make_weapon_sounds.bat runs this twice:
+"""The sounds of zombie mode's weapons and of its rounds, made from scratch (no recordings; the shots themselves are real ones, see make_gun_sounds.py). Scripts\\make_weapon_sounds.bat runs this twice:
 1. plain Python: writes the .wav files to Saved/WeaponSounds.
 2. inside Unreal: imports them into /Game/Habersham4D/Sounds.
 """
@@ -42,20 +42,6 @@ def make():
             out[i:i + n] += gain * x[:n]
         return out
 
-    def echoes(x, sec, *at):
-        """The shot again off the buildings: later, softer and duller each time."""
-        out = np.zeros(int(sec * RATE))
-        for when, gain, hi in at:
-            y = band(np.concatenate([x, np.zeros(RATE // 4)]), 60, hi)
-            i = int(when * RATE)
-            n = min(len(y), len(out) - i)
-            out[i:i + n] += gain * y[:n]
-        return out
-
-    def loud(x, drive):
-        x = x / np.abs(x).max()
-        return np.tanh(drive * x) / np.tanh(drive)
-
     def click(f, fall=0.006, gain=1.0):
         """Metal on metal: a few high rings that do not fit together."""
         k = t(0.12)
@@ -67,26 +53,7 @@ def make():
     whoosh = band(rng.standard_normal(len(k)), 300, 1900)
     whoosh = whoosh / np.abs(whoosh).max() * np.sin(np.pi * np.minimum(1, k / 0.34)) ** 3
 
-    # Four guns that must not be mistaken for each other. The revolver barks in the middle, with a ring and one hard slap back.
-    # The shotgun is a dull, wide boom with hardly any crack. The rifle is thin, dry and over at once, as it fires nine a second,
-    # with its bolt rattling behind. The sniper rifle is a whip crack first, the boom after it, then rolls away over the site.
-    bark = loud(mix(0.5, (0, 1.0, noise(0.1, 900, 7000, 0.010)), (0, 1.3, noise(0.4, 350, 1700, 0.045)), (0, 1.0, sweep(0.4, 520, 150, 0.05, 0.02)),
-                    (0.002, 0.22, np.sin(2 * np.pi * 1730 * t(0.4)) * np.exp(-t(0.4) / 0.07))), 2.2)
-    revolver = mix(1.3, (0, 1, bark), (0, 1, echoes(bark, 1.3, (0.085, 0.30, 2200), (0.19, 0.13, 1300), (0.34, 0.06, 900))))
-    boom = loud(mix(1.0, (0, 1.3, noise(0.1, 700, 5500, 0.016)), (0, 2.0, noise(0.9, 150, 900, 0.13, 0.002)), (0, 0.9, sweep(0.9, 135, 36, 0.20, 0.05))), 3.0)
-    shotgun = mix(2.0, (0, 1, boom), (0.03, 0.30, noise(1.9, 50, 420, 0.42, 0.05)), (0, 1, echoes(boom, 2.0, (0.16, 0.22, 500), (0.37, 0.12, 350))))
-    snap = loud(mix(0.2, (0, 1.4, noise(0.06, 2600, 13000, 0.005)), (0, 1.5, noise(0.15, 700, 4200, 0.024)), (0, 0.35, sweep(0.15, 230, 110, 0.022, 0.015))), 2.4)
-    rifle = mix(0.45, (0, 1, snap), (0.034, 0.16, click(2600, 0.007)), (0.062, 0.12, click(3300, 0.006)), (0.01, 0.10, noise(0.4, 600, 3200, 0.07, 0.01)))
-    whip = loud(mix(0.12, (0, 1, noise(0.05, 3500, 15000, 0.004, 0.0002)), (0.004, 0.7, noise(0.08, 1800, 9000, 0.010))), 3.0)
-    heavy = loud(mix(1.2, (0, 1.6, noise(1.0, 120, 1300, 0.11, 0.004)), (0, 0.9, sweep(1.0, 110, 40, 0.24, 0.06))), 2.4)
-    roll = noise(3.2, 60, 700, 0.75, 0.12) * (0.75 + 0.25 * np.sin(2 * np.pi * 2.3 * t(3.2)))
-    sniper = mix(3.4, (0, 1, whip), (0.045, 0.85, heavy), (0.1, 0.22, roll), (0, 1, echoes(whip, 3.4, (0.31, 0.30, 5000), (0.66, 0.16, 3000), (1.15, 0.08, 1800))),
-                 (0, 1, echoes(heavy, 3.4, (0.36, 0.26, 600), (0.72, 0.15, 400), (1.25, 0.08, 300))))
     sounds = {
-        "Revolver": (0.9, revolver),
-        "Shotgun": (1.0, shotgun),
-        "Rifle": (0.75, rifle),
-        "Sniper": (1.0, sniper),
         "Dry": (0.5, mix(0.15, (0, 1, click(2100)))),
         "ReloadOut": (0.5, mix(0.6, (0, 1, click(1500)), (0.07, 0.35, noise(0.15, 700, 4000, 0.05, 0.03)), (0.3, 0.5, click(900, 0.01)))),
         "ReloadIn": (0.6, mix(0.6, (0, 0.8, click(1000, 0.012)), (0.02, 0.5, thud * 0.6), (0.3, 1, click(1700)), (0.4, 0.9, click(1350, 0.009)))),

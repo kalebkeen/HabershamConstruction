@@ -32,7 +32,6 @@ namespace
 	constexpr double TakeReach = 240.0;       // cm from the eye
 	constexpr int32 MaxBodies = 4;
 	constexpr double WalkReach = 61.0;        // 2 ft: taken up by walking over it
-	constexpr float DropChance = 0.10f;
 	constexpr float KitHealth = 40.0f;
 
 	/** Something to find: mostly ammo. */
@@ -63,7 +62,7 @@ void AHabersham4DGameMode::DropSomething(const FVector& At)
 /** One in ten leaves something: a health kit, or ammo for a gun you carry. */
 bool AHabersham4DGameMode::DropFrom(const FVector& At)
 {
-	if (!Arsenal || !Arsenal->IsLoaded() || FMath::FRand() >= DropChance) { return false; }
+	if (!Arsenal || !Arsenal->IsLoaded() || FMath::FRand() >= DropShare(Game.Number)) { return false; }
 	TArray<int32> Guns;
 	for (int32 K = UHabershamWeapons::Revolver; K < UHabershamWeapons::Num; ++K) { if (Arsenal->Has(K)) { Guns.Add(K); } }
 	const bool bHealth = Guns.Num() == 0 || FMath::RandBool();
@@ -632,7 +631,7 @@ void AHabersham4DGameMode::TestWeapons()
 		Check(Zombie != nullptr, TEXT("a zombie is there"));
 		if (!Zombie) { EndTest(false); return; }
 		Check(Arsenal->Held() == UHabershamWeapons::None && Arsenal->Has(UHabershamWeapons::Knife) && !Arsenal->Has(UHabershamWeapons::Revolver), TEXT("you start with the flashlight and a knife"));
-		Check(Arsenal->NumSounds() == 13, FString::Printf(TEXT("%d of 13 sounds"), Arsenal->NumSounds()));
+		Check(Arsenal->NumSounds() == 17, FString::Printf(TEXT("%d of 17 sounds"), Arsenal->NumSounds()));
 		Check(Pickups.Num() > 40 && Pickups.Num() < 400, FString::Printf(TEXT("%d things to find"), Pickups.Num()));
 		{
 			int32 Close = 0, Off = 0;

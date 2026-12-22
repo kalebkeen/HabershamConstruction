@@ -34,6 +34,9 @@ class HABERSHAM4D_API AHabershamZombie : public ACharacter
 	GENERATED_BODY()
 
 public:
+	/** Ten ways to move, made from the packs' four walks, one run and two crawls by turning the arms, back, neck and legs. */
+	enum EWay : int32 { Shuffle, ArmsOut, Totter, BadLeg, Hunched, BrokenNeck, Twitcher, Stalker, Wild, Crawler, NumWays };
+	static const TCHAR* WayName(int32 W);
 	enum class EMood : uint8 { Idle, Wander, Notice, Chase, Attack, Break, Stagger, Dead };
 
 	static constexpr double WanderSpeed = 60.0;
@@ -65,10 +68,16 @@ public:
 	/** Held still in one moment of an animation (walk, run, attack, idle), for pictures. */
 	void Pose(const FString& What, double At);
 	void Unpose() { bPosed = false; }
+	/** How it moves from now on. bInRuns: the same bearing, but running. */
+	void SetWay(int32 InWay, bool bInRuns);
+	int32 MovesAs() const { return Moves; }
+	bool Runs() const { return bRuns; }
+	/** A speed that suits the way it walks (cm/s). */
+	double WalksAt() const;
 	static const TCHAR* MoodName(EMood M);
 
 	/** One of a crowd: always knows where you are, follows the shared field and keeps a little way off the others. */
-	void Join(const FZombiePaths::FField* InField, float InSpeed);
+	void Join(const FZombiePaths::FField* InField, float InSpeed, float InHealth = FullHealth);
 	double RunsAt() const { return RunSpeed; }
 	/** Without a way to you for this long (seconds). */
 	double Lost = 0.0;
@@ -97,11 +106,15 @@ public:
 	int32 Strikes = 0, Hits = 0, Unstuck = 0;
 
 private:
-	struct FStrike { UAnimSequence* Seq = nullptr; float HitAt = 0.0f, Until = 0.0f, Rate = 1.0f; };
+	struct FStrike { UAnimSequence* Seq = nullptr; float HitAt = 0.0f, Until = 0.0f, Rate = 1.0f, From = 0.0f; };
+	struct FFall { UAnimSequence* Seq = nullptr; float From = 0.0f, Rate = 1.0f; };
 	void Go(EMood M);
 	void Look(float Dt);
 	void Think(float Dt);
 	void MakeRoom();
+	void Step(bool bRun, double Speed);
+	double Pace() const;
+	const FStrike& StrikeNow() const { return Moves == Crawler && CrawlStrike.Seq ? CrawlStrike : StrikeList[FMath::Max(Strike, 0)]; }
 	bool Follow(float Dt, double Speed);
 	void Turn(const FVector& Toward, float Dt, float DegPerSec);
 	void FindWay(float Dt);
@@ -126,8 +139,14 @@ private:
 	UAnimSequence* WalkSeq = nullptr;
 	UAnimSequence* RunSeq = nullptr;
 	UAnimSequence* ScreamSeq = nullptr;
-	UAnimSequence* DeathBack = nullptr;
-	UAnimSequence* DeathAhead = nullptr;
+	UAnimSequence* Walks[4] = {};           // three slow ones and a quicker one
+	UAnimSequence* Crawls[2] = {};
+	TArray<FFall> FallsBack, FallsAhead;
+	FStrike CrawlStrike;
+	int32 Moves = -1;                       // EWay, or the plain walk and run
+	bool bRuns = true, bLeft = false;       // left: the other way round
+	float StartsAt = 0.0f;                  // where in the animation, 0 to 1: no two in step
+	double Side = 0.0;                      // comes at you from this far to one side (cm)
 	TArray<UAnimSequence*> Flinches;        // short
 	TArray<UAnimSequence*> Reels;           // longer
 	double StaggerFor = 0.0, SinceStagger = 10.0;
@@ -139,8 +158,8 @@ private:
 
 	const FZombiePaths::FField* Field = nullptr;
 	double RunSpeed = ChaseSpeed;
-	static constexpr double HurrySpeed = 430.0;   // one of a crowd while you are far off
-	static constexpr double HurryFrom = 1300.0;
+	static constexpr double HurrySpeed = 300.0;   // one of a crowd while it is too far off to be seen in the dark
+	static constexpr double HurryFrom = 1900.0;
 	TArray<FVector> Way;
 	int32 WayAt = 0;
 	bool bAsked = false;
