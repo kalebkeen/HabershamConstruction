@@ -342,7 +342,7 @@ bool AHabersham4DGameMode::PlanFailed() const
 
 void AHabersham4DGameMode::HoldPawns()
 {
-	if (Walker) { Walker->bHold = bPlansOpen; }
+	if (Walker) { Walker->bHold = bPlansOpen || Game.Phase == ERound::Over; }
 	if (Orbit) { Orbit->bHold = bPlansOpen; }
 }
 

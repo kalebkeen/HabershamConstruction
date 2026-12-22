@@ -294,6 +294,30 @@ public:
 	float ZombieHurt = 0.0f;              // 1 when just struck, fading
 	float ZombieFade = 0.0f;              // black screen after it got you
 	int32 ZombieKills = 0;
+	/** The game itself (GameModeRounds.cpp): rounds of zombies with a break between them, until they get you. */
+	enum class ERound : uint8 { None, Break, Fight, Over };
+	struct FRounds
+	{
+		ERound Phase = ERound::None;
+		int32 Number = 0;                 // the round under way, or the next one in a break
+		int32 ToCome = 0;                 // of this round, not here yet
+		double Left = 0.0;                // of the break, seconds
+		double Shown = 0.0;               // since the round began
+		double Seconds = 0.0;             // you have lasted
+		int32 Lasted = 0;                 // the round it ended in
+		bool bBest = false;
+	};
+	FRounds Game;
+	struct FBest { int32 Number = 0, Kills = 0; double Seconds = 0.0; };
+	FBest BestGame;                           // kept between runs
+	bool InRounds() const { return Game.Phase != ERound::None; }
+	/** Playing: the date and the time of day stay put. */
+	bool IsTimeHeld() const { return Game.Phase != ERound::None; }
+	void StartRounds();                   // the Start button, or Enter on foot in zombie mode; again after a game is over
+	void StopRounds();                    // back to walking about, with the date and time as they were
+	static int32 ZombiesIn(int32 Number) { return 6 + 3 * (Number - 1); }
+	int32 ZombiesLeft() const;
+	int32 MaxAlive = 24;
 	float HitShown = 0.0f;                // 1 when a shot or a blow just hit, fading
 	bool bHitHead = false;
 	FString WeaponText() const;           // what is in your hand, and its ammo
@@ -576,6 +600,41 @@ private:
 	void TestBodycam();
 	void TestZombies();
 
+	// the rounds (GameModeRounds.cpp)
+	UPROPERTY()
+	TArray<TObjectPtr<AHabershamZombie>> Crowd;
+	UPROPERTY()
+	TMap<FName, TObjectPtr<class USoundBase>> GameSounds;
+	UPROPERTY()
+	TObjectPtr<class UAudioComponent> NightSound;
+	FZombiePaths::FField CrowdField;
+	TArray<int32> SpawnSpots;             // of the last wide field, far enough off
+	bool bFieldWide = false, bFieldAsked = false, bRestock = false, bMoonOut = false;
+	double FieldWait = 0.0, SpawnWait = 0.0, SpotWait = 0.0, HeartWait = 0.0;
+	int32 PreySpot = -1;
+	TSharedPtr<struct FStreamableHandle> CrowdModels;
+	struct FBefore { double T = 0.0, Hour = 10.0; bool bSunClock = false, bEvening = false, bPlaying = false, bLights = true, bLeft = true, bRight = true, bKept = false; };
+	FBefore BeforeGame;
+	void KeepBefore();
+	void PutBack();
+	void ClearCrowd();
+	void TickRounds(float DeltaSeconds, bool bGoes);
+	void TickField(float DeltaSeconds);
+	bool SendOne();
+	void Restock();
+	void RoundsOver();
+	void SayGame(const TCHAR* Sound, float Volume = 1.0f);
+	void PoseRounds(const TSharedPtr<FJsonObject>& Shot);
+	void TestRounds();
+	void TestCrowd();
+	TArray<AHabershamZombie*> AllZombies() const;
+	AHabershamZombie* FirstHit(const TArray<AHabershamZombie*>& All, const FVector& From, const FVector& Dir, double Far, double Fat, FVector& OutAt, bool& bOutHead) const;
+	bool LayDown(AHabershamZombie* Z);
+	void StandForZombies();
+	void Heal(float DeltaSeconds);
+	void TellZombies(const TArray<AHabershamZombie*>& Who);
+	AHabershamZombie* MakeZombie(const FVector& At, const FString& Model);
+
 	// its weapons (GameModeWeapons.cpp)
 	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; int32 Box = -1; };
 	UPROPERTY()
@@ -592,7 +651,7 @@ private:
 	int32 PickupAimed = -1;
 	double PickupT = TNumericLimits<double>::Lowest();   // the date they were laid out for
 	bool bNearSeeded = false;
-	bool bFireHeld = false, bLookWas = false, bFellHeard = false;
+	bool bFireHeld = false, bLookWas = false;
 	double NoiseLeft = 0.0;               // a shot is still in the air
 	int32 ShotsFired = 0;
 	void SetupWeapons();
@@ -601,13 +660,14 @@ private:
 	void HidePickup(FPickup& P);
 	double DrawnZ(const FVector& W) const;
 	void AddPickup(int32 Kind, bool bAmmo, const FVector& At);
+	void DropSomething(const FVector& At);
 	void SeedPickups();
-	void DropNear(const TArray<TPair<int32, double>>& Spots);
+	void DropNear(const TArray<TPair<int32, double>>& Spots, int32 Extra = 0);
 	int32 FindPickup() const;
 	bool TakePickup();
 	void WeaponShot(int32 Kind, const FVector& From, const TArray<FVector>& Dirs);
 	void WeaponBlow(int32 Kind);
-	void ZombieHurtBy(float Amount, const FVector& From, bool bHeavy, bool bHead);
+	void ZombieHurtBy(AHabershamZombie* Z, float Amount, const FVector& From, bool bHeavy, bool bHead);
 	void TickBody();
 	void TickWeapons(float DeltaSeconds);
 	void PoseWeapon(const TSharedPtr<FJsonObject>& Shot);

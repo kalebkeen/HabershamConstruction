@@ -189,7 +189,7 @@ void SHabershamPanels::Construct(const FArguments& InArgs)
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(12)
 			[
 				Panel(560.f, Rich([W]() { return W.IsValid() ? W->InfoText : FString(); }, 536.f),
-					[W]() { return W.IsValid() && W->LoadError.IsEmpty(); })
+					[W]() { return W.IsValid() && (!W->InRounds() || W->bLeftPanel) && W->LoadError.IsEmpty(); })
 			]
 			// Bottom right panel: time of day and weather.
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(12)
@@ -206,7 +206,7 @@ void SHabershamPanels::Construct(const FArguments& InArgs)
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 14, 0, 0)
 			[
 				SNew(SBox)
-				.Visibility_Lambda([W]() { return W.IsValid() && W->bWalkLabel ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				.Visibility_Lambda([W]() { return W.IsValid() && W->bWalkLabel && !W->InRounds() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				[
 					SNew(SBorder)
 					.BorderImage(PanelBrush())
@@ -232,7 +232,7 @@ void SHabershamPanels::Construct(const FArguments& InArgs)
 			[
 				SNew(SBox)
 				.Padding(FMargin(0, 0, 0, 4))
-				.Visibility_Lambda([W]() { return W.IsValid() && W->bCrosshair ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				.Visibility_Lambda([W]() { return W.IsValid() && W->bCrosshair && W->Game.Phase != AHabersham4DGameMode::ERound::Over ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				[
 					SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(20)).ColorAndOpacity(FLinearColor(1, 1, 1, 0.7f))
 				]
@@ -465,7 +465,13 @@ TSharedRef<SWidget> SHabershamPanels::ConditionsPanel()
 		+ SVerticalBox::Slot().AutoHeight()
 		[ Check(TEXT("Workers' radios in the units (M)"), [Gm]() { return Gm() && Gm()->bRadios; }, [Gm](bool B) { if (Gm()) { Gm()->SetRadios(B); } }) ]
 		+ SVerticalBox::Slot().AutoHeight()
-		[ Check(TEXT("Zombie mode (bodycam view)"), [Gm]() { return Gm() && Gm()->bZombies; }, [Gm](bool B) { if (Gm()) { Gm()->SetZombieMode(B); } }) ]
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[ Check(TEXT("Zombie mode (bodycam view)"), [Gm]() { return Gm() && Gm()->bZombies; }, [Gm](bool B) { if (Gm()) { Gm()->SetZombieMode(B); } }) ]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[ Button([Gm]() { return FString(Gm() && Gm()->InRounds() ? TEXT("Stop the game") : TEXT("Start the game")); }, [Gm]() { if (Gm()) { if (Gm()->InRounds()) { Gm()->StopRounds(); } else { Gm()->StartRounds(); } } }) ]
+		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 		[
 			SNew(SHorizontalBox)

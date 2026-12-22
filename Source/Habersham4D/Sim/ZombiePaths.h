@@ -26,11 +26,28 @@ public:
 	int32 NumSpots() const { return Spots.Num(); }
 	FVector SpotAt(int32 I) const { return Spots[I].At; }
 
+	/** A finished outward search, kept: from every square it reached, the next one toward where it began. A whole crowd
+	 * follows one of these while the next is being worked out. */
+	struct FField
+	{
+		uint32 Serial = 0;
+		int32 Goal = -1;
+		TArray<int32> Next;
+		TArray<float> Cost;         // walking distance to Goal, or -1
+		bool Has(int32 Spot) const { return Cost.IsValidIndex(Spot) && Cost[Spot] >= 0.0f; }
+	};
+	void Keep(FField& Out) const;
+	/** The squares it was made of are still the ones in use. */
+	bool IsCurrent(const FField& Field) const { return Field.Serial == Serial && Field.Goal >= 0; }
+	/** The first part of the way from a spot to the field's goal, in straight lines. */
+	TArray<FVector> WayIn(const FField& Field, int32 From, int32 MaxSquares = 60);
+
 	/** The nearest place to stand at Feet, or -1. */
 	int32 Nearest(const FVector& Feet);
 
-	/** Looks for a way From to Goal (Goal -1: walks outward from From in every direction, up to MaxCost cm). */
-	void Begin(int32 From, int32 Goal, double MaxCost = 20000.0, int32 MaxSpots = 14000);
+	/** Looks for a way From to Goal (Goal -1: walks outward from From in every direction, up to MaxCost cm).
+	 * bBack: the ways will be walked toward From, so a step too high to climb that way is left out. */
+	void Begin(int32 From, int32 Goal, double MaxCost = 20000.0, int32 MaxSpots = 14000, bool bBack = false);
 	/** True when the search is over. */
 	bool Step(double BudgetMs);
 	bool IsSearching() const { return bSearching; }
@@ -70,6 +87,7 @@ private:
 	bool Floor(const FVector2D& At, double Top, double Bottom, double& OutZ) const;
 	bool Clear(const FVector& A, const FVector& B) const;
 	int32 SpotFor(const FIntPoint& Square, double Z);
+	TArray<FVector> Straighten(const TArray<int32>& Squares);
 	double Guess(int32 Spot) const;
 
 	TWeakObjectPtr<UWorld> World;
@@ -78,6 +96,8 @@ private:
 	TMap<FIntPoint, TArray<int32, TInlineAllocator<2>>> Columns;
 	TArray<FOpen> Open;
 	uint32 Mark = 0;
+	uint32 Serial = 1;
+	bool bBackward = false;
 	int32 Start = -1, End = -1, Best = -1;
 	int32 Looked = 0, Limit = 0;
 	double Farthest = 0.0;

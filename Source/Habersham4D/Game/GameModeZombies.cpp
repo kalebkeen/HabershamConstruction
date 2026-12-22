@@ -74,6 +74,7 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	if (bOn == bZombies || !bReady) { return; }
 	if (!bOn)
 	{
+		StopRounds();
 		bZombies = false;
 		if (Bodycam) { Bodycam->SetOn(false, Post); }
 		if (Zombie) { Zombie->Destroy(); Zombie = nullptr; }
@@ -94,8 +95,6 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	PlayerHealth = 100.0f;
 	ZombieHurt = ZombieFade = 0.0f;
 	DeadFor = -1.0;
-	if (Driving >= 0) { ExitCart(); }
-	if (CamViewing >= 0) { ViewCamera(-1); }
 	SetPlaying(false);
 	if (!Bodycam)
 	{
@@ -106,7 +105,22 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	ZombiePaths.Ignore(DoorCollision);
 	BuildZombieGlass();
 	Walker->OnFlashlight = [this](bool bLit) { if (Bodycam) { Bodycam->Click(bLit); } };
-	// On your feet: where you are, or from far above or away, on the ground you look at.
+	StandForZombies();
+	Zombie = nullptr;
+	bZombiePlacing = true;
+	bZombieLooking = false;
+	ZombieWait = 1.0;
+	TickZombies(0.0f);
+	SetupWeapons();
+	if (InfoText == WalkHelp) { InfoText = ZombieHelp; }
+	ShowToast(TEXT("Zombie mode on. You have a knife (2). Enter starts the rounds."));
+}
+
+/** On your feet: where you are, or from far above or away, on the ground you look at. */
+void AHabersham4DGameMode::StandForZombies()
+{
+	if (Driving >= 0) { ExitCart(); }
+	if (CamViewing >= 0) { ViewCamera(-1); }
 	if (!IsWalkingOrFree()) { EnterFree(false); }
 	if (Walker->bFlying)
 	{
@@ -126,14 +140,6 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 		Walker->SetFeetPosition(bHigh ? At : Walker->FeetPosition());
 		Walker->SetFlying(false);     // builds the walk collision for the date, then drops onto what is below
 	}
-	Zombie = nullptr;
-	bZombiePlacing = true;
-	bZombieLooking = false;
-	ZombieWait = 1.0;
-	TickZombies(0.0f);
-	SetupWeapons();
-	if (InfoText == WalkHelp) { InfoText = ZombieHelp; }
-	ShowToast(TEXT("Zombie mode on. You have a knife (2). Guns and ammo are lying about: E takes them."));
 }
 
 /** The patio's glass doors do not open in the model and do not stop the walker. A zombie goes round them: they are there for its
@@ -184,6 +190,24 @@ int32 AHabersham4DGameMode::ClosedDoorBetween(const FVector& A, const FVector& B
 	return -1;
 }
 
+/** One zombie, dressed and told about the doors, or null without the models. */
+AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FString& Model)
+{
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AHabershamZombie* Z = GetWorld()->SpawnActor<AHabershamZombie>(AHabershamZombie::StaticClass(), At + FVector(0, 0, 80), FRotator::ZeroRotator, SP);
+	if (!Z || !Z->Dress(Model))
+	{
+		if (Z) { Z->Destroy(); }
+		return nullptr;
+	}
+	Z->Paths = &ZombiePaths;
+	Z->OnHit = [this]() { ZombieBlow(); };
+	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return ClosedDoorBetween(A, B); };
+	Z->OnDoorBroken = [this](int32 D) { if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
+	return Z;
+}
+
 /** Puts the zombie somewhere it can walk to you from, 12 to 30 m of walking away and out of sight if there is such a place. */
 void AHabersham4DGameMode::PlaceZombie(float Dt)
 {
@@ -221,22 +245,15 @@ void AHabersham4DGameMode::PlaceZombie(float Dt)
 	if (Best < 0 || BestRank < 0.25) { ZombieWait = 2.0; return; }   // shut in: try again when a door opens
 	if (!Zombie)
 	{
-		FActorSpawnParameters SP;
-		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		Zombie = GetWorld()->SpawnActor<AHabershamZombie>(AHabershamZombie::StaticClass(), ZombieSpot + FVector(0, 0, 80), FRotator::ZeroRotator, SP);
-		if (!Zombie || !Zombie->Dress(ZombieModel(ZombieTurn)))
+		Zombie = MakeZombie(ZombieSpot, ZombieModel(ZombieTurn));
+		if (!Zombie)
 		{
-			if (Zombie) { Zombie->Destroy(); Zombie = nullptr; }
 			bZombiePlacing = false;
 			ShowToast(TEXT("No zombie models are installed: bodycam only"));
 			return;
 		}
 		const FString Next = ZombieModel(++ZombieTurn);
 		if (FPackageName::DoesPackageExist(Next)) { NextZombie = UAssetManager::GetStreamableManager().RequestAsyncLoad(FSoftObjectPath(Next + TEXT(".") + FPackageName::GetShortName(Next))); }
-		Zombie->Paths = &ZombiePaths;
-		Zombie->OnHit = [this]() { ZombieBlow(); };
-		Zombie->DoorAhead = [this](const FVector& A, const FVector& B) { return ClosedDoorBetween(A, B); };
-		Zombie->OnDoorBroken = [this](int32 D) { if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
 	}
 	Zombie->SetActorHiddenInGame(false);
 	Zombie->PlaceAt(ZombieSpot, FMath::FRandRange(0.0, 360.0));
@@ -250,6 +267,7 @@ void AHabersham4DGameMode::PoseZombie(const TSharedPtr<FJsonObject>& Shot)
 {
 	bZombiePlacing = false;
 	PoseWeapon(Shot);
+	PoseRounds(Shot);
 	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 	if (!Shot->TryGetArrayField(TEXT("zombie"), A) || A->Num() < 3) { return; }
 	const FVector You = HabershamCoords::ToUE(Walker->FeetPosition());
@@ -275,7 +293,8 @@ FString AHabersham4DGameMode::ZombieLine() const
 
 void AHabersham4DGameMode::ZombieBlow()
 {
-	if (DeadFor >= 0.0) { return; }
+	if (DeadFor >= 0.0 || Game.Phase == ERound::Over) { return; }
+	if (InRounds() && SinceBlow < 0.6) { return; }      // a crowd cannot finish you in one moment
 	PlayerHealth = FMath::Max(0.0f, PlayerHealth - AHabershamZombie::Damage);
 	SinceBlow = 0.0;
 	ZombieHurt = 1.0f;
@@ -297,10 +316,16 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 	// It waits while you fly, drive, look through a camera, read the plans or write a note.
 	const bool bGoes = bOnFoot && !bPlansOpen && !bNoteOpen && !Walker->bHold;
 	if (Zombie) { Zombie->CustomTimeDilation = bGoes ? 1.0f : 0.0f; }
+	if (InRounds())
+	{
+		TickRounds(Dt, bGoes);
+		return;
+	}
 	if (!bGoes) { return; }
 
 	ZombieHurt = FMath::Max(0.0f, ZombieHurt - Dt * 0.8f);
 	SinceBlow += Dt;
+	TellZombies({ Zombie.Get() });
 	if (DeadFor >= 0.0)
 	{
 		DeadFor += Dt;
@@ -316,22 +341,33 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 		}
 		if (DeadFor >= DeathSeconds) { DeadFor = -1.0; ZombieFade = 0.0f; }
 	}
-	else if (SinceBlow > HealAfter) { PlayerHealth = FMath::Min(100.0f, PlayerHealth + (float)(HealPerSecond * Dt)); }
+	else { Heal(Dt); }
 
 	if (bZombiePlacing)
 	{
 		if (Zombie) { Zombie->CustomTimeDilation = 0.0f; }
 		PlaceZombie(Dt);
 	}
-	if (Zombie && !bZombiePlacing)
-	{
-		Zombie->Prey.bThere = DeadFor < 0.0;
-		Zombie->Prey.Feet = HabershamCoords::ToUE(Walker->FeetPosition());
-		Zombie->Prey.Eye = HabershamCoords::ToUE(Walker->EyePosition());
-		Zombie->Prey.Speed = Walker->GetVelocity().Size2D();
-		Zombie->Prey.Loud = NoiseLeft > 0.0 ? 8000.0 : 0.0;
-		TickBody();
-	}
+	if (Zombie && !bZombiePlacing) { TickBody(); }
+}
+
+/** You get better when nothing has struck you for a while. */
+void AHabersham4DGameMode::Heal(float Dt)
+{
+	if (SinceBlow > HealAfter) { PlayerHealth = FMath::Min(100.0f, PlayerHealth + (float)(HealPerSecond * Dt)); }
+}
+
+/** Where you are and how loud, for each of them. */
+void AHabersham4DGameMode::TellZombies(const TArray<AHabershamZombie*>& Who)
+{
+	FZombiePrey P;
+	P.bThere = DeadFor < 0.0 && Game.Phase != ERound::Over;
+	P.Feet = HabershamCoords::ToUE(Walker->FeetPosition());
+	P.Eye = HabershamCoords::ToUE(Walker->EyePosition());
+	P.Speed = Walker->GetVelocity().Size2D();
+	P.Loud = NoiseLeft > 0.0 ? 8000.0 : 0.0;
+	P.Spot = PreySpot;
+	for (AHabershamZombie* Z : Who) { if (Z) { Z->Prey = P; } }
 }
 
 // ---------------------------------------------------------------- test.bat bodycam, zombies

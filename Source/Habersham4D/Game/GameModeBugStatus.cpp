@@ -98,6 +98,7 @@ FString AHabersham4DGameMode::ReloadCommandLine(const FString& Original, const F
 void AHabersham4DGameMode::ReloadScene()
 {
 	if (bNoteOpen || !bReady) { return; }
+	StopRounds();
 	if (bColorOpen) { CloseColor(); }   // saves picked colors, which load again with the data
 	// Same date, same view: the repro arguments a bug shot writes.
 	const TSharedPtr<FJsonObject> Info = BugShotInfo();

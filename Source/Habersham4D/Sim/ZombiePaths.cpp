@@ -22,6 +22,7 @@ void FZombiePaths::Reset()
 	Open.Reset();
 	bSearching = bReached = false;
 	Start = End = Best = -1;
+	++Serial;
 }
 
 FCollisionQueryParams FZombiePaths::Query() const
@@ -130,8 +131,9 @@ double FZombiePaths::Guess(int32 I) const
 	return 1.1 * (FMath::Max(X, Y) + 0.4142 * FMath::Min(X, Y)) + 1.5 * FMath::Abs(D.Z);
 }
 
-void FZombiePaths::Begin(int32 From, int32 Goal, double MaxCost, int32 MaxSpots)
+void FZombiePaths::Begin(int32 From, int32 Goal, double MaxCost, int32 MaxSpots, bool bBack)
 {
+	bBackward = bBack;
 	Open.Reset();
 	bReached = false;
 	bSearching = Spots.IsValidIndex(From);
@@ -175,6 +177,7 @@ bool FZombiePaths::Step(double BudgetMs)
 		{
 			if (N < 0) { continue; }
 			FSpot& S = Spots[N];
+			if (bBackward && A.Z - S.At.Z > StepUp) { continue; }
 			const double Cost = Here + FVector::Dist(A, S.At);
 			if (Cost > Farthest || (S.Mark == Mark && Cost >= S.Cost - 0.01)) { continue; }
 			S.Mark = Mark;
@@ -201,6 +204,7 @@ void FZombiePaths::Found(TArray<TPair<int32, double>>& Out) const
 
 bool FZombiePaths::Straight(int32 A, int32 B)
 {
+	if (!Spots.IsValidIndex(A) || !Spots.IsValidIndex(B)) { return false; }
 	int32 At = A;
 	const FIntPoint Goal = Spots[B].Square, From = Spots[A].Square;
 	const int32 N = FMath::Max(FMath::Abs(Goal.X - From.X), FMath::Abs(Goal.Y - From.Y));
@@ -220,6 +224,36 @@ TArray<FVector> FZombiePaths::Path()
 	TArray<int32> Way;
 	for (int32 I = Best; Spots.IsValidIndex(I) && Way.Num() < 20000; I = Spots[I].From) { Way.Add(I); if (I == Start) { break; } }
 	Algo::Reverse(Way);
+	return Straighten(Way);
+}
+
+void FZombiePaths::Keep(FField& Out) const
+{
+	Out.Serial = Serial;
+	Out.Goal = Start;
+	Out.Next.SetNumUninitialized(Spots.Num());
+	Out.Cost.SetNumUninitialized(Spots.Num());
+	for (int32 I = 0; I < Spots.Num(); ++I)
+	{
+		const bool bIn = Spots[I].Mark == Mark && Spots[I].bClosed;
+		Out.Next[I] = bIn ? Spots[I].From : -1;
+		Out.Cost[I] = bIn ? (float)Spots[I].Cost : -1.0f;
+	}
+}
+
+TArray<FVector> FZombiePaths::WayIn(const FField& Field, int32 From, int32 MaxSquares)
+{
+	TArray<int32> Way;
+	if (IsCurrent(Field) && Field.Has(From))
+	{
+		for (int32 I = From; I >= 0 && Way.Num() <= MaxSquares; I = Field.Next[I]) { Way.Add(I); }
+	}
+	return Straighten(Way);
+}
+
+/** The corners of a way, leaving out what can be walked in a straight line. */
+TArray<FVector> FZombiePaths::Straighten(const TArray<int32>& Way)
+{
 	TArray<FVector> Out;
 	for (int32 I = 0; I + 1 < Way.Num();)
 	{
@@ -243,6 +277,12 @@ void FZombiePaths::Block(const FVector& Feet, const FVector& Toward)
 	Links(I);
 	for (int32 K = 0; K < 8; ++K)
 	{
-		if (FVector::DotProduct(D, FVector(Around[K].X, Around[K].Y, 0.0).GetSafeNormal()) > 0.6) { Spots[I].Link[K] = -1; }
+		if (FVector::DotProduct(D, FVector(Around[K].X, Around[K].Y, 0.0).GetSafeNormal()) <= 0.6) { continue; }
+		const int32 N = Spots[I].Link[K];
+		Spots[I].Link[K] = -1;
+		if (N < 0) { continue; }
+		const int32 Opposite = K < 4 ? (K + 2) % 4 : 4 + (K - 2) % 4;      // and the way back
+		Links(N);
+		if (Spots[N].Link[Opposite] == I) { Spots[N].Link[Opposite] = -1; }
 	}
 }

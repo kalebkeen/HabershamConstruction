@@ -132,12 +132,23 @@ void AHabershamZombie::PlaceAt(const FVector& At, double YawDeg)
 	bAsked = false;
 	StuckFor = 0.0;
 	StuckCount = 0;
-	Unseen = 0.0;
+	Unseen = Lost = 0.0;
+	bFell = false;
 	bSees = bHears = false;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	Health = FullHealth;
 	HurtSoFar = 0.0f;
 	Go(EMood::Idle);
+}
+
+void AHabershamZombie::Join(const FZombiePaths::FField* InField, float InSpeed)
+{
+	Field = InField;
+	RunSpeed = InSpeed;
+	MoanIn = FMath::FRandRange(1.0, 9.0);
+	AskIn = FMath::FRandRange(0.0, 0.3);
+	GetCharacterMovement()->MaxAcceleration = 1200.0f;
+	Go(EMood::Chase);
 }
 
 void AHabershamZombie::Pose(const FString& What, double At)
@@ -221,6 +232,24 @@ void AHabershamZombie::FindWay(float Dt)
 {
 	AskIn -= Dt;
 	if (!Paths) { return; }
+	if (Field)
+	{
+		if (AskIn > 0.0 || GetCharacterMovement()->IsFalling()) { return; }
+		const double Off = Gap();
+		AskIn = FMath::FRandRange(0.3, 0.45) * (Off > 1500.0 ? 2.0 : 1.0);
+		const int32 A = Paths->IsCurrent(*Field) || Off < 800.0 ? Paths->Nearest(Feet()) : -1;
+		if (A >= 0 && Prey.Spot >= 0 && Off < 800.0 && Paths->Straight(A, Prey.Spot)) { Way = { Prey.Feet }; }
+		else if (A >= 0 && Paths->IsCurrent(*Field) && Field->Has(A))
+		{
+			Way = Paths->WayIn(*Field, A);
+			if (Way.Num() == 0 && Off < 1e5) { Way = { Prey.Feet }; }
+		}
+		else { return; }
+		Lost = 0.0;
+		WayAt = 0;
+		while (WayAt + 1 < Way.Num() && FVector::Dist2D(Way[WayAt], Feet()) < 30.0) { ++WayAt; }
+		return;
+	}
 	if (!bAsked)
 	{
 		if (AskIn > 0.0 || GetCharacterMovement()->IsFalling()) { return; }
@@ -243,6 +272,14 @@ void AHabershamZombie::FindWay(float Dt)
 	}
 }
 
+/** Standing: steps aside for the others. */
+void AHabershamZombie::MakeRoom()
+{
+	if (Apart.IsNearlyZero(0.05)) { return; }
+	GetCharacterMovement()->MaxWalkSpeed = 160.0f;
+	AddMovementInput(Apart, 1.0f);
+}
+
 /** Walks along the way. False at its end. */
 bool AHabershamZombie::Follow(float Dt, double Speed)
 {
@@ -258,17 +295,18 @@ bool AHabershamZombie::Follow(float Dt, double Speed)
 	}
 	Turn(Dir, Dt, Speed > 100.0 ? 420.0f : 160.0f);
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
-	AddMovementInput(Dir, 1.0f);
+	// Round the others, but not off its way: a doorway is only wide enough for one.
+	AddMovementInput((Dir + Apart * 0.7).GetSafeNormal2D(), 1.0f);
 
 	// Held by something the squares do not know about.
 	StuckFor += Dt;
 	if (StuckFor > 0.8)
 	{
-		if (FVector::Dist2D(Here, StuckAt) < 0.8 * Speed * 0.2)
+		if (FVector::Dist2D(Here, StuckAt) < 0.8 * Speed * 0.2 && Apart.IsNearlyZero() && Gap() > 200.0)      // not held by you or another of them
 		{
 			++Unstuck;
 			if (Paths) { Paths->Block(Here, Way[WayAt]); }
-			if (++StuckCount > 3 && !GetCharacterMovement()->IsFalling()) { PlaceAt(Way[WayAt], Facing); Go(EMood::Chase); }
+			if (++StuckCount > 3 && !GetCharacterMovement()->IsFalling()) { const float Had = Health; PlaceAt(Way[WayAt], Facing); Health = Had; Go(EMood::Chase); }
 			AskIn = 0.0;
 			bAsked = false;
 			Way.Reset();
@@ -421,13 +459,15 @@ void AHabershamZombie::Think(float Dt)
 		break;
 	case EMood::Chase:
 	{
-		if (!Prey.bThere) { Way.Reset(); Go(EMood::Idle); break; }
-		Unseen = bSees || bHears ? 0.0 : Unseen + Dt;
+		if (!Prey.bThere) { Way.Reset(); if (Field) { A->Play(IdleSeq, true, 1.0f, 0.3f); break; } Go(EMood::Idle); break; }
+		Lost += Dt;
+		Unseen = Field || bSees || bHears ? 0.0 : Unseen + Dt;
 		if (Unseen > 25.0) { Way.Reset(); Go(EMood::Idle); break; }
 		if (Gap() < Reach && bTouches)
 		{
 			Strike = FMath::RandHelper(StrikeList.Num());
 			bStruck = false;
+			Lost = 0.0;
 			++Strikes;
 			A->Play(StrikeList[Strike].Seq, false, StrikeList[Strike].Rate, 0.15f, true);
 			if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 1.0f, FMath::FRandRange(0.92f, 1.05f)); }
@@ -435,7 +475,8 @@ void AHabershamZombie::Think(float Dt)
 			break;
 		}
 		FindWay(Dt);
-		if (Mood == EMood::Chase && Follow(Dt, ChaseSpeed) && Mood == EMood::Chase && Speed > 40.0) { A->Play(RunSeq, true, FMath::Clamp((float)Speed / RunFeet, 0.5f, 1.4f), 0.25f); }
+		if (WayAt >= Way.Num()) { MakeRoom(); }
+		if (Mood == EMood::Chase && Follow(Dt, RunSpeed) && Mood == EMood::Chase && Speed > 40.0) { A->Play(RunSeq, true, FMath::Clamp((float)Speed / RunFeet, 0.5f, 1.6f), 0.25f); }
 		else if (Mood == EMood::Chase && Speed <= 40.0) { A->Play(IdleSeq, true, 1.3f, 0.3f); }
 		break;
 	}
@@ -445,10 +486,11 @@ void AHabershamZombie::Think(float Dt)
 		const float At = A->Time();
 		// The animation steps forward: the character takes that step, up to arm's length from you.
 		const double Forward = (RootForward(S.Seq, At) - RootForward(S.Seq, FMath::Max(0.0f, At - Dt * S.Rate))) / FMath::Max(Dt, 0.001f);
-		if (Forward > 5.0 && Gap() > 75.0)
+		if (Forward <= 5.0 || Gap() <= 75.0) { MakeRoom(); }
+		else
 		{
-			GetCharacterMovement()->MaxWalkSpeed = FMath::Min(Forward, ChaseSpeed);
-			AddMovementInput(GetActorForwardVector(), 1.0f);
+			GetCharacterMovement()->MaxWalkSpeed = FMath::Min(Forward, RunSpeed);
+			AddMovementInput((GetActorForwardVector() + Apart).GetSafeNormal2D(), 1.0f);
 		}
 		if (!bStruck) { Turn(Prey.Feet - Feet(), Dt, 200.0f); }
 		if (!bStruck && At >= S.HitAt)
@@ -479,7 +521,7 @@ void AHabershamZombie::Think(float Dt)
 	case EMood::Break:
 	{
 		Turn(DoorSpot - Feet(), Dt, 300.0f);
-		if (!DoorAhead || DoorAhead(Feet(), DoorSpot) != Door) { AskIn = 0.0; Go(Prey.bThere && Unseen < 25.0 ? EMood::Chase : EMood::Idle); break; }
+		if (!DoorAhead || DoorAhead(Feet(), DoorSpot) != Door) { AskIn = 0.0; Go(Field || (Prey.bThere && Unseen < 25.0) ? EMood::Chase : EMood::Idle); break; }
 		const FStrike& S = StrikeList[0];
 		if (Strike < 0 || A->Playing() != S.Seq || A->Time() >= S.Until)
 		{
@@ -507,7 +549,7 @@ void AHabershamZombie::Tick(float DeltaSeconds)
 	MoanIn -= DeltaSeconds;
 	if (MoanIn <= 0.0 && Mood != EMood::Dead)
 	{
-		MoanIn = Mood == EMood::Chase ? FMath::FRandRange(2.5, 5.0) : FMath::FRandRange(5.0, 11.0);
+		MoanIn = Field ? FMath::FRandRange(6.0, 14.0) : Mood == EMood::Chase ? FMath::FRandRange(2.5, 5.0) : FMath::FRandRange(5.0, 11.0);
 		if (Moans.Num() > 0 && Mood != EMood::Attack && Mood != EMood::Notice) { Say(Moans[FMath::RandHelper(Moans.Num())], Mood == EMood::Chase ? 0.9f : 0.6f, FMath::FRandRange(0.92f, 1.08f)); }
 	}
 }

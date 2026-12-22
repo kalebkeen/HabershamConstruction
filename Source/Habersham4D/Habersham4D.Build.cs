@@ -10,7 +10,7 @@ public class Habersham4D : ModuleRules
 		bUseUnity = false;
 		PublicIncludePaths.Add(ModuleDirectory);
 		PublicDependencyModuleNames.AddRange(new string[] {
-			"Core", "CoreUObject", "Engine", "InputCore", "Json",
+			"RHI", "RenderCore", "Core", "CoreUObject", "Engine", "InputCore", "Json",
 			"ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription",
 			"Slate", "SlateCore", "AppFramework", "ImageCore", "ImageWrapper", "ApplicationCore", "Niagara"
 		});

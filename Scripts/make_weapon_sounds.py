@@ -1,4 +1,4 @@
-"""The sounds of zombie mode's weapons, made from scratch (no recordings). Scripts\\make_weapon_sounds.bat runs this twice:
+"""The sounds of zombie mode's weapons and of its rounds, made from scratch (no recordings). Scripts\\make_weapon_sounds.bat runs this twice:
 1. plain Python: writes the .wav files to Saved/WeaponSounds.
 2. inside Unreal: imports them into /Game/Habersham4D/Sounds.
 """
@@ -72,10 +72,39 @@ def make():
         "Take": (0.45, mix(0.4, (0, 0.6, noise(0.25, 500, 3000, 0.07, 0.03)), (0.12, 0.8, click(1250, 0.008)))),
         "Fall": (0.7, mix(0.9, (0, 0.8, thud), (0.16, 1, thud), (0.0, 0.4, noise(0.5, 120, 900, 0.12, 0.05)), (0.42, 0.35, thud))),
     }
+
+    # The rounds. A horn far off for a new one, a long breath when it is over, a fall into the deep at the end, a heart, and the night.
+    def horn(sec, tones, rise, fall, vibrato=0.0):
+        k = t(sec)
+        x = sum(np.sin(2 * np.pi * f * n * k + vibrato * np.sin(2 * np.pi * 4.3 * k) + n * f) / n ** 1.3 for f in tones for n in range(1, 9))
+        return x / np.abs(x).max() * np.minimum(1, k / rise) ** 1.5 * np.minimum(1, (sec - k) / fall) ** 1.5
+
+    def sliding(sec, f0, f1):
+        k = t(sec)
+        f = f0 * (f1 / f0) ** (k / sec)
+        p = 2 * np.pi * np.cumsum(f) / RATE
+        return sum(np.sin(p * m) / m for m in (1, 2.01, 2.99, 4.02)) / 2
+
+    sounds["Round"] = (0.85, mix(3.6, (0, 1, horn(3.4, (55.0, 58.3, 82.4), 0.5, 1.6, 0.25)), (0, 0.9, noise(3.4, 40, 260, 1.2, 0.6)), (0.0, 0.9, sweep(1.2, 90, 34, 0.5, 0.08))))
+    sounds["Break"] = (0.55, mix(2.6, (0, 1, horn(2.5, (110.0, 164.8), 0.35, 1.9)), (0.1, 0.35, noise(2.2, 300, 1600, 0.8, 0.5))))
+    k = t(4.5)
+    sounds["GameOver"] = (0.95, mix(4.6, (0, 1.2, sweep(1.6, 120, 30, 0.7, 0.05)), (0, 0.9, sliding(4.5, 98, 41) * np.exp(-k / 1.9)), (0, 0.7, noise(4.4, 60, 700, 1.1, 0.02))))
+    beat = sweep(0.25, 95, 44, 0.055, 0.03)
+    sounds["Heart"] = (0.8, mix(0.55, (0, 1, beat), (0.19, 0.7, beat)))
+    # 24 seconds that join end to end: everything in it turns a whole number of times.
+    sec = 24
+    k = t(sec)
+    turn = 2 * np.pi * k / sec
+    gust = 0.55 + 0.25 * np.sin(2 * turn + 1) + 0.2 * np.sin(5 * turn)
+    wind = band(rng.standard_normal(len(k)), 90, 420)
+    howl = band(rng.standard_normal(len(k)), 480, 560)
+    drone = np.sin(41 * sec * turn) + 0.6 * np.sin((41 * sec + 7) * turn) + 0.25 * np.sin(82 * sec * turn + np.sin(3 * turn))
+    sounds["Night"] = (0.5, wind / wind.std() * gust + 0.55 * howl / howl.std() * np.maximum(0, np.sin(3 * turn + 2)) ** 3 * gust + 0.5 * drone * (0.7 + 0.3 * np.sin(turn)))
     os.makedirs(TMP, exist_ok=True)
     for name, (peak, x) in sounds.items():
         n = int(0.01 * RATE)
-        x[-n:] *= np.linspace(1, 0, n)
+        if name != "Night":
+            x[-n:] *= np.linspace(1, 0, n)
         x = x / np.abs(x).max() * peak
         with wave.open(os.path.join(TMP, f"SW_{name}.wav"), "wb") as w:
             w.setnchannels(1)

@@ -2,9 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Sim/ZombiePaths.h"
 #include "ZombiePawn.generated.h"
 
-class FZombiePaths;
 class UAnimSequence;
 class UHabershamSequenceAnim;
 class USoundBase;
@@ -18,6 +18,7 @@ struct FZombiePrey
 	FVector Eye = FVector::ZeroVector;
 	double Speed = 0.0;         // cm/s: running is heard farther than walking
 	double Loud = 0.0;          // a shot just now: heard this far (cm)
+	int32 Spot = -1;            // the square you stand on (one of a crowd is told, one alone looks)
 };
 
 /**
@@ -64,6 +65,14 @@ public:
 	void Unpose() { bPosed = false; }
 	static const TCHAR* MoodName(EMood M);
 
+	/** One of a crowd: always knows where you are, follows the shared field and keeps a little way off the others. */
+	void Join(const FZombiePaths::FField* InField, float InSpeed);
+	double RunsAt() const { return RunSpeed; }
+	/** Without a way to you for this long (seconds). */
+	double Lost = 0.0;
+	FVector Apart = FVector::ZeroVector;    // away from the others close by, 0 to 1
+	bool bFell = false;                     // the thud of its fall was heard
+
 	EMood Mood = EMood::Idle;
 	FZombiePaths* Paths = nullptr;
 	FZombiePrey Prey;
@@ -83,6 +92,7 @@ private:
 	void Go(EMood M);
 	void Look(float Dt);
 	void Think(float Dt);
+	void MakeRoom();
 	bool Follow(float Dt, double Speed);
 	void Turn(const FVector& Toward, float Dt, float DegPerSec);
 	void FindWay(float Dt);
@@ -113,6 +123,8 @@ private:
 	TArray<USoundBase*> Growls;
 	USoundBase* ScreamSound = nullptr;
 
+	const FZombiePaths::FField* Field = nullptr;
+	double RunSpeed = ChaseSpeed;
 	TArray<FVector> Way;
 	int32 WayAt = 0;
 	bool bAsked = false;

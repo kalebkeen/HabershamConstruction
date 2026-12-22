@@ -186,6 +186,8 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("bodycam")) { TestBodycam(); }
 	else if (TestName == TEXT("zombies") || TestName == TEXT("zombiedoors")) { TestZombies(); }
 	else if (TestName == TEXT("weapons")) { TestWeapons(); }
+	else if (TestName == TEXT("rounds")) { TestRounds(); }
+	else if (TestName == TEXT("crowd")) { TestCrowd(); }
 	else if (!TestName.IsEmpty())
 	{
 		UE_LOG(LogHabersham, Error, TEXT("Unknown test '%s' (smoke, freecam or grades)"), *TestName);
@@ -757,6 +759,7 @@ void AHabersham4DGameMode::TickShotList()
 		if (!When.IsEmpty()) { T = FMath::Clamp(FScheduleStore::ToUnix(When + TEXT("T12:00:00")), T0, T1); }
 		if (S->HasField(TEXT("doors"))) { SetAllDoors(TestStr(S, TEXT("doors")) == TEXT("open")); }
 		double At = 0.0;
+		SetZombieMode(false);
 		if (S->TryGetNumberField(TEXT("time"), At)) { SetHour(At); }
 		const FString WalkTo = TestStr(S, TEXT("walk"));
 		bool bWalk = false;

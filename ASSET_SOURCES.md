@@ -42,6 +42,6 @@ Sizes come from the submittals. Small details (knobs, buttons, handle shapes) we
 ## Zombie mode (Fab asset packs)
 None of these are in the GitHub repository. Without them zombie mode leaves out what is missing; the rest of the simulator does not use them.
 - Zombie Animation Pack: Standard, by QuokkaVoid (`Content/ZombieAnimationPack`): 32 animations, each for the UE4 and UE5 mannequins.
-- Weapons FREE - Low Poly 3D Models Pack, by Ithappy (`Content/Weapons_Free`). The weapons of zombie mode; without it the mode has none. Their sounds are our own, made by `Scripts/make_weapon_sounds.py` (`Content/Habersham4D/Sounds`).
+- Weapons FREE - Low Poly 3D Models Pack, by Ithappy (`Content/Weapons_Free`). The weapons of zombie mode; without it the mode has none. Their sounds and those of the rounds are our own, made by `Scripts/make_weapon_sounds.py` (`Content/Habersham4D/Sounds`).
 - Infected NPC Sampler, by Cosindra (`Content/InfectedNPCSampler`): 11 animations for the UE5 mannequin.
 - Zombie Survival Bodycam Kit V1.1, by 3D-FFAssets: the bodycam look (arms, flashlight, lens, camera shakes, sounds), copied without its levels to `Content/FirstPersonHorrorKit`. The untouched original project is kept beside this one in `ZombieBodycamKit`.

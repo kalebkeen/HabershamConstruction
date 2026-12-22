@@ -248,7 +248,7 @@ void AHabersham4DGameMode::TickRadios(float DeltaSeconds)
 	for (int32 I = 0; I < Radios.Num(); ++I)
 	{
 		FRadio& R = Radios[I];
-		const int32 Want = bRadios ? RadioUnit(R) : -1;
+		const int32 Want = bRadios && !InRounds() ? RadioUnit(R) : -1;
 		if (R.Unit != Want && R.Gain < Inaudible)   // fades out before it moves
 		{
 			R.Unit = Want;

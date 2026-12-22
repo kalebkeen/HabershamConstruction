@@ -83,12 +83,48 @@ int32 SHabershamZombieOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& 
 		if (GM->ZombieKills > 0) { Right(FString::Printf(TEXT("%d down"), GM->ZombieKills), 12, 118.0f, FLinearColor(0.9f, 0.25f, 0.2f, 0.9f)); }
 		++Layer;
 	}
+	auto Middle = [&](const FString& Text, int32 Points, float Y, const FLinearColor& C)
+	{
+		const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", Points);
+		const FVector2f Size(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Font));
+		const FVector2f At((Full.X - Size.X) * 0.5f, Y);
+		FSlateDrawElement::MakeText(Out, Layer, Geometry.ToPaintGeometry(Size, FSlateLayoutTransform(At + FVector2f(1.5f, 1.5f))), Text, Font, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.8f * C.A));
+		FSlateDrawElement::MakeText(Out, Layer + 1, Geometry.ToPaintGeometry(Size, FSlateLayoutTransform(At)), Text, Font, ESlateDrawEffect::None, C);
+	};
+	using ERound = AHabersham4DGameMode::ERound;
+	const AHabersham4DGameMode::FRounds& R = GM->Game;
+	auto Clock = [](double S) { return FString::Printf(TEXT("%d:%02d"), (int32)S / 60, (int32)S % 60); };
+	const FLinearColor Blooded(0.75f, 0.06f, 0.04f, 1.0f), Pale(1.0f, 1.0f, 1.0f, 0.85f);
+	++Layer;
+	if (R.Phase == ERound::None) { Middle(TEXT("Enter starts the rounds"), 13, 84.0f, Pale); }
+	else if (R.Phase == ERound::Break)
+	{
+		Middle(FString::Printf(TEXT("Round %d in %d"), R.Number, FMath::Max(0, FMath::CeilToInt32(R.Left))), 22, 22.0f, Pale);
+		Middle(R.Number == 1 ? TEXT("Find a gun. E takes what you look at.") : TEXT("Look for guns and ammo. Enter goes on now."), 12, 58.0f, Pale);
+	}
+	else if (R.Phase == ERound::Fight)
+	{
+		Middle(FString::Printf(TEXT("Round %d"), R.Number), 22, 22.0f, Blooded);
+		Middle(FString::Printf(TEXT("%d left"), GM->ZombiesLeft()), 12, 58.0f, Pale);
+		if (R.Shown < 3.5) { Middle(FString::Printf(TEXT("ROUND %d"), R.Number), 60, Full.Y * 0.3f, Blooded.CopyWithNewOpacity((float)FMath::Clamp(FMath::Min(R.Shown / 0.4, (3.5 - R.Shown) / 1.2), 0.0, 1.0))); }
+	}
+	++Layer;
 	const float Hurt = FMath::Clamp(FMath::Max(GM->ZombieHurt, 0.75f * (1.0f - GM->PlayerHealth / 100.0f)), 0.0f, 1.0f);
 	if (Hurt > 0.01f && BloodTexture) { FSlateDrawElement::MakeBox(Out, ++Layer, Geometry.ToPaintGeometry(), &Blood, ESlateDrawEffect::None, FLinearColor(1.0f, 1.0f, 1.0f, Hurt)); }
 	else if (GM->ZombieHurt > 0.01f) { FSlateDrawElement::MakeBox(Out, ++Layer, Geometry.ToPaintGeometry(), &Plain, ESlateDrawEffect::None, FLinearColor(0.4f, 0.0f, 0.0f, 0.4f * GM->ZombieHurt)); }
 	if (GM->ZombieFade > 0.0f)
 	{
 		FSlateDrawElement::MakeBox(Out, ++Layer, Geometry.ToPaintGeometry(), &Plain, ESlateDrawEffect::None, FLinearColor(0.0f, 0.0f, 0.0f, GM->ZombieFade));
+		if (R.Phase == ERound::Over)
+		{
+			const float K = (float)FMath::Clamp((R.Shown - 0.6) / 0.8, 0.0, 1.0), Y = Full.Y * 0.32f;
+			++Layer;
+			Middle(TEXT("IT GOT YOU"), 54, Y, Blooded.CopyWithNewOpacity(K));
+			Middle(FString::Printf(TEXT("Round %d      %d down      %s"), R.Lasted, GM->ZombieKills, *Clock(R.Seconds)), 24, Y + 104.0f, FLinearColor(1, 1, 1, K));
+			Middle(R.bBest ? FString(TEXT("Your best so far")) : FString::Printf(TEXT("Your best: round %d, %d down, %s"), GM->BestGame.Number, GM->BestGame.Kills, *Clock(GM->BestGame.Seconds)), 15, Y + 150.0f, R.bBest ? FLinearColor(1.0f, 0.78f, 0.3f, K) : Pale.CopyWithNewOpacity(0.8f * K));
+			Middle(TEXT("Enter plays again          Backspace goes back to walking about"), 13, Y + 216.0f, Pale.CopyWithNewOpacity(0.8f * K));
+			return Layer + 1;
+		}
 		const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", 34);
 		const FText Text = FText::FromString(TEXT("It got you"));
 		const FVector2f Size = FVector2f(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Font));
