@@ -179,7 +179,7 @@ void AHabersham4DGameMode::ExitCart()
 	const FVector Feet = C->GetActorLocation() - FRotator(0.0, C->Yaw + 90.0, 0.0).Vector() * 115.0 - R.Vector() * 20.0 + FVector(0, 0, 10.0);
 	PossessPawn(Walker);
 	Walker->Start(HabershamCoords::FromUE(Feet), HabershamCoords::DirFromUE(R.Vector()), true);
-	if (bLeftPanel) { InfoText = Walking >= 0 ? WalkHelp : FreeHelp; }
+	if (bLeftPanel) { InfoText = Walking >= 0 ? FootHelp() : FreeHelp; }
 	++PanelSerial;
 	bDirty = true;
 }

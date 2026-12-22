@@ -5,9 +5,11 @@ A 4D model of the job: move through the schedule, fly over the site and walk thr
 ## Run it
 Download **HabershamSimulator.exe** from [Releases](https://github.com/kalebkeen/HabershamConstruction/releases/latest) and double-click it. The first start unpacks a `Habersham Simulator` folder next to it. Unreal is not needed.
 
-Needs 64-bit Windows 10 or 11, a DirectX 12 graphics card and about 1 GB of free space. The file is not code-signed, so Windows may warn about an unknown publisher.
+Needs 64-bit Windows 10 or 11, a DirectX 12 graphics card and about 3 GB of free space. The file is not code-signed, so Windows may warn about an unknown publisher.
 
 The construction drawings are not included. To see plan sheets on the clipboard (Tab), put a `PlanSheets` folder beside HabershamSimulator.exe.
+
+**Zombie mode** is off at every start. Tick "Zombie mode (bodycam view)" in the panel while on foot. The zombies, bodycam arms and weapons are in the exe but not in this repository.
 
 ## Work on it
 - `Source`, `Config`, `Content`: the Unreal project. Set the Unreal folder in `Scripts/env.bat`, then run `Scripts/build.bat` and `Scripts/run.bat`.

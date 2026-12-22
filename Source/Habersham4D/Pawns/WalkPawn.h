@@ -40,6 +40,8 @@ public:
 	void SetFlying(bool bOn);
 	void Stop();
 	void TurnTo(double YawDeg, double PitchDeg = -3.0);
+	/** Turns the head by this much (radians). */
+	void Look(double ByYaw, double ByPitch);
 
 	FVector FeetPosition() const;
 	void SetFeetPosition(const FVector& Feet);

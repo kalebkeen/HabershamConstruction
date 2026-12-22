@@ -80,6 +80,13 @@ void AHabershamWalkPawn::TickStride(bool bHurry)
 	}
 }
 
+void AHabershamWalkPawn::Look(double ByYaw, double ByPitch)
+{
+	Yaw += ByYaw;
+	Pitch = FMath::Clamp(Pitch + ByPitch, -1.4, 1.4);
+	ApplyLook();
+}
+
 FVector AHabershamWalkPawn::EyePosition() const
 {
 	return FeetPosition() + FVector(0.0, Eye, 0.0);

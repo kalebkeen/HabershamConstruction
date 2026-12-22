@@ -8,7 +8,7 @@
 class AHabersham4DGameMode;
 class UTexture2D;
 
-/** Zombie mode's screen: blood at the edges when struck or badly hurt, and black when it has got you. */
+/** Zombie mode's screen: the weapon and its ammo, a cross when you hit, the scope, blood at the edges when struck or badly hurt, and black when it has got you. */
 class SHabershamZombieOverlay : public SLeafWidget
 {
 public:
@@ -24,6 +24,8 @@ private:
 	TWeakObjectPtr<AHabersham4DGameMode> Mode;
 	mutable FSlateBrush Blood;
 	mutable TStrongObjectPtr<UTexture2D> BloodTexture;
+	mutable FSlateBrush Scope;
+	mutable TStrongObjectPtr<UTexture2D> ScopeTexture;
 	mutable bool bLooked = false;
 	FSlateBrush Plain;
 };

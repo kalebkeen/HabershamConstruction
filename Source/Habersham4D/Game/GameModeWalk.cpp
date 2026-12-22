@@ -103,7 +103,7 @@ void AHabersham4DGameMode::OnWalkerMode(bool bFlying)
 	}
 	if (bLeftPanel)
 	{
-		InfoText = bFlying ? FreeHelp : WalkHelp;
+		InfoText = bFlying ? FreeHelp : FootHelp();
 	}
 	bDirty = true;
 }
@@ -139,7 +139,7 @@ void AHabersham4DGameMode::SetWalkingPanels(bool bOn)
 	bLeftPanel = !bOn;
 	bWalkLabel = bOn;
 	bCrosshair = bOn;
-	InfoText = bOn ? WalkHelp : OrbitHelp;
+	InfoText = bOn ? FootHelp() : OrbitHelp;
 	bFreeEnabled = true;
 	bOverviewEnabled = bOn;
 }
@@ -265,6 +265,6 @@ void AHabersham4DGameMode::ApplyLighting()
 		PS.BlueCorrection = Curve * 0.6f;
 	}
 	Walker->Flashlight->SetIntensityUnits(ELightUnits::Candelas);
-	Walker->Flashlight->SetIntensity(1.2f * FlashCandela * LightScale * (Bodycam && Bodycam->IsOn() ? UHabershamBodycam::Brighter : 1.0f));
+	Walker->Flashlight->SetIntensity(1.2f * FlashCandela * LightScale * (Bodycam && Bodycam->IsOn() ? UHabershamBodycam::Brighter * Bodycam->Dim : 1.0f));
 	Reg->SetFixturesLit((Walking >= 0 || bRoaming || OutsideLightsOn()) && bLightsOn);
 }

@@ -17,6 +17,7 @@ struct FZombiePrey
 	FVector Feet = FVector::ZeroVector;
 	FVector Eye = FVector::ZeroVector;
 	double Speed = 0.0;         // cm/s: running is heard farther than walking
+	double Loud = 0.0;          // a shot just now: heard this far (cm)
 };
 
 /**
@@ -30,7 +31,7 @@ class HABERSHAM4D_API AHabershamZombie : public ACharacter
 	GENERATED_BODY()
 
 public:
-	enum class EMood : uint8 { Idle, Wander, Notice, Chase, Attack, Break };
+	enum class EMood : uint8 { Idle, Wander, Notice, Chase, Attack, Break, Stagger, Dead };
 
 	static constexpr double WanderSpeed = 60.0;
 	static constexpr double ChaseSpeed = 240.0;    // faster than your walk (150), slower than your run (340)
@@ -39,6 +40,7 @@ public:
 	static constexpr double SeeRange = 3000.0;
 	static constexpr float Damage = 25.0f;
 	static constexpr int32 DoorBlows = 3;
+	static constexpr float FullHealth = 100.0f;
 
 	AHabershamZombie();
 	virtual void Tick(float DeltaSeconds) override;
@@ -47,8 +49,19 @@ public:
 	bool Dress(const FString& MeshPath);
 	void PlaceAt(const FVector& Feet, double YawDeg);
 	FVector Feet() const;
+	/** Whether a line from From along Dir (unit) goes through the body as it stands now, and where. */
+	bool HitBy(const FVector& From, const FVector& Dir, double MaxDist, double Fat, FVector& OutAt, bool& bOutHead) const;
+	/** Hurt by a shot or a blow from From. A heavy one always makes it stagger. True when that killed it. */
+	bool Hurt(float Amount, const FVector& From, bool bHeavy);
+	bool IsDead() const { return Mood == EMood::Dead; }
+	/** Dead and lying still: only the picture of it is left. */
+	void Freeze();
+	double SinceDead() const { return Mood == EMood::Dead ? InMood : 0.0; }
+	float Health = FullHealth;
+	int32 Staggers = 0;
 	/** Held still in one moment of an animation (walk, run, attack, idle), for pictures. */
 	void Pose(const FString& What, double At);
+	void Unpose() { bPosed = false; }
 	static const TCHAR* MoodName(EMood M);
 
 	EMood Mood = EMood::Idle;
@@ -89,6 +102,12 @@ private:
 	UAnimSequence* WalkSeq = nullptr;
 	UAnimSequence* RunSeq = nullptr;
 	UAnimSequence* ScreamSeq = nullptr;
+	UAnimSequence* DeathBack = nullptr;
+	UAnimSequence* DeathAhead = nullptr;
+	TArray<UAnimSequence*> Flinches;        // short
+	TArray<UAnimSequence*> Reels;           // longer
+	double StaggerFor = 0.0, SinceStagger = 10.0;
+	float HurtSoFar = 0.0f;                 // since it last staggered
 	TArray<FStrike> StrikeList;
 	TArray<USoundBase*> Moans;
 	TArray<USoundBase*> Growls;

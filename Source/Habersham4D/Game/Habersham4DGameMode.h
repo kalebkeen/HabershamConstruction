@@ -12,7 +12,9 @@ class AHabershamElements;
 class AHabershamGround;
 class AHabershamOrbitPawn;
 class AHabershamWalkPawn;
+class AHabershamHitMarks;
 class AHabershamZombie;
+class UHabershamWeapons;
 class UHabershamBodycam;
 class AHabershamCartPawn;
 class AHabershamPlayerController;
@@ -74,6 +76,8 @@ public:
 	static const TCHAR* OrbitHelp;
 	static const TCHAR* FreeHelp;
 	static const TCHAR* WalkHelp;
+	static const TCHAR* ZombieHelp;
+	const TCHAR* FootHelp() const { return bZombies ? ZombieHelp : WalkHelp; }
 	static const TCHAR* CartHelp;
 
 	// ---- read by the panels. Rich text uses <b>, <grey>, <orange>, <cut>, <fill>, <help> tags.
@@ -289,6 +293,12 @@ public:
 	float PlayerHealth = 100.0f;
 	float ZombieHurt = 0.0f;              // 1 when just struck, fading
 	float ZombieFade = 0.0f;              // black screen after it got you
+	int32 ZombieKills = 0;
+	float HitShown = 0.0f;                // 1 when a shot or a blow just hit, fading
+	bool bHitHead = false;
+	FString WeaponText() const;           // what is in your hand, and its ammo
+	FString AmmoText() const;
+	bool IsScoped() const;
 
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
 	int32 MirrorActive = -1;
@@ -554,7 +564,9 @@ private:
 	double DeadFor = -1.0;
 	int32 ZombieBlows = 0;
 	int32 ZombieDeaths = 0;
-	FString ZombieModel() const;
+	FString ZombieModel(int32 Turn) const;     // the first, then the others in turn
+	int32 ZombieTurn = 0;
+	TSharedPtr<struct FStreamableHandle> NextZombie;   // loads while you deal with this one
 	void TickZombies(float DeltaSeconds);
 	void PlaceZombie(float DeltaSeconds);
 	void ZombieBlow();
@@ -563,6 +575,43 @@ private:
 	void PoseZombie(const TSharedPtr<FJsonObject>& Shot);
 	void TestBodycam();
 	void TestZombies();
+
+	// its weapons (GameModeWeapons.cpp)
+	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; int32 Box = -1; };
+	UPROPERTY()
+	TObjectPtr<UHabershamWeapons> Arsenal;
+	UPROPERTY()
+	TObjectPtr<AHabershamHitMarks> HitMarks;
+	UPROPERTY()
+	TArray<TObjectPtr<AHabershamZombie>> Corpses;
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> AmmoBoxes;
+	UPROPERTY()
+	TObjectPtr<class UPointLightComponent> Glint;
+	TArray<FPickup> Pickups;
+	int32 PickupAimed = -1;
+	double PickupT = TNumericLimits<double>::Lowest();   // the date they were laid out for
+	bool bNearSeeded = false;
+	bool bFireHeld = false, bLookWas = false, bFellHeard = false;
+	double NoiseLeft = 0.0;               // a shot is still in the air
+	int32 ShotsFired = 0;
+	void SetupWeapons();
+	void ClearWeapons();
+	void ClearPickups();
+	void HidePickup(FPickup& P);
+	double DrawnZ(const FVector& W) const;
+	void AddPickup(int32 Kind, bool bAmmo, const FVector& At);
+	void SeedPickups();
+	void DropNear(const TArray<TPair<int32, double>>& Spots);
+	int32 FindPickup() const;
+	bool TakePickup();
+	void WeaponShot(int32 Kind, const FVector& From, const TArray<FVector>& Dirs);
+	void WeaponBlow(int32 Kind);
+	void ZombieHurtBy(float Amount, const FVector& From, bool bHeavy, bool bHead);
+	void TickBody();
+	void TickWeapons(float DeltaSeconds);
+	void PoseWeapon(const TSharedPtr<FJsonObject>& Shot);
+	void TestWeapons();
 
 	void TestPlans();
 	void TestMirrors();

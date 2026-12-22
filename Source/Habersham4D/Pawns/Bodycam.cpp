@@ -27,7 +27,6 @@ namespace
 	constexpr double TurnLag = 13.0;        // and with where you look
 	constexpr double MaxLean = 2.0;         // degrees
 	constexpr double LeanSpeed = 3.0;
-	const FVector ArmsAt(5.0, 0.0, -164.2);
 	const FString Kit = TEXT("/Game/FirstPersonHorrorKit/");
 
 	template <class T>
@@ -79,7 +78,7 @@ void UHabershamBodycam::Load()
 	{
 		Arms = NewObject<USkeletalMeshComponent>(W, TEXT("BodycamArms"));
 		Arms->SetupAttachment(W->Camera);
-		Arms->SetRelativeLocationAndRotation(ArmsAt, FRotator(0.0, -85.0, 0.0));
+		Arms->SetRelativeLocationAndRotation(ArmsAt(), ArmsTurn());
 		Arms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Arms->SetCastShadow(false);
 		// Drawn small and close to the lens, so the hands do not poke through a wall you stand against.
@@ -129,7 +128,8 @@ void UHabershamBodycam::SetOn(bool bInOn, APostProcessVolume* Post)
 		PS.FilmGrainIntensity = 0.35f;
 	}
 	if (Arms) { Arms->SetVisibility(bOn); }
-	if (Torch) { Torch->SetVisibility(bOn); }
+	if (Torch) { Torch->SetVisibility(bOn && bTorch); }
+	AimFov = 0.0;
 	if (Spill && !bOn) { Spill->SetVisibility(false); }
 	USpotLightComponent* F = W->Flashlight;
 	const USpotLightComponent* Plain = GetDefault<AHabershamWalkPawn>()->Flashlight;
@@ -152,6 +152,12 @@ void UHabershamBodycam::SetOn(bool bInOn, APostProcessVolume* Post)
 		if (const APlayerController* PC = Cast<APlayerController>(W->GetController())) { if (PC->PlayerCameraManager) { PC->PlayerCameraManager->StopAllCameraShakes(true); } }
 		W->ResetCamera();
 	}
+}
+
+void UHabershamBodycam::SetTorch(bool bIn)
+{
+	bTorch = bIn;
+	if (Torch) { Torch->SetVisibility(bOn && bTorch); }
 }
 
 void UHabershamBodycam::Jolt()
@@ -192,8 +198,17 @@ void UHabershamBodycam::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	const double Side = FVector::DotProduct(Velocity, W->GetActorRightVector()) / (AHabershamWalkPawn::WalkSpeed * 100.0);
 	Lean = FMath::FInterpTo(Lean, FMath::Clamp(Side, -1.0, 1.0) * MaxLean, Dt, LeanSpeed);
 	W->Camera->SetWorldLocationAndRotation(Eye, View * FRotator(0.0, 0.0, Lean).Quaternion());
+	// With a weapon the light sits ahead of it, as if on the chest, so a swung bat does not glare; not inside a wall.
+	const FVector LightAt(15.0, -6.0, -8.0);
+	FHitResult H;
+	FCollisionQueryParams Q(TEXT("Beam"), false, W);
+	const FVector From = W->Camera->GetComponentTransform().TransformPosition(LightAt), Dir = W->Camera->GetForwardVector();
+	const double Free = GetWorld()->LineTraceSingleByObjectType(H, From, From + Dir * 260.0, FCollisionObjectQueryParams(ECC_WorldStatic), Q) ? H.Distance : 260.0;
+	const double Ahead = bTorch ? 0.0 : FMath::Clamp(Free - 35.0, 0.0, 55.0);
+	Dim = FMath::FInterpTo(Dim, (float)FMath::Max(0.05, FMath::Square((Free - Ahead) / (260.0 - Ahead))), Dt, 8.0f);
+	W->Flashlight->SetRelativeLocation(LightAt + FVector(Ahead, 0.0, 0.0));
 	Fov = FMath::FInterpTo(Fov, bRun ? RunFov : StillFov, Dt, 5.0);
-	W->BodycamFov = Fov;
+	W->BodycamFov = AimFov > 0.0 ? AimFov : Fov;
 
 	if (const APlayerController* PC = Cast<APlayerController>(W->GetController()))
 	{
@@ -201,7 +216,7 @@ void UHabershamBodycam::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 		TSubclassOf<UCameraShakeBase> Shake = bRun ? RunShake : bWalk ? WalkShake : IdleShake;
 		if (Shake && PC->PlayerCameraManager) { PC->PlayerCameraManager->StartCameraShake(Shake, bWalk ? 1.2f : 2.0f); }
 	}
-	if (UHabershamSequenceAnim* A = ArmsAnim())
+	if (UHabershamSequenceAnim* A = bTorch ? ArmsAnim() : nullptr)
 	{
 		UAnimSequence* Seq = bRun && ArmsRun ? ArmsRun.Get() : bWalk && ArmsWalk ? ArmsWalk.Get() : ArmsIdle.Get();
 		A->Play(Seq, true, 1.0f, 0.3f);

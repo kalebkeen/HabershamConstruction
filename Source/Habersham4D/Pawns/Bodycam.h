@@ -40,6 +40,14 @@ public:
 	bool HasLens() const { return Lens != nullptr; }
 	int32 NumShakes() const { return (IdleShake ? 1 : 0) + (WalkShake ? 1 : 0) + (RunShake ? 1 : 0) + (HitShake ? 1 : 0); }
 	USkeletalMeshComponent* ArmsMesh() const { return Arms; }
+	/** The flashlight in the hand, or the arms left to a weapon (Pawns/Weapons.h); the beam stays either way. */
+	void SetTorch(bool bIn);
+	/** Where the arms with the flashlight are, from the eye. */
+	static FVector ArmsAt() { return FVector(5.0, 0.0, -164.2); }
+	static FRotator ArmsTurn() { return FRotator(0.0, -85.0, 0.0); }
+	float Dim = 1.0f;                           // of the flashlight: less close to a wall or a counter, as a camera would even it out
+	double AimFov = 0.0;                        // while aiming, else 0
+	double PlainFov() const { return Fov; }
 
 	static constexpr double StillFov = 87.0;    // degrees, horizontal
 	static constexpr double RunFov = 90.0;
@@ -80,6 +88,7 @@ private:
 
 	bool bLoaded = false;
 	bool bOn = false;
+	bool bTorch = true;
 	bool bFresh = false;            // just switched on or moved elsewhere: no trailing in from there
 	FVector Eye = FVector::ZeroVector;
 	FQuat View = FQuat::Identity;

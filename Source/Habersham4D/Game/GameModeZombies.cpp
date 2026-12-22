@@ -2,7 +2,7 @@
 // (Pawns/Bodycam), and one zombie (Pawns/ZombiePawn) comes for you through whatever is built on the current date
 // (Sim/ZombiePaths). Nothing of it is loaded before that. The models, animations and the bodycam kit are not in the GitHub
 // repository (ASSET_SOURCES.md); without them the parts that are missing are left out.
-// The model: ZombieModel= under [Habersham4D] in DefaultGame.ini, or -zombie=<name or /Game path>.
+// The models: ZombieModel= and ZombieOthers= under [Habersham4D] in DefaultGame.ini, or -zombie=<name or /Game path>.
 #include "Game/Habersham4DGameMode.h"
 #include "Habersham4D.h"
 #include "Data/HabershamCoords.h"
@@ -18,7 +18,11 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/AssetManager.h"
 #include "Engine/PostProcessVolume.h"
+#include "Engine/StreamableManager.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -36,10 +40,19 @@ namespace
 	constexpr double HealPerSecond = 8.0;
 }
 
-FString AHabersham4DGameMode::ZombieModel() const
+FString AHabersham4DGameMode::ZombieModel(int32 Turn) const
 {
 	FString M = TEXT("/Game/Zombies/High/Suit/SK_Zombie_Suit");
 	GConfig->GetString(TEXT("Habersham4D"), TEXT("ZombieModel"), M, GGameIni);
+	FString Others;
+	TArray<FString> Names;
+	GConfig->GetString(TEXT("Habersham4D"), TEXT("ZombieOthers"), Others, GGameIni);
+	Others.ParseIntoArray(Names, TEXT(","));
+	if (const int32 K = Turn % (Names.Num() + 1); K > 0)
+	{
+		const FString Other = FString::Printf(TEXT("%s/%s/SK_Zombie_%s"), *FPaths::GetPath(FPaths::GetPath(M)), *Names[K - 1], *Names[K - 1]);
+		if (FPackageName::DoesPackageExist(Other)) { M = Other; }
+	}
 	FString Arg;
 	if (FParse::Value(FCommandLine::Get(), TEXT("zombie="), Arg) && !Arg.IsEmpty())
 	{
@@ -64,6 +77,10 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 		bZombies = false;
 		if (Bodycam) { Bodycam->SetOn(false, Post); }
 		if (Zombie) { Zombie->Destroy(); Zombie = nullptr; }
+		ClearWeapons();
+		ZombieTurn = 0;
+		NextZombie.Reset();
+		if (InfoText == ZombieHelp) { InfoText = WalkHelp; }
 		ZombiePaths.Reset();
 		Walker->Flashlight->SetVisibility(false);
 		bLightDirty = true;
@@ -114,7 +131,9 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	bZombieLooking = false;
 	ZombieWait = 1.0;
 	TickZombies(0.0f);
-	ShowToast(TEXT("Zombie mode on. Something is out there: Shift runs, F is the flashlight."));
+	SetupWeapons();
+	if (InfoText == WalkHelp) { InfoText = ZombieHelp; }
+	ShowToast(TEXT("Zombie mode on. You have a knife (2). Guns and ammo are lying about: E takes them."));
 }
 
 /** The patio's glass doors do not open in the model and do not stop the walker. A zombie goes round them: they are there for its
@@ -146,6 +165,7 @@ void AHabersham4DGameMode::BuildZombieGlass()
 	}
 	ZombieGlass->ClearInstances();
 	ZombieGlass->AddInstances(X, false, true);
+	SeedPickups();
 }
 
 /** The closed door between two points (Unreal), or -1. */
@@ -181,6 +201,7 @@ void AHabersham4DGameMode::PlaceZombie(float Dt)
 	bZombieLooking = false;
 	TArray<TPair<int32, double>> Spots;
 	ZombiePaths.Found(Spots);
+	DropNear(Spots);
 	const FVector Eye = HabershamCoords::ToUE(Walker->EyePosition());
 	int32 Best = -1;
 	double BestRank = 0.0;
@@ -203,13 +224,15 @@ void AHabersham4DGameMode::PlaceZombie(float Dt)
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		Zombie = GetWorld()->SpawnActor<AHabershamZombie>(AHabershamZombie::StaticClass(), ZombieSpot + FVector(0, 0, 80), FRotator::ZeroRotator, SP);
-		if (!Zombie || !Zombie->Dress(ZombieModel()))
+		if (!Zombie || !Zombie->Dress(ZombieModel(ZombieTurn)))
 		{
 			if (Zombie) { Zombie->Destroy(); Zombie = nullptr; }
 			bZombiePlacing = false;
 			ShowToast(TEXT("No zombie models are installed: bodycam only"));
 			return;
 		}
+		const FString Next = ZombieModel(++ZombieTurn);
+		if (FPackageName::DoesPackageExist(Next)) { NextZombie = UAssetManager::GetStreamableManager().RequestAsyncLoad(FSoftObjectPath(Next + TEXT(".") + FPackageName::GetShortName(Next))); }
 		Zombie->Paths = &ZombiePaths;
 		Zombie->OnHit = [this]() { ZombieBlow(); };
 		Zombie->DoorAhead = [this](const FVector& A, const FVector& B) { return ClosedDoorBetween(A, B); };
@@ -226,6 +249,7 @@ void AHabersham4DGameMode::PlaceZombie(float Dt)
 void AHabersham4DGameMode::PoseZombie(const TSharedPtr<FJsonObject>& Shot)
 {
 	bZombiePlacing = false;
+	PoseWeapon(Shot);
 	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 	if (!Shot->TryGetArrayField(TEXT("zombie"), A) || A->Num() < 3) { return; }
 	const FVector You = HabershamCoords::ToUE(Walker->FeetPosition());
@@ -234,7 +258,7 @@ void AHabersham4DGameMode::PoseZombie(const TSharedPtr<FJsonObject>& Shot)
 	FActorSpawnParameters SP;
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Zombie = GetWorld()->SpawnActor<AHabershamZombie>(AHabershamZombie::StaticClass(), At, FRotator::ZeroRotator, SP);
-	if (!Zombie || !Zombie->Dress(ZombieModel())) { return; }
+	if (!Zombie || !Zombie->Dress(ZombieModel(0))) { return; }
 	Zombie->PlaceAt(At, (You - At).Rotation().Yaw);
 	FString Does = TEXT("run");
 	Shot->TryGetStringField(TEXT("zombie_does"), Does);
@@ -284,6 +308,7 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 		if (DeadFor > 1.0 && PlayerHealth <= 0.0f)      // behind the black screen: it goes away and you get up again
 		{
 			PlayerHealth = 100.0f;
+			if (Zombie && Zombie->IsDead()) { Corpses.Add(Zombie); Zombie->Freeze(); Zombie = nullptr; }
 			if (Zombie) { Zombie->SetActorHiddenInGame(true); Zombie->PlaceAt(Zombie->Feet() - FVector(0, 0, 50000.0), 0.0); }
 			bZombiePlacing = true;
 			bZombieLooking = false;
@@ -304,6 +329,8 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 		Zombie->Prey.Feet = HabershamCoords::ToUE(Walker->FeetPosition());
 		Zombie->Prey.Eye = HabershamCoords::ToUE(Walker->EyePosition());
 		Zombie->Prey.Speed = Walker->GetVelocity().Size2D();
+		Zombie->Prey.Loud = NoiseLeft > 0.0 ? 8000.0 : 0.0;
+		TickBody();
 	}
 }
 

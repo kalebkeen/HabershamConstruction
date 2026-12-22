@@ -44,6 +44,7 @@ AHabershamZombie::AHabershamZombie()
 	M->AnimClass = UHabershamSequenceAnim::StaticClass();
 	M->bCastDynamicShadow = true;
 	M->SetBoundsScale(1.5f);                // arms out in front stay drawn at the edge of the screen
+	M->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;   // shots ask where the bones are
 	UCharacterMovementComponent* C = GetCharacterMovement();
 	C->bRunPhysicsWithNoController = true;
 	C->GravityScale = 1.0f;
@@ -60,7 +61,7 @@ AHabershamZombie::AHabershamZombie()
 
 const TCHAR* AHabershamZombie::MoodName(EMood M)
 {
-	static const TCHAR* Names[] = { TEXT("idle"), TEXT("wander"), TEXT("notice"), TEXT("chase"), TEXT("attack"), TEXT("break") };
+	static const TCHAR* Names[] = { TEXT("idle"), TEXT("wander"), TEXT("notice"), TEXT("chase"), TEXT("attack"), TEXT("break"), TEXT("stagger"), TEXT("dead") };
 	return Names[(int32)M];
 }
 
@@ -88,6 +89,10 @@ bool AHabershamZombie::Dress(const FString& MeshPath)
 	ScreamSeq = Load(*(I + TEXT("A_Infected_Scream")));
 	WalkSeq = Load(*(P + TEXT("anim_Walk_A")));
 	RunSeq = Load(*(P + TEXT("anim_Run_A")));
+	DeathBack = Load(*(I + TEXT("A_Infected_Death_Back")));
+	DeathAhead = Load(*(I + TEXT("A_Infected_Death_Forward")));
+	for (const TCHAR* N : { TEXT("anim_Taking_Damage_B"), TEXT("anim_Taking_Damage_F") }) { if (UAnimSequence* A = Load(*(P + N))) { Flinches.Add(A); } }
+	for (const TCHAR* N : { TEXT("anim_Taking_Damage_D"), TEXT("anim_Taking_Damage_E") }) { if (UAnimSequence* A = Load(*(P + N))) { Reels.Add(A); } }
 	// When the hand comes through, and when the rest of the animation is only standing there (seconds, measured).
 	auto AddStrike = [this](const FString& Path, float HitAt, float Until, float Rate)
 	{
@@ -129,6 +134,9 @@ void AHabershamZombie::PlaceAt(const FVector& At, double YawDeg)
 	StuckCount = 0;
 	Unseen = 0.0;
 	bSees = bHears = false;
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	Health = FullHealth;
+	HurtSoFar = 0.0f;
 	Go(EMood::Idle);
 }
 
@@ -137,7 +145,7 @@ void AHabershamZombie::Pose(const FString& What, double At)
 	bPosed = true;
 	UHabershamSequenceAnim* A = Anim();
 	if (!A) { return; }
-	UAnimSequence* S = What == TEXT("walk") ? WalkSeq : What == TEXT("run") ? RunSeq : What == TEXT("idle") ? IdleSeq : StrikeList[What == TEXT("grab") ? StrikeList.Num() - 1 : 0].Seq;
+	UAnimSequence* S = What == TEXT("hit") && Reels.Num() > 0 ? Reels[0] : What == TEXT("dead") && DeathBack ? DeathBack : What == TEXT("walk") ? WalkSeq : What == TEXT("run") ? RunSeq : What == TEXT("idle") ? IdleSeq : StrikeList[What == TEXT("grab") ? StrikeList.Num() - 1 : 0].Seq;
 	A->Play(S, false, 0.0f, 0.0f, true);
 	A->At = (float)At;
 }
@@ -188,7 +196,7 @@ void AHabershamZombie::Look(float Dt)
 	const FVector Eye = Feet() + FVector(0, 0, 160);
 	const FVector D = Prey.Eye - Eye;
 	const double Dist = D.Size();
-	const double Heard = Prey.Speed > 220.0 ? 1800.0 : Prey.Speed > 30.0 ? 700.0 : 250.0;
+	const double Heard = FMath::Max(Prey.Loud, Prey.Speed > 220.0 ? 1800.0 : Prey.Speed > 30.0 ? 700.0 : 250.0);
 	bHears = Dist < Heard;
 	const bool bFront = FVector::DotProduct(D.GetSafeNormal2D(), GetActorForwardVector()) > (Mood == EMood::Chase ? -0.3 : 0.35);
 	if (Dist < SeeRange && bFront)
@@ -305,11 +313,86 @@ void AHabershamZombie::PickWander()
 	for (int32 K = 4; K < Steps.Num(); K += 4) { Way.Add(Paths->SpotAt(Steps[K])); }
 }
 
+bool AHabershamZombie::HitBy(const FVector& From, const FVector& Dir, double MaxDist, double Fat, FVector& OutAt, bool& bOutHead) const
+{
+	bOutHead = false;
+	if (Mood == EMood::Dead) { return false; }
+	const USkeletalMeshComponent* M = GetMesh();
+	struct FLimb { FName A, B; double Thick; bool bHead; };
+	static const FLimb Limbs[] = { { TEXT("neck_01"), TEXT("head"), 11.0, true }, { TEXT("pelvis"), TEXT("spine_03"), 17.0, false }, { TEXT("spine_03"), TEXT("neck_01"), 18.0, false },
+		{ TEXT("upperarm_l"), TEXT("lowerarm_l"), 7.0, false }, { TEXT("lowerarm_l"), TEXT("hand_l"), 6.0, false }, { TEXT("upperarm_r"), TEXT("lowerarm_r"), 7.0, false }, { TEXT("lowerarm_r"), TEXT("hand_r"), 6.0, false },
+		{ TEXT("thigh_l"), TEXT("calf_l"), 10.0, false }, { TEXT("calf_l"), TEXT("foot_l"), 8.0, false }, { TEXT("thigh_r"), TEXT("calf_r"), 10.0, false }, { TEXT("calf_r"), TEXT("foot_r"), 8.0, false } };
+	const FVector To = From + Dir * MaxDist;
+	double Best = MaxDist;
+	bool bAny = false;
+	for (const FLimb& L : Limbs)
+	{
+		const FVector A = M->GetSocketLocation(L.A);
+		FVector B = M->GetSocketLocation(L.B);
+		if (L.bHead) { B += (B - A).GetSafeNormal() * 14.0; }      // the bone is at the base of the skull
+		FVector OnRay, OnLimb;
+		FMath::SegmentDistToSegmentSafe(From, To, A, B, OnRay, OnLimb);
+		if (FVector::DistSquared(OnRay, OnLimb) > FMath::Square(L.Thick + Fat)) { continue; }
+		const double D = FMath::Max(0.0, FVector::DotProduct(OnRay - From, Dir) - L.Thick);
+		// The head counts when it is hit at all: the neck and shoulders behind it are about as far.
+		if (!bAny || D < Best - (bOutHead ? 25.0 : 0.0) || (L.bHead && D < Best + 25.0)) { Best = D; bAny = true; bOutHead = L.bHead; OutAt = From + Dir * D; }
+	}
+	return bAny;
+}
+
+bool AHabershamZombie::Hurt(float Amount, const FVector& From, bool bHeavy)
+{
+	if (Mood == EMood::Dead) { return false; }
+	Health -= Amount;
+	HurtSoFar += Amount;
+	Unseen = 0.0;
+	UHabershamSequenceAnim* A = Anim();
+	const bool bFromFront = FVector::DotProduct((From - Feet()).GetSafeNormal2D(), GetActorForwardVector()) > 0.0;
+	if (Health <= 0.0f)
+	{
+		Way.Reset();
+		bAsked = false;
+		Go(EMood::Dead);
+		GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		UAnimSequence* S = bFromFront && DeathBack ? DeathBack : DeathAhead ? DeathAhead : DeathBack;
+		// The first half second is only standing there.
+		if (A && S) { A->Play(S, false, 1.25f, 0.12f, true); A->At = S == DeathBack ? 0.55f : 0.45f; }
+		if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.9f, 0.8f); }
+		return true;
+	}
+	const TArray<UAnimSequence*>& Kind = bHeavy ? Reels : Flinches;
+	if (Kind.Num() > 0 && (bHeavy || HurtSoFar >= 40.0f) && SinceStagger > (bHeavy ? 0.5 : 1.3))
+	{
+		++Staggers;
+		HurtSoFar = 0.0f;
+		SinceStagger = 0.0;
+		Strike = -1;
+		Go(EMood::Stagger);
+		UAnimSequence* S = Kind[FMath::RandHelper(Kind.Num())];
+		StaggerFor = bHeavy ? 0.95 : 0.5;
+		if (A) { A->Play(S, false, 1.0f, 0.06f, true); }
+		if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.8f, 1.1f); }
+	}
+	else if (Mood == EMood::Idle || Mood == EMood::Wander) { Go(EMood::Chase); AskIn = 0.0; }
+	return false;
+}
+
+void AHabershamZombie::Freeze()
+{
+	SetActorTickEnabled(false);
+	GetCharacterMovement()->DisableMovement();
+	GetCharacterMovement()->SetComponentTickEnabled(false);
+	SetActorEnableCollision(false);
+	GetMesh()->bPauseAnims = true;
+	GetMesh()->bNoSkeletonUpdate = true;
+}
+
 void AHabershamZombie::Think(float Dt)
 {
 	UHabershamSequenceAnim* A = Anim();
 	if (!A) { return; }
 	InMood += Dt;
+	SinceStagger += Dt;
 	const double Speed = GetVelocity().Size2D();
 	switch (Mood)
 	{
@@ -377,6 +460,22 @@ void AHabershamZombie::Think(float Dt)
 		if (At >= S.Until || A->IsDone()) { Go(EMood::Chase); AskIn = 0.0; }
 		break;
 	}
+	case EMood::Stagger:
+		if (InMood > StaggerFor) { Go(EMood::Chase); AskIn = 0.0; }
+		break;
+	case EMood::Dead:
+	{
+		// It falls the way the animation does.
+		if (!A->Playing() || A->IsDone()) { break; }
+		const float At = A->Time();
+		const double Forward = (RootForward(A->Playing(), At) - RootForward(A->Playing(), FMath::Max(0.0f, At - Dt * A->Rate))) / FMath::Max(Dt, 0.001f);
+		if (FMath::Abs(Forward) > 5.0)
+		{
+			GetCharacterMovement()->MaxWalkSpeed = FMath::Min(FMath::Abs(Forward), 200.0);
+			AddMovementInput(GetActorForwardVector(), Forward > 0.0 ? 1.0f : -1.0f);
+		}
+		break;
+	}
 	case EMood::Break:
 	{
 		Turn(DoorSpot - Feet(), Dt, 300.0f);
@@ -406,7 +505,7 @@ void AHabershamZombie::Tick(float DeltaSeconds)
 	Look(DeltaSeconds);
 	Think(DeltaSeconds);
 	MoanIn -= DeltaSeconds;
-	if (MoanIn <= 0.0)
+	if (MoanIn <= 0.0 && Mood != EMood::Dead)
 	{
 		MoanIn = Mood == EMood::Chase ? FMath::FRandRange(2.5, 5.0) : FMath::FRandRange(5.0, 11.0);
 		if (Moans.Num() > 0 && Mood != EMood::Attack && Mood != EMood::Notice) { Say(Moans[FMath::RandHelper(Moans.Num())], Mood == EMood::Chase ? 0.9f : 0.6f, FMath::FRandRange(0.92f, 1.08f)); }

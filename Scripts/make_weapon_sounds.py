@@ -1,0 +1,115 @@
+"""The sounds of zombie mode's weapons, made from scratch (no recordings). Scripts\\make_weapon_sounds.bat runs this twice:
+1. plain Python: writes the .wav files to Saved/WeaponSounds.
+2. inside Unreal: imports them into /Game/Habersham4D/Sounds.
+"""
+import glob
+import os
+import wave
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TMP, DEST, RATE = os.path.join(ROOT, "Saved", "WeaponSounds"), "/Game/Habersham4D/Sounds", 44100
+
+
+def make():
+    import numpy as np
+    rng = np.random.default_rng(7)
+
+    def t(sec):
+        return np.arange(int(sec * RATE)) / RATE
+
+    def band(x, lo, hi):
+        """Keeps lo to hi Hz, with soft edges."""
+        f = np.fft.rfftfreq(len(x), 1 / RATE)
+        g = 1 / (1 + (f / hi) ** 4) * (1 - 1 / (1 + (f / max(lo, 1)) ** 4))
+        return np.fft.irfft(np.fft.rfft(x) * g, len(x))
+
+    def noise(sec, lo, hi, fall, rise=0.0005):
+        k = t(sec)
+        x = band(rng.standard_normal(len(k)), lo, hi)
+        x /= np.abs(x).max()
+        return x * np.exp(-k / fall) * np.minimum(1, k / rise)
+
+    def sweep(sec, f0, f1, fall, drop=0.05):
+        k = t(sec)
+        f = f1 + (f0 - f1) * np.exp(-k / drop)
+        return np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-k / fall)
+
+    def mix(sec, *parts):
+        out = np.zeros(int(sec * RATE))
+        for at, gain, x in parts:
+            i = int(at * RATE)
+            n = min(len(x), len(out) - i)
+            out[i:i + n] += gain * x[:n]
+        return out
+
+    def shot(sec, crack, body, boom, tail, drive):
+        x = mix(sec, (0, 1.0, noise(0.12, 1200, 11000, crack)), (0, 1.0, noise(0.5, 120, 2600, body)), (0, 1.1, sweep(0.5, boom * 3.2, boom, body * 1.8)),
+                (0.015, 0.34, noise(sec, 90, 1500, tail, 0.03)), (0.11, 0.13, noise(sec, 150, 1100, tail * 1.2, 0.02)), (0.23, 0.07, noise(sec, 120, 800, tail * 1.3, 0.03)))
+        return np.tanh(drive * x)
+
+    def click(f, fall=0.006, gain=1.0):
+        """Metal on metal: a few high rings that do not fit together."""
+        k = t(0.12)
+        x = sum(np.sin(2 * np.pi * f * r * k + p) * np.exp(-k / (fall / (0.6 + 0.4 * r))) for r, p in ((1, 0), (1.53, 1), (2.31, 2), (3.17, 0.5)))
+        return gain * (x / 4 + 0.8 * noise(0.12, 1500, 9000, fall * 0.6))
+
+    thud = mix(0.3, (0, 1.0, sweep(0.3, 170, 62, 0.05, 0.02)), (0, 0.5, noise(0.2, 100, 900, 0.03)))
+    k = t(0.34)
+    whoosh = band(rng.standard_normal(len(k)), 300, 1900)
+    whoosh = whoosh / np.abs(whoosh).max() * np.sin(np.pi * np.minimum(1, k / 0.34)) ** 3
+    sounds = {
+        "Revolver": (0.95, shot(1.3, 0.012, 0.055, 62, 0.24, 2.6)),
+        "Shotgun": (1.0, shot(1.6, 0.016, 0.10, 46, 0.34, 3.4)),
+        "Rifle": (0.85, shot(0.8, 0.008, 0.038, 74, 0.14, 2.6)),
+        "Sniper": (1.0, shot(2.2, 0.014, 0.08, 50, 0.52, 3.2)),
+        "Dry": (0.5, mix(0.15, (0, 1, click(2100)))),
+        "ReloadOut": (0.5, mix(0.6, (0, 1, click(1500)), (0.07, 0.35, noise(0.15, 700, 4000, 0.05, 0.03)), (0.3, 0.5, click(900, 0.01)))),
+        "ReloadIn": (0.6, mix(0.6, (0, 0.8, click(1000, 0.012)), (0.02, 0.5, thud * 0.6), (0.3, 1, click(1700)), (0.4, 0.9, click(1350, 0.009)))),
+        "Pump": (0.6, mix(0.55, (0, 0.9, click(1100, 0.012)), (0.02, 0.4, noise(0.14, 600, 3500, 0.06, 0.03)), (0.2, 1, click(1450, 0.011)), (0.2, 0.4, thud * 0.5))),
+        "Swing": (0.5, whoosh),
+        "HitBody": (0.8, mix(0.35, (0, 1, thud), (0.0, 0.45, noise(0.2, 250, 1500, 0.045, 0.004)), (0.03, 0.25, noise(0.2, 900, 3500, 0.03, 0.01)))),
+        "HitHard": (0.7, mix(0.3, (0, 0.8, thud), (0, 1, noise(0.15, 500, 3200, 0.02)), (0, 0.4, click(620, 0.02)))),
+        "Take": (0.45, mix(0.4, (0, 0.6, noise(0.25, 500, 3000, 0.07, 0.03)), (0.12, 0.8, click(1250, 0.008)))),
+        "Fall": (0.7, mix(0.9, (0, 0.8, thud), (0.16, 1, thud), (0.0, 0.4, noise(0.5, 120, 900, 0.12, 0.05)), (0.42, 0.35, thud))),
+    }
+    os.makedirs(TMP, exist_ok=True)
+    for name, (peak, x) in sounds.items():
+        n = int(0.01 * RATE)
+        x[-n:] *= np.linspace(1, 0, n)
+        x = x / np.abs(x).max() * peak
+        with wave.open(os.path.join(TMP, f"SW_{name}.wav"), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(RATE)
+            w.writeframes((x * 32767).astype("<i2").tobytes())
+        print(f"SW_{name}: {len(x) / RATE:.2f} s, loudness {np.sqrt((x[:RATE // 4] ** 2).mean()):.2f}")
+
+
+def bring_in():
+    import unreal
+    eal = unreal.EditorAssetLibrary
+    unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.Enable 0")      # Interchange needs the editor window
+    files = sorted(glob.glob(os.path.join(TMP, "SW_*.wav")))
+    tasks = []
+    for f in files:
+        k = unreal.AssetImportTask()
+        for a, v in dict(filename=f, destination_path=DEST, automated=True, replace_existing=True, save=False).items():
+            k.set_editor_property(a, v)
+        k.set_editor_property("factory", unreal.SoundFactory())
+        tasks.append(k)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for f in files:
+        n = os.path.basename(f)[:-4]
+        if not eal.load_asset(f"{DEST}/{n}"):
+            unreal.log_error(f"[sounds] {n} was not imported")
+            continue
+        eal.save_asset(f"{DEST}/{n}", only_if_is_dirty=False)
+        unreal.log_warning(f"[sounds] {n}")
+
+
+try:
+    import unreal  # noqa: F401
+    inside = True
+except ImportError:
+    inside = False
+bring_in() if inside else make()
