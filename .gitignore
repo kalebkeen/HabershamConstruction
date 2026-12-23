@@ -24,7 +24,7 @@ Content/Firehydrant/
 # Songs for the workers' radios: licensed to the owner for the simulator, not to be republished. Without them the simulator runs with no music.
 Content/WorkerRadio/
 Music_src/
-# The construction drawings as pictures, for the clipboard (Tab): not ours to republish. Made by Pipeline/make_plan_sheets.py. Without them the simulator runs with no clipboard.
+# The construction drawings as pictures, for the clipboard (Tab): in the exe, not in the repository. Made by Pipeline/make_plan_sheets.py. Without them the simulator runs with no clipboard.
 PlanSheets/
 # Zombie mode packs (Fab asset packs): not ours to republish.
 Content/ZombieAnimationPack/
@@ -34,3 +34,8 @@ Content/InfectedNPCSampler/
 Content/Zombies/
 # Zombie Survival Bodycam Kit (Fab): the bodycam look and sounds. Not ours to republish.
 Content/FirstPersonHorrorKit/
+
+# New models made from product photos (Content/Remakes) and the files that place them: kept on this computer only. Without them the simulator uses the drawn models.
+Content/Remakes/
+JobData/assets/remakes.json
+JobData/assets/fixtures/*_rm_v2*

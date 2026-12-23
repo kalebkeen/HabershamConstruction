@@ -300,6 +300,7 @@ UStaticMesh* AHabershamElements::AssetMesh(const FString& Key)
 void AHabershamElements::Build()
 {
 	LoadSurfaces(FPaths::Combine(FPaths::GetPath(FixtureDir), TEXT("surfaces.json")));
+	LoadRemakes();
 	const int32 N = Records.Num();
 	BaseColors.SetNum(N);
 	Skin.SetNumZeroed(N);
@@ -350,7 +351,10 @@ void AHabershamElements::Build()
 
 		// Site surfaces with their own model are already shaped to the finished ground.
 		const double* DrapeTop = StrField(Rec, TEXT("fixture")).IsEmpty() ? DrapedCategories.Find(Cat) : nullptr;
-		const FString AKey = DrapeTop ? FString() : AssetKey(Rec, Cat, Size);
+		FString AKey = DrapeTop ? FString() : AssetKey(Rec, Cat, Size);
+		const int32* KitIndex = RemakeOf.Find(I);
+		const FRemakeKit* Kit = KitIndex ? &RemakeKits[*KitIndex] : nullptr;
+		if (Kit && !Kit->Base.IsEmpty()) { AKey = Kit->Base == TEXT("none") ? FString() : Kit->Base; }
 		UStaticMesh* Asset = AssetMesh(AKey);
 		FString BaseKey = AKey;
 		AKey.Split(TEXT("__"), &BaseKey, nullptr);
@@ -370,7 +374,7 @@ void AHabershamElements::Build()
 		}
 
 		const FString CatColor = CatObj ? StrField(*CatObj, TEXT("color")) : FString();
-		const FLinearColor Fallback = Asset ? FLinearColor::White : Html(CatColor, FFourD::GodotColor(TEXT("cccccc")));
+		const FLinearColor Fallback = Asset || Kit ? FLinearColor::White : Html(CatColor, FFourD::GodotColor(TEXT("cccccc")));
 		BaseColors[I] = Html(StrField(Rec, TEXT("color")), Fallback);
 		Skin[I] = (CatObj && BoolField(*CatObj, TEXT("skin"))) ? 1 : 0;
 		Quiet[I] = (CatObj && BoolField(*CatObj, TEXT("quiet"))) ? 1 : 0;
@@ -444,6 +448,13 @@ void AHabershamElements::Build()
 		}
 		Boxes[I] = B;
 		Xforms[I] = FTransform(FRotator(0.0, HabershamCoords::YawToUE(Rot), 0.0), HabershamCoords::ToUE(Center), HabershamCoords::SizeToScale(Size));
+
+		if (Kit && Kit->Lift > 0.0)      // the load stands on a new pallet of that height
+		{
+			Xforms[I].SetLocation(HabershamCoords::ToUE(Center + FVector(0.0, Kit->Lift * 0.5, 0.0)));
+			Xforms[I].SetScale3D(HabershamCoords::SizeToScale(FVector(Size.X, Size.Y - Kit->Lift, Size.Z)));
+		}
+		if (Kit && Kit->Base == TEXT("none")) { continue; }
 
 		if (DrapeTop)
 		{
@@ -570,6 +581,7 @@ void AHabershamElements::Build()
 		const int32 BI = Batches.Add(ISM);
 		for (const int32 I : G.Slots) { BatchOf[I] = BI; }
 	}
+	BuildRemakes();
 	for (int32 Sec = 0; Sec < DrapeCategories.Num(); ++Sec)
 	{
 		if (UMaterialInterface* DM = MaterialFor(TEXT("draped"), DrapeCategories[Sec])) { DrapeMesh->SetMaterial(Sec, DM); }
@@ -656,6 +668,13 @@ void AHabershamElements::SetState(int32 I, bool bShow, const FLinearColor& InCol
 		(*M)->SetVisibility(bShow);
 		return;
 	}
+	ShowRemake(I, bShow, bShow ? C : ColorNow[I]);
+	if (BatchOf[I] < 0)
+	{
+		VisibleNow[I] = bShow ? 1 : 0;
+		if (bShow) { ColorNow[I] = C; }
+		return;
+	}
 	UInstancedStaticMeshComponent* ISM = Batches[BatchOf[I]];
 	const TArray<FTransform>* Tiles = TileXforms.Find(I);
 	if (bShow != bWas)
@@ -700,6 +719,8 @@ void AHabershamElements::SetPose(int32 I, const FVector& Center, double RotDeg, 
 	Xforms[I] = FTransform(U, HabershamCoords::ToUE(Center), HabershamCoords::SizeToScale(Sizes[I]));
 	if (VisibleNow[I])
 	{
+		ShowRemake(I, true, ColorNow[I]);
+		if (BatchOf[I] < 0) { return; }
 		Batches[BatchOf[I]]->UpdateInstanceTransform(SlotOf[I], Xforms[I], true, false, true);
 		BatchDirty[BatchOf[I]] = 1;
 	}
@@ -707,6 +728,10 @@ void AHabershamElements::SetPose(int32 I, const FVector& Center, double RotDeg, 
 
 void AHabershamElements::Flush()
 {
+	for (int32 P = 0; P < RemakePools.Num(); ++P)
+	{
+		if (RemakeDirty[P]) { RemakeDirty[P] = 0; RemakePools[P]->MarkRenderStateDirty(); }
+	}
 	for (int32 B = 0; B < Batches.Num(); ++B)
 	{
 		if (BatchDirty[B])
@@ -973,6 +998,7 @@ void AHabershamElements::SetFixturesLit(bool bOn)
 		UMaterialInstanceDynamic* M = P.Value;
 		M->SetScalarParameterValue(TEXT("Glow"), bOn ? 1.1f * Boost : 0.0f);
 	}
+	for (UMaterialInstanceDynamic* M : RemakeGlow) { M->SetScalarParameterValue(TEXT("Glow"), bOn ? 1.1f * Boost : 0.0f); }
 }
 
 void AHabershamElements::BuildCollision(const TSet<FString>& CollideCategories)
@@ -997,7 +1023,7 @@ void AHabershamElements::BuildCollision(const TSet<FString>& CollideCategories)
 	for (int32 I = 0; I < Records.Num(); ++I)
 	{
 		if (!VisibleNow[I]) { continue; }
-		if (!CollideCategories.Contains(StrField(Records[I], TEXT("category")))) { continue; }
+		if (!CollideCategories.Contains(StrField(Records[I], TEXT("category"))) && !BoolField(Records[I], TEXT("collide"))) { continue; }
 		if (Sheets.Contains(I)) { continue; }   // paving lies on the ground, which has its own collision
 		if (const FBroken* B = Broken.Find(I)) { if (B->bOwnHits) { continue; } }      // what is left of it has its own
 		CollisionOf[I] = X.Add(Xforms[I]);

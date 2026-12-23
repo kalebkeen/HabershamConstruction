@@ -313,7 +313,7 @@ FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 	TArray<FVector> Panes;
 	for (int32 I = 0; I < Records.Num(); ++I)
 	{
-		if (Boxes[I].ComputeSquaredDistanceToPoint(P) > Far * Far || DrapeSectionOf[I] >= 0 || BatchOf[I] < 0) { continue; }
+		if (Boxes[I].ComputeSquaredDistanceToPoint(P) > Far * Far || DrapeSectionOf[I] >= 0 || (BatchOf[I] < 0 && !RemakeSlots.Contains(I))) { continue; }
 		FBroken* Had = Broken.Find(I);
 		if (!VisibleNow[I] && !(Had && Had->bSheet)) { continue; }
 		FString Cat, Fixture, Shape;

@@ -227,6 +227,22 @@ private:
 	UPROPERTY()
 	TMap<int32, TObjectPtr<class UStaticMeshComponent>> Models;
 
+	/** The modeled products (ElementsRemakes.cpp): what stands in for a record's drawn model, and the parts of it. */
+	struct FRemakePart { FString Mesh, Material; FLinearColor Color = FLinearColor::White; FTransform Rel; };
+	struct FRemakeKit { FString Base, Product; double Lift = 0.0; TArray<FRemakePart> Parts; };
+	TArray<FRemakeKit> RemakeKits;
+	TMap<int32, int32> RemakeOf;                            // record -> kit
+	TMap<int32, TArray<TPair<int32, int32>>> RemakeSlots;   // record -> pool and instance of each part
+	TMap<FString, FVector2f> RemakeLook;                    // model -> how far it is drawn (m), casts a shadow
+	TArray<uint8> RemakeDirty;
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> RemakePools;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> RemakeGlow;
+	void LoadRemakes();
+	void BuildRemakes();
+	void ShowRemake(int32 I, bool bShow, const FLinearColor& C);
+
 	// Draped site surfaces: one mesh section per category.
 	TArray<int32> DrapeSectionOf;     // per record, -1 when not draped
 	TArray<FString> DrapeCategories;

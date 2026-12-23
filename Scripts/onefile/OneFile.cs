@@ -124,7 +124,7 @@ static class Program
 		form.Shown += (a, b) => { work.Start(); timer.Start(); };
 		form.ShowDialog();
 		stop = true; work.Join();
-		if (error != null) throw new Exception("Could not unpack the simulator into\n" + dir + "\n\n" + error.Message + "\n\nIf the simulator is open, close it first. It needs about 700 MB of free space.");
+		if (error != null) throw new Exception("Could not unpack the simulator into\n" + dir + "\n\n" + error.Message + "\n\nIf the simulator is open, close it first. It needs about 2 GB of free space.");
 		return done;
 	}
 }

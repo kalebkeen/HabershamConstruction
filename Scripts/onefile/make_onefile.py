@@ -8,7 +8,7 @@ subprocess.check_call([r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as a:
     a.writestr("unpacked.txt", time.strftime("%Y-%m-%d %H:%M:%S"))
     for d, subs, files in os.walk(src):
-        subs[:] = [s for s in subs if s not in ("Saved", "bug_reports", "PlanSheets")]   # PlanSheets: the drawings, never in the public exe
+        subs[:] = [s for s in subs if s not in ("Saved", "bug_reports")]
         for f in files:
             if not f.startswith("Manifest_") and f != "user_colors.json": p = os.path.join(d, f); a.write(p, os.path.relpath(p, src))
 with open(out, "wb") as o:

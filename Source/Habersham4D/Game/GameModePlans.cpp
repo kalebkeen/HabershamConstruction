@@ -3,7 +3,7 @@
 // Tab or Esc puts the clipboard down. UI/HabershamClipboard draws it.
 //
 // The sheets are pictures in PlanSheets/, made from the PDF by Pipeline/make_plan_sheets.py, and are not in the
-// repository or the packaged exe (the drawings are not ours to publish). Without them the simulator runs as
+// repository; package.bat puts them in the exe. Without them the simulator runs as
 // before and Tab says they are missing. PlanSheets/index.json lists the sheets and, for each element
 // category, which to show (written in Pipeline/plan_rules.csv, most useful first):
 //   A5.4          the sheet in the set of the element's building; one that building does not have is skipped
