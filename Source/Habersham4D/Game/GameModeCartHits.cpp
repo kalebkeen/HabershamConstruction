@@ -402,12 +402,12 @@ void AHabersham4DGameMode::TestCartHits()
 		Check(Z.IsValid() && Z->IsDead() && ZombieKills == Had + 1, TEXT("backing into one kills it, once"));
 		Check(Z.IsValid() && FVector::DotProduct(Z->Lies() - Hit, Ahead) < -60.0, FString::Printf(TEXT("thrown %.0f cm backwards"), Z.IsValid() ? -FVector::DotProduct(Z->Lies() - Hit, Ahead) : 0.0));
 		Again(0.0, 0.0);
-		Z = PutBeforeCart(C, Nose + 6.0, 0.0, 0, false);
+		Z = PutBeforeCart(C, Nose + 2.0, 0.0, 0, false);
 		TestStep = 9;
 		break;
 	case 9:   // a very long frame
 		TickCartHits(0.016f);
-		C->SetActorLocation(Stand + Ahead * 295.0);       // from this side of it to the other
+		C->SetActorLocation(Stand + Ahead * 298.0);       // from this side of it to the other, for a cart up to 2.5 m long
 		C->Speed = 670.0;
 		TickCartHits(0.016f);
 		Check(Z.IsValid() && Z->IsDead() && ZombieKills == Had + 1, TEXT("it cannot skip past one between two frames"));
