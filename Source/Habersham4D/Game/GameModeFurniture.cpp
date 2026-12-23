@@ -39,9 +39,10 @@ namespace
 	const FCollisionObjectQueryParams Standing(ECC_WorldStatic);
 	const FTransform Nowhere(FQuat::Identity, FVector(0, 0, -60000.0), FVector(0.01));
 	/** The loose ones among the appliances, and what they weigh (kg). */
-	const TMap<FString, TPair<const TCHAR*, double>> LooseOnes = {
-		{ TEXT("refrigerator"), { TEXT("refrigerator"), 110.0 } }, { TEXT("range"), { TEXT("range"), 70.0 } }, { TEXT("range_ada"), { TEXT("range"), 70.0 } },
-		{ TEXT("washer"), { TEXT("washer"), 75.0 } }, { TEXT("washer_ada"), { TEXT("washer"), 75.0 } }, { TEXT("dryer"), { TEXT("dryer"), 50.0 } }, { TEXT("dryer_ada"), { TEXT("dryer"), 50.0 } } };
+	struct FLooseOne { const TCHAR* Name; double Kg; };
+	const TMap<FString, FLooseOne> LooseOnes = {
+		{ TEXT("refrigerator"), FLooseOne{ TEXT("refrigerator"), 110.0 } }, { TEXT("range"), FLooseOne{ TEXT("range"), 70.0 } }, { TEXT("range_ada"), FLooseOne{ TEXT("range"), 70.0 } },
+		{ TEXT("washer"), FLooseOne{ TEXT("washer"), 75.0 } }, { TEXT("washer_ada"), FLooseOne{ TEXT("washer"), 75.0 } }, { TEXT("dryer"), FLooseOne{ TEXT("dryer"), 50.0 } }, { TEXT("dryer_ada"), FLooseOne{ TEXT("dryer"), 50.0 } } };
 	const TSet<FString> BuiltIn = { TEXT("cabinets"), TEXT("countertops"), TEXT("plumbing_fixtures"), TEXT("toilets"), TEXT("tubs_showers"), TEXT("appliances"), TEXT("hvac_equipment"), TEXT("water_heaters") };
 
 	/** How far a point is from a box standing on the floor; below 0 inside it. */
@@ -176,14 +177,14 @@ void AHabersham4DGameMode::SeedFurniture()
 		const FString Unit = B + TEXT("|") + U;
 		if (C == TEXT("floor_finish")) { Floors.Add(Unit); continue; }
 		Reg->Records[I]->TryGetStringField(TEXT("fixture"), F);
-		const TPair<const TCHAR*, double>* L = LooseOnes.Find(F);
+		const FLooseOne* L = LooseOnes.Find(F);
 		if (!L) { continue; }
 		if (F == TEXT("refrigerator")) { Done.Add(Unit); }
 		const FVector Size = Reg->SizeOf(I);
 		FMovable M;
 		M.Model = F;
-		M.Name = L->Key;
-		M.Kg = L->Value;
+		M.Name = L->Name;
+		M.Kg = L->Kg;
 		M.Record = I;
 		M.HomeCenter = Reg->CenterOf(I);
 		M.HomeRot = Reg->RotOf(I);
@@ -310,7 +311,7 @@ TArray<AHabersham4DGameMode::FTouching> AHabersham4DGameMode::TouchingAt(const F
 	for (const FOverlapResult& F : Found)
 	{
 		const UPrimitiveComponent* C = F.GetComponent();
-		if (!C || (C == MovableBlock && (F.GetItemIndex() == M.Block[0] || F.GetItemIndex() == M.Block[1]))) { continue; }
+		if (!C || (C == MovableBlock.Get() && (F.GetItemIndex() == M.Block[0] || F.GetItemIndex() == M.Block[1]))) { continue; }
 		FTouching Hit;
 		Hit.What = C;
 		Hit.Item = F.GetItemIndex();
@@ -417,8 +418,8 @@ FVector AHabersham4DGameMode::SlideMovable(FMovable& M, const FVector& By, bool 
 int32 AHabersham4DGameMode::MovableHit(const FHitResult& H) const
 {
 	const UPrimitiveComponent* C = H.GetComponent();
-	if (!C || (C != MovableBlock && C != HeldBlock)) { return -1; }
-	if (C == HeldBlock) { return MovableHeld; }
+	if (!C || (C != MovableBlock.Get() && C != HeldBlock.Get())) { return -1; }
+	if (C == HeldBlock.Get()) { return MovableHeld; }
 	return Movables.IndexOfByPredicate([&](const FMovable& M) { return M.Block[0] == H.Item || (M.Block[1] >= 0 && M.Block[1] == H.Item); });
 }
 
@@ -435,13 +436,15 @@ int32 AHabersham4DGameMode::MovableOver(const FVector& Mid, double Yaw, const FV
 int32 AHabersham4DGameMode::MovableAhead(const FVector& A, const FVector& B, double& OutFar) const
 {
 	int32 Best = -1;
+	constexpr double Wide = 18.0;      // a zombie is 22; its ways stay 23 off
 	const double Long = FVector::Dist2D(A, B);
 	OutFar = 1e9;
 	for (const FMovable& M : Movables)
 	{
-		if (!M.bLoose || M.bGone || FVector::DistSquared2D(M.At, A) > FMath::Square(M.Half.Size() + Long)) { continue; }
-		// A little less than all of it: one that brushes a corner goes past.
-		const FVector2D H(FMath::Max(5.0, M.Half.X - 6.0), FMath::Max(5.0, M.Half.Y - 6.0)), P = FVector2D(A - M.At).GetRotated(-M.Yaw), D = FVector2D(B - A).GetRotated(-M.Yaw);
+		if (!M.bLoose || M.bGone || FVector::DistSquared2D(M.At, A) > FMath::Square(M.Half.Size() + Wide * 1.5 + Long)) { continue; }
+		// Nearly as wide as it is itself: a gap beside it that it does not fit through counts as shut, or it would stand there for good.
+		if (OffMovable(M, A) < Wide && OffMovable(M, A + (B - A).GetSafeNormal2D() * 3.0) >= OffMovable(M, A) - 0.5) { continue; }      // beside it already, and going along it or away
+		const FVector2D H(M.Half.X + Wide, M.Half.Y + Wide), P = FVector2D(A - M.At).GetRotated(-M.Yaw), D = FVector2D(B - A).GetRotated(-M.Yaw);
 		double In = 0.0, Out = 1.0;
 		for (int32 K = 0; K < 2 && In <= Out; ++K)
 		{
