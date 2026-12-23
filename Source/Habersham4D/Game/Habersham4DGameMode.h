@@ -829,6 +829,7 @@ private:
 	void TestBugStatus();
 	void TestReload();
 	void TestCarts();
+	void TestCartRoom();
 	void TestSteps();
 	void TestRadios();
 
