@@ -100,6 +100,9 @@ void AHabersham4DGameMode::TickCartHits(float Dt)
 	if (bPlansOpen || bNoteOpen || Walker->bHold) { return; }
 	const double Now = GetWorld()->GetTimeSeconds();
 	int32 InTheWay = 0;
+	// Which end leads: by what it really moved, for at a wall its speed turns round before it does.
+	const double Moved = FVector::DotProduct(Is.GetLocation() - Was.GetLocation(), Is.GetUnitAxis(EAxis::X));
+	const double Way = (FMath::Abs(Moved) > 0.05 ? Moved : C->Speed) < 0.0 ? -1.0 : 1.0;
 	for (AHabershamZombie* Z : All)
 	{
 		// Seen from the cart it is the zombie that moves: from P0 to P1 in this frame.
@@ -110,7 +113,7 @@ void AHabersham4DGameMode::TickCartHits(float Dt)
 		const FBox Box(FVector(-X, -Y, -1000.0), FVector(X, Y, 1000.0));
 		const bool bIn = Box.IsInside(P1);
 		if (!bIn && (Box.IsInside(P0) || !FMath::LineBoxIntersection(Box, P0, P1, P1 - P0))) { continue; }
-		const double Way = C->Speed < 0.0 ? -1.0 : 1.0, Fast = FMath::Abs(C->Speed);
+		const double Fast = FMath::Abs(C->Speed);
 		const bool bNose = P0.X * Way > X - CartHits::NoseDepth;
 		if (bNose && Fast >= CartHits::NudgeFrom && HitWithCart(C, Z, Is.TransformVectorNoScale(FVector(Way, CartHits::Aside * FMath::Clamp(P1.Y / Y, -1.0, 1.0), 0.0)).GetSafeNormal(), Now)) { continue; }
 		if (!bIn) { continue; }
@@ -179,15 +182,15 @@ FVector AHabersham4DGameMode::CartExit(const AHabershamCartPawn* C, const FVecto
 	const FTransform X(FRotator(0.0, C->Yaw, 0.0), C->GetActorLocation());
 	const double Side = AHabershamCartPawn::Width / 2.0 + 55.0, End = AHabershamCartPawn::Length / 2.0 + 50.0;
 	const TArray<AHabershamZombie*> All = AllZombies();
-	const FCollisionObjectQueryParams Built(ECC_WorldStatic);
+	const FCollisionQueryParams Q(TEXT("CartExit"), false, C);      // whatever stops a walker, planks too; the zombies are still air to it
 	FVector Best = Usual;
 	bool bRoom = false;
 	for (const FVector2D& O : { FVector2D(-20, -Side), FVector2D(70, -Side), FVector2D(-90, -Side), FVector2D(-20, Side), FVector2D(70, Side), FVector2D(-90, Side), FVector2D(-End, 0), FVector2D(End, 0) })
 	{
 		const FVector P = X.TransformPosition(FVector(O.X, O.Y, 0.0));
 		FHitResult H;
-		if (GetWorld()->SweepTestByObjectType(X.GetLocation() + FVector(0, 0, 105), P + FVector(0, 0, 105), FQuat::Identity, Built, FCollisionShape::MakeCapsule(27.0f, 55.0f))) { continue; }
-		if (!GetWorld()->LineTraceSingleByObjectType(H, P + FVector(0, 0, 100), P - FVector(0, 0, 150), Built)) { continue; }
+		if (GetWorld()->SweepTestByChannel(X.GetLocation() + FVector(0, 0, 105), P + FVector(0, 0, 105), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(27.0f, 55.0f), Q)) { continue; }
+		if (!GetWorld()->LineTraceSingleByChannel(H, P + FVector(0, 0, 100), P - FVector(0, 0, 150), ECC_Pawn, Q)) { continue; }
 		const FVector At = H.ImpactPoint + FVector(0, 0, 10);
 		const bool bTaken = All.ContainsByPredicate([&](const AHabershamZombie* Z) { return FMath::Abs(Z->Feet().Z - At.Z) < 150.0 && FVector::Dist2D(Z->Feet(), At) < 60.0; });
 		if (!bRoom || !bTaken) { Best = At; }
@@ -199,7 +202,7 @@ FVector AHabersham4DGameMode::CartExit(const AHabershamCartPawn* C, const FVecto
 		const FVector D = Z->Feet() - Best;
 		const double Far = D.Size2D();
 		if (FMath::Abs(D.Z) > 150.0 || Far >= CartHits::ClimbOut) { continue; }
-		// Away from you, and not into the cart.
+		// Away from you; one in your very place on past you, away from the cart.
 		const FVector Off = Far > 5.0 ? D.GetSafeNormal2D() : (Best - X.GetLocation()).GetSafeNormal2D();
 		FZombieBlow B;
 		B.From = Best;

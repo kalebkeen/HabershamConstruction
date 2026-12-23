@@ -563,7 +563,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 	if (!bZombies || !Arsenal || !Arsenal->IsLoaded()) { return; }
 	const AHabershamPlayerController* PC = Controller();
 	const bool bGoes = OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold && DeadFor < 0.0 && Game.Phase != ERound::Over;
-	if (OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold) { TickCharges(Dt); }
+	if ((OnFootForZombies() || DrivingForZombies()) && !bPlansOpen && !bNoteOpen && !Walker->bHold) { TickCharges(Dt); }
 	if (bGoes) { WalkOver(); }
 	PickupAimed = bGoes ? FindPickup() : -1;
 	TickBoards(Dt, bGoes);
