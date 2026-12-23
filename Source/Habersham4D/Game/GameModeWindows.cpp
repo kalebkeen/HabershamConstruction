@@ -90,7 +90,7 @@ void AHabersham4DGameMode::GiveSides(const TArray<AHabershamZombie*>& Alive)
 	}
 	Near.Sort([](const TPair<double, AHabershamZombie*>& A, const TPair<double, AHabershamZombie*>& B) { return A.Key < B.Key; });
 	TArray<double> Taken;
-	auto Free = [&Taken](double Yaw) { return !Taken.ContainsByPredicate([Yaw](double T) { return FMath::Abs(FMath::FindDeltaAngleDegrees(T, Yaw)) < 48.0; }); };
+	auto Free = [&Taken](double Yaw) { return !Taken.ContainsByPredicate([Yaw](double Other) { return FMath::Abs(FMath::FindDeltaAngleDegrees(Other, Yaw)) < 48.0; }); };
 	for (const auto& N : Near)
 	{
 		AHabershamZombie* Z = N.Value;

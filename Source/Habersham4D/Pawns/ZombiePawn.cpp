@@ -534,7 +534,7 @@ void AHabershamZombie::FindWay(float Dt)
 				S = Paths->Nearest(Prey.Feet + Prey.Going * FMath::Min(0.9, Off / (RunSpeed + Prey.Going.Size2D())));
 				if (S >= 0 && Paths->Straight(A, S) && Paths->Straight(S, Prey.Spot)) { Way = { Paths->SpotAt(S), Prey.Feet }; }
 			}
-			else if (Off > 260.0) { const int32 S = Beside(Prey.Feet, Side * FMath::Min(1.0, (Off - 200.0) / 350.0), -1); if (S >= 0) { Way = { Paths->SpotAt(S), Prey.Feet }; } }
+			else if (Off > 260.0) { S = Beside(Prey.Feet, Side * FMath::Min(1.0, (Off - 200.0) / 350.0), -1); if (S >= 0) { Way = { Paths->SpotAt(S), Prey.Feet }; } }
 		}
 		else if (A >= 0 && Paths->IsCurrent(*Field) && Field->Has(A))
 		{
@@ -613,20 +613,20 @@ void AHabershamZombie::AtWindow(int32 Index, int32 FromSide, float Dt, double Sp
 {
 	const FZombiePaths::FHatch& H = Paths->AllHatches()[Index];
 	const FVector Here = Feet(), To = H.Ends[FromSide] - Here;
-	const double Far = To.Size2D();
-	const bool bMine = Far < 160.0 && Paths->Hold(Index, this, GetWorld()->GetTimeSeconds());
+	const double Dist = To.Size2D();
+	const bool bMine = Dist < 160.0 && Paths->Hold(Index, this, GetWorld()->GetTimeSeconds());
 	const int32 In = InWindow(H.Id, Here);
 	StuckFor += Dt;
 	const bool bHeld = StuckFor > 0.8 && FVector::Dist2D(Here, StuckAt) < 20.0;
 	if (StuckFor > 0.8)
 	{
 		// It cannot get up to it.
-		StuckCount = bHeld && bMine && Far >= 75.0 ? StuckCount + 1 : 0;
+		StuckCount = bHeld && bMine && Dist >= 75.0 ? StuckCount + 1 : 0;
 		if (StuckCount > 3) { ++Unstuck; const FVector At = H.Ends[FromSide]; const float Had = Health; PlaceAt(At, Facing); Health = Had; Go(EMood::Chase); return; }
 		StuckAt = Here;
 		StuckFor = 0.0;
 	}
-	if (In >= 0 && (Far < 42.0 || (Far < 140.0 && bHeld)))
+	if (In >= 0 && (Dist < 42.0 || (Dist < 140.0 && bHeld)))
 	{
 		Door = In;
 		Blows = 0;
@@ -638,8 +638,8 @@ void AHabershamZombie::AtWindow(int32 Index, int32 FromSide, float Dt, double Sp
 		Go(EMood::Break);
 		return;
 	}
-	if (In < 0 && bMine && (Far < 42.0 || (Far < 75.0 && bHeld))) { StartClimb(H, FromSide); return; }
-	if (!bMine && Far < 130.0)
+	if (In < 0 && bMine && (Dist < 42.0 || (Dist < 75.0 && bHeld))) { StartClimb(H, FromSide); return; }
+	if (!bMine && Dist < 130.0)
 	{
 		Turn(H.Mid - Here, Dt, 160.0f);
 		MakeRoom();
@@ -656,10 +656,10 @@ void AHabershamZombie::StartClimb(const FZombiePaths::FHatch& H, int32 FromSide)
 	WindowIndex = Paths ? (int32)(&H - Paths->AllHatches().GetData()) : -1;
 	ClimbFrom = Feet();
 	ClimbEnd = H.Ends[1 - FromSide];
-	const FVector Across = H.Normal * (FromSide == 0 ? -1.0 : 1.0), Side(-Across.Y, Across.X, 0.0);
+	const FVector Across = H.Normal * (FromSide == 0 ? -1.0 : 1.0), Aside(-Across.Y, Across.X, 0.0);
 	// Through the opening where it stands, but not through the jamb.
-	const double Off = FVector::DotProduct(ClimbFrom - H.Mid, Side), Room = FMath::Max(0.0, H.Half - 32.0);
-	Sill = H.Mid + Side * FMath::Clamp(Off, -Room, Room);
+	const double Off = FVector::DotProduct(ClimbFrom - H.Mid, Aside), Room = FMath::Max(0.0, H.Half - 32.0);
+	Sill = H.Mid + Aside * FMath::Clamp(Off, -Room, Room);
 	ClimbFor = Moves == Crawler ? 2.9 : bRuns ? 1.45 : 2.1;
 	Way.Reset();
 	bAsked = false;
@@ -678,17 +678,19 @@ void AHabershamZombie::StartClimb(const FZombiePaths::FHatch& H, int32 FromSide)
 namespace
 {
 	/** Values at moments, smoothly from one to the next. */
-	template <class T, int32 N>
-	T KeyAt(const TPair<double, T> (&Keys)[N], double At)
+	template <class T>
+	struct TMoment { double Key; T Value; };
+	using FKeyV = TMoment<FVector>;
+	using FKeyD = TMoment<double>;
+	template <class T, size_t N>
+	T KeyAt(const TMoment<T> (&Keys)[N], double At)
 	{
-		for (int32 K = 1; K < N; ++K)
+		for (size_t K = 1; K < N; ++K)
 		{
 			if (At < Keys[K].Key) { return FMath::Lerp(Keys[K - 1].Value, Keys[K].Value, FMath::SmoothStep(0.0, 1.0, (At - Keys[K - 1].Key) / (Keys[K].Key - Keys[K - 1].Key))); }
 		}
 		return Keys[N - 1].Value;
 	}
-	using FKeyV = TPair<double, FVector>;
-	using FKeyD = TPair<double, double>;
 
 	/** One leg over the sill, the body bent low with its hands on it, the other leg after. bOther: the other leg first. */
 	TSharedRef<const TArray<FBoneBend>, ESPMode::ThreadSafe> Climbing(double At, bool bOther)
