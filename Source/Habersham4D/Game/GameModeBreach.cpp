@@ -56,6 +56,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int3
 			if (GlassRecords[K] >= 0 && !Reg->IsVisibleRecord(GlassRecords[K])) { GlassRecords[K] = -1; ZombieGlass->UpdateInstanceTransform(K, FTransform(FQuat::Identity, FVector(0, 0, -60000.0), FVector(0.01)), true, false, true); }
 		}
 	}
+	for (const int32 I : B.Lost) { ZombiePaths.Opened(I); }
 	ZombiePaths.Touch(B.Box);
 	FieldWait = 0.0;
 	if (FMath::Abs(Hole.Normal.Z) < 0.5) { WallHoles.Add(Hole); }

@@ -10,6 +10,9 @@
 #include "Pawns/WalkPawn.h"
 #include "Game/HabershamPlayerController.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Dom/JsonObject.h"
 
 const TCHAR* AHabersham4DGameMode::CartHelp = TEXT("<help>Golf cart: W or Up for gas, S or Down to back up, A / D or Left / Right to steer, Space to brake.  V switches between the chase camera and the driver's seat.  E or Esc gets out.  [ and ] step a week; the cart stops at whatever is built that day.</>");
@@ -55,7 +58,13 @@ void AHabersham4DGameMode::BuildCarts()
 	}
 	if (StallLights.Num() == 0) { return; }
 	UMaterialInterface* Mat = nullptr;
-	UStaticMesh* Mesh = Reg->ModelMesh(TEXT("golf_cart"), Mat);
+	// The product model (Scripts/remakes), in real size with its own materials; -oldcart or a missing file: the drawn one.
+	UStaticMesh* Mesh = FParse::Param(FCommandLine::Get(), TEXT("oldcart")) ? nullptr
+		: LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Remakes/Mesh/SM_golf_cart.SM_golf_cart"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const bool bProduct = Mesh != nullptr;
+	UStaticMesh* Wheel = bProduct ? LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Remakes/Mesh/SM_golf_cart_wheel.SM_golf_cart_wheel")) : nullptr;
+	UStaticMesh* SteerWheel = bProduct ? LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Remakes/Mesh/SM_golf_cart_steer.SM_golf_cart_steer")) : nullptr;
+	if (!Mesh) { Mesh = Reg->ModelMesh(TEXT("golf_cart"), Mat); }
 	if (!Mesh)
 	{
 		UE_LOG(LogHabersham, Error, TEXT("No golf cart model (golf_cart_v2.glb in the fixtures folder): the carts are left out"));
@@ -104,10 +113,11 @@ void AHabersham4DGameMode::BuildCarts()
 			return HabershamCoords::ToUE(D.X, Reg->PavedTop(D.X, D.Z, Ground->HeightAt(D.X, D.Z)), D.Z).Z;
 		};
 		Ca->Setup(Mesh, Mat, HabershamCoords::ToUE(G), HabershamCoords::DirToUE(Nose).Rotation().Yaw);
+		if (Wheel && SteerWheel) { Ca->SetupWheels(Wheel, SteerWheel); }
 		Carts.Add(Ca);
 		CartLight.Add(I);
 	}
-	UE_LOG(LogHabersham, Log, TEXT("Golf carts: %d"), Carts.Num());
+	UE_LOG(LogHabersham, Log, TEXT("Golf carts: %d, %s model"), Carts.Num(), bProduct ? TEXT("product") : TEXT("drawn"));
 }
 
 void AHabersham4DGameMode::SettleCarts()
