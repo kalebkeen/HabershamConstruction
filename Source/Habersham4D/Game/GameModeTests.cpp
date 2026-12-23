@@ -187,6 +187,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("bodycam")) { TestBodycam(); }
 	else if (TestName == TEXT("zombies") || TestName == TEXT("zombiedoors")) { TestZombies(); }
 	else if (TestName == TEXT("weapons")) { TestWeapons(); }
+	else if (TestName == TEXT("shapes")) { TestShapes(); }
 	else if (TestName == TEXT("rounds")) { TestRounds(); }
 	else if (TestName == TEXT("crowd")) { TestCrowd(); }
 	else if (TestName == TEXT("breach")) { TestBreach(); }

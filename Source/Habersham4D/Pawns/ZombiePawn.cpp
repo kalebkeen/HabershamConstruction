@@ -1210,6 +1210,7 @@ void AHabershamZombie::Think(float Dt)
 void AHabershamZombie::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	Shapes.Update(GetMesh());
 	Hear(DeltaSeconds);
 	if (bPosed) { return; }
 	if (Mood != EMood::Dead) { Look(DeltaSeconds); }

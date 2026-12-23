@@ -640,6 +640,7 @@ private:
 	void PoseZombie(const TSharedPtr<FJsonObject>& Shot);
 	void TestBodycam();
 	void TestZombies();
+	void TestShapes();
 
 	// the rounds (GameModeRounds.cpp)
 	UPROPERTY()

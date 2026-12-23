@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Pawns/ZombieShapes.h"
 #include "Sim/ZombiePaths.h"
 #include "ZombiePawn.generated.h"
 
@@ -176,6 +177,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<USoundAttenuation> Far;
 	UHabershamSequenceAnim* Anim() const;
+	FZombieShapes Shapes;                   // belly and trousers put right in the poses that need it
 	UAnimSequence* Load(const TCHAR* Path);
 	USoundBase* LoadSound(const TCHAR* Path);
 	UAnimSequence* IdleSeq = nullptr;
