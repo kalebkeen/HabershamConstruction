@@ -6,6 +6,7 @@
 #include "Sim/FourD.h"
 #include "Sim/ZombiePaths.h"
 #include "View/ElementsActor.h"
+#include "Game/MoveState.h"
 #include "Async/Future.h"
 #include "Habersham4DGameMode.generated.h"
 
@@ -360,6 +361,11 @@ public:
 	FString ChargeText() const;
 	bool IsScoped() const;
 
+	/** Moving things (GameModeMove.cpp): G, outside zombie mode. */
+	bool IsMoving() const { return Mv.bOn; }
+	void SetMoving(bool bOn);
+	int32 NumMoved() const { return Mv.Moved.Num() + Mv.Rerun.Num(); }
+
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
 	int32 MirrorActive = -1;
 	bool bMirrors = true;                 // -nomirrors turns them off
@@ -394,6 +400,47 @@ private:
 	float NightStops = 2.0f;        // how far the eye adapts outdoors at night (-nightstops=)
 	bool bLightDirty = false;
 
+	// moving things (GameModeMove.cpp, GameModeMoveWalls.cpp)
+	FHabershamMoves Mv;
+	UPROPERTY()
+	TObjectPtr<class ULineBatchComponent> MoveLines;
+	static const TCHAR* MoveHelp;
+	void BuildMoves();
+	bool MoveKeys(AHabershamPlayerController* PC);
+	void TickMoves(float DeltaSeconds);
+	void PickUp(const FHabershamMoves::FPick& Pick);
+	void PutDown(const FString& What = FString());
+	void CancelMove();
+	void FollowAim();
+	void ShowMove(bool bForce = false);
+	void NudgeMove(const FVector& By);
+	void AddBend(const FHabershamMoves::FPick& Pick);
+	void UndoMove(bool bRedo);
+	void ResetMove(const FHabershamMoves::FPick& Pick);
+	void ResetAllMoves(bool bRemember = true);
+	void Remember(const FHabershamMoves::FState& Before, const FString& What);
+	void SetLayout(const FHabershamMoves::FState& To);
+	void AfterMove();
+	void DrawMove();
+	FString MoveLine() const;
+	FString LayoutPath() const;
+	bool SaveLayout();
+	void LoadLayout();
+	FHabershamPlace ThingAt(int32 I) const;
+	FHabershamPlace ThingHome(int32 I) const;
+	void PlaceThing(int32 I, const FHabershamPlace& To);
+	bool CanMove(int32 I) const;
+	FHabershamMoves::FPick PickFor(const FHabershamHit& Hit, bool bWhole);
+	void WallOf(int32 Framing, FHabershamMoves::FPick& Out) const;
+	int32 FramingBehind(int32 Piece, const FVector& At) const;
+	void CarryWith(FHabershamMoves::FPick& Pick);
+	void FindJoints();
+	/** How many separate pieces the pipes, wires and ducts of these records make: more than before means a run came apart. */
+	int32 RunIslands(const TArray<int32>& Runs);
+	void PoseMoves(const TSharedPtr<FJsonObject>& Shot);
+	void TestMoves();
+	TArray<FHabershamPlace> TestPlaces;
+
 	// doors (GameModeDoors.cpp)
 	struct FDoor
 	{
@@ -411,7 +458,7 @@ private:
 		double Target = 1.0;
 		FBox Opening = FBox(ForceInit);
 	};
-	TArray<FDoor> Doors;
+	TArray<FDoor> Doors, DoorHome;      // DoorHome: where the plans have them (moving things)
 	int32 DoorsFixed = 0;
 	int32 DoorAimed = -1;
 	bool bDoorCollisionDirty = true;
@@ -436,7 +483,7 @@ private:
 	};
 	struct FFixture { int32 Record = -1; int32 Type = 0; FVector At = FVector::ZeroVector; FVector Aim = FVector::ZeroVector; bool bOutside = false; };
 	TArray<FLightType> LightTypes;
-	TArray<FFixture> Fixtures;
+	TArray<FFixture> Fixtures, LampHome;
 	TArray<FVector> PlanFc;            // ES1.2: x, z (data frame), footcandles
 	int32 FansNoLight = 0;
 	int32 MaxRoomLights = 20;          // lamps lit at once (-maxlights=); 40 and 8 shadows took 22 ms more at 4K
@@ -554,7 +601,7 @@ private:
 
 	// cameras (GameModeCameras.cpp)
 	struct FCam { int32 Record = -1; FVector At = FVector::ZeroVector; FVector Aim = FVector::ZeroVector; FString Building; };
-	TArray<FCam> Cams;
+	TArray<FCam> Cams, CamHome;
 	UPROPERTY()
 	TObjectPtr<class ACameraActor> CamActor;
 	UPROPERTY()

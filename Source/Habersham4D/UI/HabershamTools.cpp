@@ -488,6 +488,11 @@ TSharedRef<SWidget> SHabershamTools::Toolbar()
 			[ Button([]() { return FString(TEXT("Quantities (L)")); }, [W]() { if (W.IsValid()) { W->ToggleTakeoff(); } }, nullptr, [W]() { return W.IsValid() && W->bTakeoffOpen; }) ]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0)
 			[
+				SNew(SBox).Visibility_Lambda([W]() { return W.IsValid() && !W->bZombies && W->Driving < 0 ? EVisibility::Visible : EVisibility::Collapsed; })
+				[ Button([]() { return FString(TEXT("Move things (G)")); }, [W]() { if (W.IsValid()) { W->SetMoving(!W->IsMoving()); } }, nullptr, [W]() { return W.IsValid() && W->IsMoving(); }) ]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0)
+			[
 				SNew(SBox).Visibility_Lambda([W]() { return W.IsValid() && W->NumCameras() > 0 ? EVisibility::Visible : EVisibility::Collapsed; })
 				[ Button([]() { return FString(TEXT("Security cameras (Z)")); }, [W]() { if (W.IsValid()) { W->NextCamera(); } }, nullptr, [W]() { return W.IsValid() && W->CamViewing >= 0; }) ]
 			]

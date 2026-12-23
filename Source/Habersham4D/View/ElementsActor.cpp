@@ -668,6 +668,13 @@ void AHabershamElements::SetState(int32 I, bool bShow, const FLinearColor& InCol
 		(*M)->SetVisibility(bShow);
 		return;
 	}
+	if (NewRuns.Contains(I))      // rerouted: drawn from its pieces
+	{
+		VisibleNow[I] = bShow ? 1 : 0;
+		if (bShow) { ColorNow[I] = C; }
+		DrawRun(I);
+		return;
+	}
 	ShowRemake(I, bShow, bShow ? C : ColorNow[I]);
 	if (BatchOf[I] < 0)
 	{
@@ -728,6 +735,7 @@ void AHabershamElements::SetPose(int32 I, const FVector& Center, double RotDeg, 
 
 void AHabershamElements::Flush()
 {
+	FlushRuns();
 	for (int32 P = 0; P < RemakePools.Num(); ++P)
 	{
 		if (RemakeDirty[P]) { RemakeDirty[P] = 0; RemakePools[P]->MarkRenderStateDirty(); }

@@ -75,6 +75,7 @@ bool AHabersham4DGameMode::OnFootForZombies() const
 void AHabersham4DGameMode::SetZombieMode(bool bOn)
 {
 	if (bOn == bZombies || !bReady) { return; }
+	if (bOn) { SetMoving(false); }      // what is held goes back; G sets charges from here on
 	if (!bOn)
 	{
 		StopRounds();

@@ -1,0 +1,369 @@
+// -test=move: picking up and moving one thing with the keys, a wall with what is in it, pipes that stay joined, undo,
+// the saved layout, the timeline, walking into a moved wall, and G in and out of zombie mode.
+#include "Game/Habersham4DGameMode.h"
+#include "Habersham4D.h"
+#include "Data/HabershamCoords.h"
+#include "View/ElementsActor.h"
+#include "Pawns/WalkPawn.h"
+#include "Game/HabershamPlayerController.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+	using EHow = FHabershamMoves::EHow;
+	double AngleTo(const FVector& D) { return FMath::RadiansToDegrees(FMath::Atan2(-D.X, -D.Z)); }
+}
+
+void AHabersham4DGameMode::TestMoves()
+{
+	auto AimAt = [this](const FVector& P, const FVector& From)
+	{
+		Walker->SetFeetPosition(From - FVector(0.0, AHabershamWalkPawn::Eye, 0.0));
+		const FVector D = (P - From).GetSafeNormal();
+		Walker->TurnTo(AngleTo(D), FMath::RadiansToDegrees(FMath::Asin(D.Y)));
+	};
+	auto Remember = [this]() { TestPlaces.Reset(); for (int32 I = 0; I < Reg->Num(); ++I) { TestPlaces.Add(ThingAt(I)); } };
+	auto Changed = [this]() { TArray<int32> L; for (int32 I = 0; I < Reg->Num(); ++I) { if (!ThingAt(I).Same(TestPlaces[I])) { L.Add(I); } } return L; };
+	auto First = [this](const TCHAR* Cat, const TCHAR* Building)
+	{
+		for (int32 I = 0; I < Reg->Num(); ++I) { if (Mv.Cat[I] == Cat && Reg->BuildingNames[Reg->BuildingId[I]] == Building && Reg->IsVisibleRecord(I)) { return I; } }
+		return -1;
+	};
+	auto Of = [this](int32 I) { FHabershamHit H; H.Record = I; H.At = ThingAt(I).Center; return H; };
+	/** Moves something as the keys would, without them. */
+	auto Move = [this](const FHabershamMoves::FPick& P, const FVector& By, double Turn) { PickUp(P); Mv.bFollow = false; Mv.Shift = By; Mv.TurnBy = Turn; ShowMove(true); PutDown(); };
+	static int32 Mirror = -1, Wall = -1;
+	static FVector Start, By, Spot;
+	static FHabershamMoves::FPick P;
+	const FVector Up(0, 1, 0);
+	switch (TestStep++)
+	{
+	case 0:
+		IFileManager::Get().Delete(*LayoutPath(), false, true, true);
+		LoadLayout();
+		T = T1;
+		bDirty = true;
+		TestWait = 10;
+		break;
+	case 1:
+	{
+		Check(FString(FreeHelp).Contains(TEXT("G moves things")) && FString(WalkHelp).Contains(TEXT("G moves things")), TEXT("the help says G moves things"));
+		Check(FString(ZombieHelp).Contains(TEXT("G sets a charge")) && !FString(ZombieHelp).Contains(TEXT("G moves")), TEXT("in zombie mode it says G sets a charge"));
+		Mirror = First(TEXT("mirrors"), TEXT("8"));
+		Check(Mirror >= 0, TEXT("there is a mirror"));
+		if (Mirror < 0) { EndTest(false); return; }
+		const double R = FMath::DegreesToRadians(Reg->RotOf(Mirror));
+		Start = Reg->CenterOf(Mirror);
+		AimAt(Start, Start + FVector(FMath::Sin(R), 0.0, FMath::Cos(R)) * 1.2);
+		TestTap(EKeys::G);
+		TestWait = 5;
+		break;
+	}
+	case 2:
+		Check(Mv.bOn && InfoText == MoveHelp, TEXT("G turns moving on, with its help"));
+		Check(Mv.Aim.Record == Mirror && Mv.Aim.How == EHow::Hung, FString::Printf(TEXT("the mirror is what is aimed at (%s): %s"), Mv.Aim.IsValid() ? *Mv.Cat[Mv.Aim.Record].ToString() : TEXT("nothing"), *DoorHint.Replace(TEXT("\n"), TEXT(" / "))));
+		Remember();
+		TestTap(EKeys::LeftMouseButton);
+		TestWait = 4;
+		break;
+	case 3:
+		Check(Mv.bHeld, TEXT("a click picks it up"));
+		Check(Changed().Num() == 0, TEXT("and it stays put until the aim moves"));
+		TestTap(EKeys::Right);
+		TestWait = 4;
+		break;
+	case 4: TestTap(EKeys::Right); TestWait = 4; break;
+	case 5: TestTap(EKeys::PageUp); TestWait = 4; break;
+	case 6:
+	{
+		const FVector D = Reg->CenterOf(Mirror) - Start;
+		Check(FMath::Abs(D.Y - 0.0762) < 1e-4 && FMath::Abs(FMath::Sqrt(D.X * D.X + D.Z * D.Z) - 0.1524) < 1e-4, FString::Printf(TEXT("arrow keys move it 6 in. along and Page Up 3 in. up (%.4f, %.4f, %.4f)"), D.X, D.Y, D.Z));
+		TestTap(EKeys::Escape);
+		TestWait = 4;
+		break;
+	}
+	case 7:
+		Check(!Mv.bHeld && Mv.bOn && Changed().Num() == 0 && NumMoved() == 0, TEXT("Esc puts it back, still in the mode"));
+		TestTap(EKeys::LeftMouseButton);
+		TestWait = 4;
+		break;
+	case 8:
+		Walker->TurnTo(FMath::RadiansToDegrees(Walker->Yaw) - 10.0, FMath::RadiansToDegrees(Walker->Pitch));
+		TestWait = 4;
+		break;
+	case 9: TestTap(EKeys::LeftMouseButton); TestWait = 4; break;
+	case 10:
+	{
+		const TArray<int32> L = Changed();
+		const double R = FMath::DegreesToRadians(TestPlaces[Mirror].Rot);
+		const FVector D = Reg->CenterOf(Mirror) - Start;
+		Check(!Mv.bHeld && L.Num() == 1 && L[0] == Mirror, FString::Printf(TEXT("following the aim and put down: %d of %d records moved"), L.Num(), Reg->Num()));
+		Check(D.Size() > 0.07 && FMath::Abs(D.X * FMath::Sin(R) + D.Z * FMath::Cos(R)) < 0.004, FString::Printf(TEXT("it slid %.3f m along its wall, %.4f m off it"), D.Size(), D.X * FMath::Sin(R) + D.Z * FMath::Cos(R)));
+		const FVector N(FMath::Sin(R), 0.0, FMath::Cos(R));
+		Check(Reg->Pick(Reg->CenterOf(Mirror) + N, -N, 3.0) == Mirror, TEXT("I inspects it where it is now"));
+		By = Reg->CenterOf(Mirror);
+		TestKey(EKeys::LeftControl, true);
+		TestTap(EKeys::Z);
+		TestWait = 4;
+		break;
+	}
+	case 11:
+		Check(Changed().Num() == 0 && NumMoved() == 0 && CamViewing < 0, TEXT("Ctrl+Z undoes it (and Z does not open the cameras)"));
+		TestTap(EKeys::Y);
+		TestWait = 4;
+		break;
+	case 12:
+		TestKey(EKeys::LeftControl, false);
+		Check(Reg->CenterOf(Mirror).Equals(By, 1e-6) && Changed().Num() == 1, TEXT("Ctrl+Y does it again"));
+		ResetMove(PickFor(Of(Mirror), true));
+		Check(Changed().Num() == 0, TEXT("one thing put back where the plans have it"));
+		{
+			// A lamp takes its light along.
+			int32 Can = -1;
+			for (const FFixture& F : Fixtures) { if (Mv.Cat[F.Record] == "electrical_devices" && Reg->SizeOf(F.Record).Y < 0.03) { Can = F.Record; break; } }
+			const FHabershamMoves::FPick C = PickFor(Of(Can), true);
+			const int32 K = Mv.LampsOf[Can][0];
+			const FVector Was = Fixtures[K].At, D(0.3048, 0.0, 0.1524);
+			PickUp(C);
+			TArray<int32> Runs;
+			Mv.Before.Runs.GenerateKeyArray(Runs);
+			const int32 Joined = Mv.Pulls.Num(), Islands = RunIslands(Runs);
+			Mv.bFollow = false;
+			Mv.Shift = D;
+			ShowMove(true);
+			PutDown();
+			Check(C.How == EHow::Ceiling && (Fixtures[K].At - Was).Equals(D, 1e-6), TEXT("a ceiling light takes its light along"));
+			Check(Joined > 0 && RunIslands(Runs) == Islands, FString::Printf(TEXT("and stays on its wire: %d ends pulled, %d pieces before and %d after"), Joined, Islands, RunIslands(Runs)));
+			UndoMove(false);
+		}
+		break;
+	case 13:
+	{
+		// The wall with the most different things in it, on a floor of a turned building.
+		Remember();
+		double Best = -1.0;
+		TSet<int32> Seen;
+		for (int32 I = 0; I < Reg->Num(); ++I)
+		{
+			if (Mv.Cat[I] != "wall_framing" || Seen.Contains(I) || Reg->BuildingNames[Reg->BuildingId[I]] != TEXT("8") || Reg->LevelNames[Reg->LevelId[I]] != TEXT("L2")) { continue; }
+			const FHabershamMoves::FPick W = PickFor(Of(I), true);
+			Seen.Append(W.Own);
+			TSet<FName> Kinds;
+			for (const int32 J : W.Carried) { Kinds.Add(Mv.Cat[J]); }
+			TSet<FName> Pipes;
+			for (const auto& R : W.Segs) { Pipes.Add(Mv.Cat[R.Key]); }
+			const double Score = Kinds.Num() + 3.0 * Pipes.Num() + (W.HalfU < 4.0 ? 2.0 : 0.0);
+			if (Score > Best) { Best = Score; Wall = I; P = W; }
+		}
+		TMap<FName, int32> Count;
+		for (const int32 J : P.Carried) { Count.FindOrAdd(Mv.Cat[J])++; }
+		FString Line;
+		for (const auto& C : Count) { Line += FString::Printf(TEXT(" %s %d,"), *C.Key.ToString(), C.Value); }
+		for (const auto& R : P.Segs) { Line += FString::Printf(TEXT(" %s %d pieces,"), *Mv.Cat[R.Key].ToString(), R.Value.Num()); }
+		UE_LOG(LogHabersham, Display, TEXT("  %s %s at %s, across %s: framing %d,%s"), *Reg->Records[Wall]->GetStringField(TEXT("id")), *P.Name, *P.Pivot.ToString(), *P.N.ToString(), P.Own.Num(), *Line);
+		Check(Count.Contains("drywall") && Count.Contains("electrical_trim") && Count.Contains("door_frames") && Count.Contains("interior_doors") && P.NumSegs() > 0, TEXT("a wall has its drywall, outlets, a door and the wires or pipes in it"));
+		By = P.N * 0.6096;
+		PickUp(P);
+		TArray<int32> Runs;
+		Mv.Before.Runs.GenerateKeyArray(Runs);
+		const int32 Islands = RunIslands(Runs), Ends = Mv.Pulls.Num() + Mv.Tees.Num();
+		Mv.bFollow = false;
+		Mv.Shift = By;
+		const double Clock = FPlatformTime::Seconds();
+		ShowMove(true);
+		const double Ms = (FPlatformTime::Seconds() - Clock) * 1000.0;
+		PutDown();
+		const TSet<int32> Now(Changed());
+		int32 Right = 0;
+		for (const TArray<int32>* L : { &P.Own, &P.Carried }) { for (const int32 J : *L) { Right += (ThingAt(J).Center - TestPlaces[J].Center).Equals(By, 1e-6) ? 1 : 0; } }
+		Check(Right == P.Own.Num() + P.Carried.Num() && Now.Num() == Right, FString::Printf(TEXT("all %d of them moved 2 ft together and nothing else did (%d)"), Right, Now.Num()));
+		Check(Ends > 0 && RunIslands(Runs) == Islands, FString::Printf(TEXT("%d places where its runs go on outside it are still joined: %d pieces before, %d after (%.1f ms a step)"), Ends, Islands, RunIslands(Runs), Ms));
+		TestStep = 14;
+		break;
+	}
+	case 14:
+	{
+		// Its door still opens, in the new place.
+		int32 Leaf = -1;
+		for (const int32 J : P.Carried) { if (Mv.DoorOf.Contains(J)) { Leaf = Mv.DoorOf[J]; } }
+		Check(Leaf >= 0, TEXT("its door can open and close"));
+		if (Leaf >= 0)
+		{
+			const double WasOpen = Doors[Leaf].Open;
+			Doors[Leaf].Open = 0.0;
+			PoseDoor(Doors[Leaf]);
+			const FVector C = Reg->CenterOf(Doors[Leaf].Record);
+			Doors[Leaf].Open = WasOpen;
+			PoseDoor(Doors[Leaf]);
+			Check(C.Equals(DoorHome[Leaf].ClosedAt + By, 1e-4), TEXT("closed, it stands in the moved frame"));
+		}
+		// The timeline.
+		T = T0;
+		bDirty = true;
+		TestWait = 4;
+		break;
+	}
+	case 15:
+	{
+		int32 Shown = 0;
+		for (const int32 J : P.Own) { Shown += Reg->IsVisibleRecord(J) ? 1 : 0; }
+		Check(Shown == 0, TEXT("on the first day the moved wall is not built"));
+		T = T1;
+		bDirty = true;
+		TestWait = 4;
+		break;
+	}
+	case 16:
+	{
+		int32 Shown = 0;
+		for (const int32 J : P.Own) { Shown += Reg->IsVisibleRecord(J) && (ThingAt(J).Center - TestPlaces[J].Center).Equals(By, 1e-6) ? 1 : 0; }
+		Check(Shown == P.Own.Num(), TEXT("on the last day it is, where it was moved to"));
+		// Saved, forgotten, read again.
+		const int32 Things = Mv.Moved.Num(), Runs = Mv.Rerun.Num();
+		TArray<FHabershamPlace> Then;
+		for (int32 I = 0; I < Reg->Num(); ++I) { Then.Add(ThingAt(I)); }
+		TMap<int32, TArray<FHabershamSeg>> Segs;
+		for (const int32 I : Mv.Rerun) { Segs.Add(I, TArray<FHabershamSeg>(Reg->RunNow(I))); }
+		ResetAllMoves(false);
+		Check(NumMoved() == 0 && Changed().Num() == 0, TEXT("everything can be put back"));
+		LoadLayout();
+		int32 Off = 0;
+		for (int32 I = 0; I < Reg->Num(); ++I) { Off += ThingAt(I).Same(Then[I]) ? 0 : 1; }
+		for (const auto& S : Segs)
+		{
+			const TArray<FHabershamSeg>& Now = Reg->RunNow(S.Key);
+			if (Now.Num() != S.Value.Num()) { ++Off; continue; }
+			for (int32 K = 0; K < Now.Num(); ++K) { Off += Now[K].Same(S.Value[K]) ? 0 : 1; }
+		}
+		Check(Things > 0 && Runs > 0 && Mv.Moved.Num() == Things && Mv.Rerun.Num() == Runs && Off == 0, FString::Printf(TEXT("the layout file brings it all back: %d things and %d runs, %d wrong"), Things, Runs, Off));
+		// Walking: the wall is where it was moved to and no longer where it was.
+		BuildCollision();
+		auto Hits = [&](const FVector& At)
+		{
+			int32 N = 0;
+			for (const int32 J : P.Own)
+			{
+				FHitResult H;
+				const FVector C = TestPlaces[J].Center + At, D = P.N * (P.HalfN + 0.15);
+				N += GetWorld()->LineTraceSingleByChannel(H, HabershamCoords::ToUE(C - D), HabershamCoords::ToUE(C + D), ECC_Visibility) ? 1 : 0;
+			}
+			return N;
+		};
+		const int32 There = Hits(By), Here2 = Hits(FVector::ZeroVector);
+		Check(There == P.Own.Num() && Here2 < P.Own.Num() / 2 + 1, FString::Printf(TEXT("you bump into it there (%d of %d) and not here (%d)"), There, P.Own.Num(), Here2));
+		// Turned a quarter and back again.
+		Move(PickFor(Of(Wall), true), FVector::ZeroVector, 90.0);
+		Check(FMath::Abs(FMath::FindDeltaAngleDegrees(TestPlaces[Wall].Rot, Reg->RotOf(Wall)) - 90.0) < 1e-3, TEXT("R turns the wall 90 degrees"));
+		UndoMove(false);
+		ResetAllMoves();
+		Check(NumMoved() == 0 && Changed().Num() == 0, TEXT("and all of it goes back"));
+		break;
+	}
+	case 17:
+	{
+		// Each kind of run: two bends, the part between them moved, and nothing comes apart.
+		for (const TCHAR* Cat : { TEXT("plumbing_rough"), TEXT("hvac_rough"), TEXT("electrical_rough"), TEXT("sprinkler_piping"), TEXT("under_slab_plumbing") })
+		{
+			int32 I = -1, Seg = -1;
+			double Long = 0.0;
+			for (int32 J = 0; J < Reg->Num(); ++J)
+			{
+				if (Mv.Cat[J] != Cat || Reg->BuildingNames[Reg->BuildingId[J]] != TEXT("8")) { continue; }
+				const TArray<FHabershamSeg>& Segs = Reg->RunNow(J);
+				for (int32 K = 0; K < Segs.Num(); ++K) { const double L = FVector::Dist(Segs[K].P, Segs[K].Q); if (Segs[K].Kind != 2 && L > Long && FMath::Abs(Segs[K].P.Y - Segs[K].Q.Y) < 0.1 * L) { Long = L; I = J; Seg = K; } }
+			}
+			if (I < 0) { Check(false, FString::Printf(TEXT("%s: no level piece"), Cat)); continue; }
+			const int32 Before = RunIslands({ I });
+			FHabershamHit H;
+			H.Record = I;
+			H.Seg = Seg;
+			const FHabershamSeg S = Reg->RunNow(I)[Seg];
+			H.At = FMath::Lerp(S.P, S.Q, 0.66);
+			AddBend(PickFor(H, true));
+			H.At = FMath::Lerp(S.P, S.Q, 0.33);
+			AddBend(PickFor(H, true));
+			H.Seg = Reg->RunNow(I).Num() - 1;      // the middle
+			H.At = (S.P + S.Q) * 0.5;
+			const FHabershamMoves::FPick M = PickFor(H, true);
+			Move(M, M.N * 0.3048 + Up * -0.1524, 0.0);
+			const FHabershamSeg Now = Reg->RunNow(I)[H.Seg];
+			const int32 After = RunIslands({ I });
+			Check(((Now.P + Now.Q) * 0.5 - H.At).Equals(M.N * 0.3048 + Up * -0.1524, 1e-3) && After <= Before && Mv.Pulls.Num() >= 2,
+				FString::Printf(TEXT("%s, %.1f m: the middle third moved, %d ends pulled along, %d pieces before and %d after"), Cat, Long, Mv.Pulls.Num(), Before, After));
+			for (int32 K = 0; K < 3; ++K) { UndoMove(false); }
+			Check(!Reg->IsRunChanged(I), FString::Printf(TEXT("%s: undone"), Cat));
+		}
+		SetMoving(false);
+		// On foot in front of the mirror, holding it, when zombie mode starts.
+		const double R = FMath::DegreesToRadians(Reg->RotOf(Mirror));
+		Spot = Reg->CenterOf(Mirror) + FVector(FMath::Sin(R), 0.0, FMath::Cos(R)) * 1.0;
+		Walker->SetFeetPosition(FVector(Spot.X, Reg->CenterOf(Mirror).Y - 1.4, Spot.Z));
+		Walker->SetFlying(false);
+		TestWait = 30;
+		break;
+	}
+	case 18:
+		AimAt(Reg->CenterOf(Mirror), Walker->EyePosition());
+		TestTap(EKeys::G);
+		TestWait = 5;
+		break;
+	case 19:
+		Check(Mv.bOn && !Walker->bFlying && Mv.Aim.Record == Mirror, TEXT("G works on foot too"));
+		TestTap(EKeys::LeftMouseButton);
+		TestWait = 4;
+		break;
+	case 20: TestTap(EKeys::Right); TestWait = 4; break;
+	case 21:
+	{
+		const bool bAway = Mv.bHeld && Changed().Num() == 1;
+		SetZombieMode(true);
+		Check(bAway && !Mv.bOn && !Mv.bHeld && Changed().Num() == 0 && NumMoved() == 0 && !Walker->bEscTaken && !Walker->bArrowsTaken, TEXT("starting zombie mode puts back what is held and ends moving"));
+		TestWait = 60;
+		break;
+	}
+	case 22:
+		Check(bZombies && Laid.Num() == 0 && InfoText != MoveHelp, TEXT("zombie mode is on"));
+		TestTap(EKeys::G);
+		TestWait = 6;
+		break;
+	case 23:
+		Check(Laid.Num() == 1 && !Mv.bOn, FString::Printf(TEXT("there G sets a charge (%d) and moves nothing"), Laid.Num()));
+		SetZombieMode(false);
+		TestWait = 10;
+		break;
+	case 24:
+		Check(Changed().Num() == 0, TEXT("zombie mode off: everything is where it was"));
+		TestTap(EKeys::G);
+		TestWait = 5;
+		break;
+	case 25:
+	{
+		Check(Mv.bOn && Laid.Num() == 0, TEXT("and G moves things again"));
+		SetMoving(false);
+		// Zombie mode with a moved layout: the holes and the mending use the new places.
+		const FHabershamMoves::FPick W = PickFor(Of(Wall), true);
+		Move(W, W.N * 0.6096, 0.0);
+		SetZombieMode(true);
+		TestWait = 60;
+		break;
+	}
+	case 26:
+	{
+		FHabershamHole H;
+		H.At = HabershamCoords::ToUE(Reg->CenterOf(Wall));
+		H.Normal = HabershamCoords::DirToUE(P.N);
+		const FHabershamBreak B = Reg->Break(H);
+		Check(B.Any(), FString::Printf(TEXT("a hole in the moved wall: %d studs, %d sheets"), B.Studs, B.Sheets));
+		SetZombieMode(false);
+		Check(!Reg->IsBroken() && FMath::Abs((Reg->CenterOf(Wall) - TestPlaces[Wall].Center).Size() - 0.6096) < 1e-6, TEXT("mended, it stands where it was moved to"));
+		ResetAllMoves();
+		IFileManager::Get().Delete(*LayoutPath(), false, true, true);
+		EndTest(TestFailures == 0);
+		break;
+	}
+	default:
+		break;
+	}
+}
