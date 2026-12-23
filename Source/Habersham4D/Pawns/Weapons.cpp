@@ -396,7 +396,7 @@ void UHabershamWeapons::DoWork(float Dt)
 		if (Work == EWork::One && bStop && WorkAt < 0.2f) { Begin(EWork::Close); }
 		else if (WorkAt >= Long)
 		{
-			const float Over = WorkAt - Long;
+			const float Past = WorkAt - Long;
 			switch (Work)
 			{
 			case EWork::Open: case EWork::One:
@@ -406,7 +406,7 @@ void UHabershamWeapons::DoWork(float Dt)
 			case EWork::Close: Begin(Now == Shotgun && bEmpty && Loaded[Now] > 0 ? EWork::Cycle : EWork::None); bEmpty = false; break;
 			default: bUnpumped[Now] = false; Begin(EWork::None); break;
 			}
-			WorkAt = Work == EWork::None ? 0.0f : FMath::Min(Over, 0.05f);
+			WorkAt = Work == EWork::None ? 0.0f : FMath::Min(Past, 0.05f);
 		}
 		if (Work == EWork::None && bShootNext) { bShootNext = false; Mixed = 1.0f; Fire(); }
 	}
