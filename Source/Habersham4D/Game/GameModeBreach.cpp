@@ -436,7 +436,20 @@ void AHabersham4DGameMode::TestBreach()
 		{
 			const double Heights[] = { 150.0, 95.0, 45.0 };
 			AimAt(FVector(Wall.X, Wall.Y, You.Z + Heights[Holes % 3]) + Side * (Holes >= 6 ? 0.0 : Holes >= 3 ? 24.0 : -24.0));
-			if (Waited == 0) { Before = Reg->NumParts(); }
+			static int32 Style = -1, Same = 0, Kinds = 0, Bites = 0;
+			static bool bBit = false;
+			static double Sways = 0.0;
+			if (Holes == 0 && Waited == 0) { Style = -1; Same = Kinds = Bites = 0; Sways = 0.0; }
+			if (Waited == 0) { Before = Reg->NumParts(); bBit = false; }
+			bBit |= Arsenal->IsStuck();
+			Sways = FMath::Max(Sways, (double)FMath::Max(FMath::Abs(Bodycam->Nudge.Yaw), FMath::Abs(Bodycam->Nudge.Pitch)));
+			if (Waited == 74)
+			{
+				Same += Arsenal->AxeSwing() == Style ? 1 : 0;
+				Style = Arsenal->AxeSwing();
+				Kinds |= 1 << Style;
+				Bites += bBit ? 1 : 0;
+			}
 			if (Waited == 2) { TestTap(EKeys::LeftMouseButton); }
 			if (++Waited < 75) { return; }
 			Waited = 0;
@@ -444,6 +457,8 @@ void AHabersham4DGameMode::TestBreach()
 			const double Through = Walk(You, Far);
 			if (Through < 0.0 || Through > 4.0) { return; }
 			Check(Holes <= 9, FString::Printf(TEXT("%d chops with the axe and you can walk through (%.1f m)"), Holes, Through));
+			Check(Same == 0 && FMath::CountBits((uint64)Kinds) >= 2, FString::Printf(TEXT("%d different swings, never the same twice in a row"), (int32)FMath::CountBits((uint64)Kinds)));
+			Check(Bites >= Holes - 1 && Sways > 2.0 && Sways < 10.0, FString::Printf(TEXT("the axe stuck in the wall %d of %d times; the view turned up to %.1f degrees with it"), Bites, Holes, Sways));
 		}
 		else { Check(false, TEXT("the axe opened no way through in ten chops")); }
 		Check(Reg->IsBroken() && Rubble && Rubble->NumLying() > 20, FString::Printf(TEXT("%d parts drawn in place of what was hit, %d pieces of rubble; %.1f ms for the last chop"), Reg->NumParts(), Rubble ? Rubble->NumLying() : 0, BreachMs));

@@ -32,6 +32,7 @@ namespace
 			Arms[0] = A->Arms[0];
 			Arms[1] = A->Arms[1];
 			Only = A->Only;
+			bFists = A->bFists;
 			Clock = A->Clock;
 			Weight = A->Fade > 0.0f ? FMath::SmoothStep(0.0f, 1.0f, 1.0f - A->FadeLeft / A->Fade) : 1.0f;
 		}
@@ -59,6 +60,7 @@ namespace
 			if (Folds.IsValid() && FoldWeight > 0.0f) { Bend(Output.Pose, Folds, FoldsFound, bFoldsFound, FoldWeight); }
 			if (HipsWeight > 0.0f) { Lower(Output.Pose); }
 			for (int32 K = 0; K < 2; ++K) { if (Arms[K].Weight > 0.0f) { Reach(Output.Pose, K); } }
+			if (bFists) { Fists(Output.Pose); }
 			return true;
 		}
 
@@ -83,6 +85,24 @@ namespace
 			if (!I.IsValid() || I.GetInt() == 0) { return; }
 			Pose[FCompactPoseBoneIndex(0)] = FTransform(FQuat::Identity, FVector::ZeroVector, FVector(0.001));
 			Pose[I] = FTransform::Identity.GetRelativeTransform(Whole(Pose, Pose.GetBoneContainer().GetParentBoneIndex(I)));
+		}
+
+		/** Every finger bent as the right hand's middle finger is, and the left thumb as the right: both hands round a handle. The two sides' bones are mirrored, so the same turn fits. */
+		void Fists(FCompactPose& Pose)
+		{
+			static const TCHAR* Fingers[] = { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky") };
+			auto Copy = [&](const FString& From, const FString& To)
+			{
+				const FCompactPoseBoneIndex A = Index(Pose, *From), B = Index(Pose, *To);
+				if (A.IsValid() && B.IsValid()) { Pose[B].SetRotation(Pose[A].GetRotation()); }
+			};
+			for (int32 K = 1; K <= 3; ++K)
+			{
+				Copy(FString::Printf(TEXT("middle_0%d_r"), K), FString::Printf(TEXT("index_0%d_r"), K));
+				for (const TCHAR* F : Fingers) { Copy(FString::Printf(TEXT("%s_0%d_r"), F, K), FString::Printf(TEXT("%s_0%d_l"), F, K)); }
+				Copy(FString::Printf(TEXT("thumb_0%d_r"), K), FString::Printf(TEXT("thumb_0%d_l"), K));
+			}
+			for (const TCHAR* F : Fingers) { Copy(FString::Printf(TEXT("%s_metacarpal_r"), F), FString::Printf(TEXT("%s_metacarpal_l"), F)); }
 		}
 
 		void Lower(FCompactPose& Pose)
@@ -118,7 +138,8 @@ namespace
 			const FVector Out = (Pole - Along * FVector::DotProduct(Pole, Along)).GetSafeNormal();
 			const FVector Joint = From + Along * X + Out * Y;
 			const FQuat UpTurn = FQuat::FindBetweenVectors(Was, Joint - From) * UpWas.GetRotation();
-			FQuat LowTurn = FQuat::FindBetweenVectors(UpTurn.RotateVector(Pose[Low].GetTranslation()), To - Joint) * (UpTurn * Pose[Low].GetRotation());
+			const FQuat LowStill = UpTurn * Pose[Low].GetRotation();
+			FQuat LowTurn = FQuat::FindBetweenVectors(LowStill.RotateVector(Pose[Hand].GetTranslation()), To - Joint) * LowStill;
 			// The forearm takes half of the hand's roll, so that the wrist is not wrung.
 			const FQuat Rest = LowTurn * Pose[Hand].GetRotation();
 			FQuat Swing, Roll;
@@ -173,6 +194,7 @@ namespace
 		float FoldWeight = 0.0f, HipsAt = 50.0f, HipsWeight = 0.0f;
 		FArmReach Arms[2];
 		FName Only;
+		bool bFists = false;
 		float BendWeight = 0.0f;
 		double Clock = 0.0;
 

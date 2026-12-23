@@ -24,7 +24,7 @@ namespace
 		{ TEXT("baseball bat"), TEXT("SM_baseball_bat_001"), nullptr, FVector::ZeroVector, 0.75f, FVector(0, 0, -8), FVector::ZeroVector, FVector::ZeroVector,
 			false, true, false, 0, 0, 0, 1, 40.0f, 1.5f, 0.75f, 0.0f, 0.0f, 0.0f, 210.0f, true, nullptr, nullptr },
 		{ TEXT("axe"), TEXT("SM_axe_001"), nullptr, FVector::ZeroVector, 0.65f, FVector(0, 0, 6), FVector::ZeroVector, FVector::ZeroVector,
-			false, true, false, 0, 0, 0, 1, 70.0f, 1.5f, 1.0f, 0.0f, 0.0f, 0.0f, 200.0f, true, nullptr, nullptr },
+			false, false, false, 0, 0, 0, 1, 70.0f, 1.5f, 1.0f, 0.0f, 0.0f, 0.0f, 200.0f, true, nullptr, nullptr },
 		{ TEXT("hockey stick"), TEXT("SM_hockey_stick_001"), nullptr, FVector::ZeroVector, 0.85f, FVector(0, 0, -8), FVector::ZeroVector, FVector::ZeroVector,
 			false, true, false, 0, 0, 0, 1, 34.0f, 1.5f, 0.7f, 0.0f, 0.0f, 0.0f, 235.0f, true, nullptr, nullptr },
 		{ TEXT("revolver"), TEXT("SM_pistol_001"), TEXT("SM_pistol_drum_001"), FVector(20.08, 0, 11.67), 0.52f, FVector(-1.5, 0, -1), FVector(10, 0, 20.5), FVector(51, 0, 15),
@@ -104,7 +104,7 @@ bool UHabershamWeapons::Load(UHabershamBodycam* InCam)
 	FireSeq = LoadIfThere<UAnimSequence>(Anims + TEXT("FP_Rifle_Fire"));
 	if (!HoldSeq) { return false; }
 	for (const TCHAR* N : { TEXT("SW_Revolver"), TEXT("SW_Shotgun"), TEXT("SW_Rifle"), TEXT("SW_Sniper"), TEXT("SW_Revolver2"), TEXT("SW_Shotgun2"), TEXT("SW_Rifle2"), TEXT("SW_Sniper2"), TEXT("SW_Dry"), TEXT("SW_ReloadOut"), TEXT("SW_ReloadIn"), TEXT("SW_Pump"),
-		TEXT("SW_Swing"), TEXT("SW_HitBody"), TEXT("SW_HitHard"), TEXT("SW_Take"), TEXT("SW_Fall"), TEXT("SW_Splinter"), TEXT("SW_Blast"), TEXT("SW_Beep") })
+		TEXT("SW_Swing"), TEXT("SW_HitBody"), TEXT("SW_HitHard"), TEXT("SW_Take"), TEXT("SW_Fall"), TEXT("SW_Splinter"), TEXT("SW_Blast"), TEXT("SW_Beep"), TEXT("SW_Heave"), TEXT("SW_Chop") })
 	{
 		if (USoundBase* S = LoadIfThere<USoundBase>(Ours + N)) { Sounds.Add(N, S); }
 	}
@@ -211,12 +211,19 @@ void UHabershamWeapons::Say(const TCHAR* Sound, float Volume, float Pitch)
 void UHabershamWeapons::Show(int32 Kind)
 {
 	Now = Kind;
+	if (Cam) { Cam->Nudge = FRotator::ZeroRotator; }
+	Style = Kind == Axe ? Style : -1;
+	Axe0 = AxeWas = AxeFrom = HabershamAxe::Ready();
+	SinceBit = -1.0f;
+	Drag = Knock = 0.0f;
+	bAgain = false;
 	Work = EWork::None;
 	WorkAt = CycleIn = Free = 0.0f;
 	bStop = bShootNext = false;
 	Mixed = 1.0f;
 	if (!bReady) { return; }
 	Act = HabershamGunWork::At(Now, EWork::None, 0.0f, false);
+	if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Cam->ArmsMesh()->GetAnimInstance())) { A->bFists = Now == Axe; }
 	if (Now == None) { if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Cam->ArmsMesh()->GetAnimInstance())) { A->Arms[0].Weight = A->Arms[1].Weight = 0.0f; } }
 	Bolt->SetVisibility(false);
 	Item->SetVisibility(false);
@@ -371,6 +378,7 @@ void UHabershamWeapons::Assemble()
 	FTransform G = InHand * Arms->GetSocketTransform(TEXT("hand_r"), RTS_Component);
 	if (Free > 0.0f) { FTransform B; B.Blend(G, InHold, FMath::SmoothStep(0.0f, 1.0f, Free)); G = B; }
 	Body->SetRelativeTransform(G);
+	if (Now == Axe) { HoldAxe(Arms->GetRelativeTransform()); return; }
 	if (!S.bGun) { if (UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Arms->GetAnimInstance())) { A->Arms[0].Weight = A->Arms[1].Weight = 0.0f; } return; }
 	Extra->SetRelativeTransform(Act.Part * FTransform(S.PartAt));
 	Bolt->SetRelativeTransform(Act.Bolt);
@@ -439,11 +447,13 @@ void UHabershamWeapons::Trigger(bool bPressed, bool bDown)
 		if (bPressed) { int32 Best = Knife; for (int32 K = 0; K < Num; ++K) { if (bHave[K] && (!Specs[K].bGun || Loaded[K] + Reserve[K] > 0)) { Best = K; } } Take(Best); }
 		return;
 	}
+	if (Now == Axe && bPressed && Swing >= 0.0f && Wait > 0.0f && Wait < 0.45f) { bAgain = true; }
 	if (Now == None || IsChanging() || Wait > 0.0f) { return; }
 	const FWeaponSpec& S = Specs[Now];
 	if (!(bPressed || (bDown && S.bAuto))) { return; }
 	if (!S.bGun)
 	{
+		if (Now == Axe) { SwingAxe(); return; }
 		if (Swing >= 0.0f) { return; }
 		Swing = 0.0f;
 		bLanded = false;
@@ -516,7 +526,7 @@ void UHabershamWeapons::PlaceArms()
 	}
 	FVector Move = FVector::ZeroVector;
 	FRotator Arc = FRotator::ZeroRotator;
-	if (Swing >= 0.0f)
+	if (Swing >= 0.0f && Now != Axe)
 	{
 		if (Now == Knife)
 		{
@@ -555,6 +565,13 @@ void UHabershamWeapons::Pose(int32 Kind, float AimAt, float Moment)
 	if (Kind != None && Specs[Kind].bGun) { Kicked = 0.0f; Flash->SetVisibility(Moment > 0.0f); }
 	else { Swing = Moment > 0.0f ? Moment : -1.0f; SwingSide = 1; }
 	Show(Kind);
+	if (Kind == Axe)       // for the axe: which swing (10 more: into a wall), and seconds into it
+	{
+		Style = (int32)AimAt % 10;
+		AimK = 0.0f;
+		const bool bIn = AimAt >= 10.0f && Moment >= HabershamAxe::BlowAt(Style);
+		Axe0 = AxeWas = Moment <= 0.0f ? HabershamAxe::Ready() : bIn ? HabershamAxe::Bitten(Style, Moment - HabershamAxe::BlowAt(Style)) : HabershamAxe::At(Style, Moment);
+	}
 	if (Kind != None && Specs[Kind].bGun) { Flash->SetVisibility(Moment > 0.0f); FlashLight->SetVisibility(Moment > 0.0f); }
 	Cam->AimFov = Kind != None && Specs[Kind].bGun ? FMath::Lerp(UHabershamBodycam::StillFov, (double)Specs[Kind].AimFov, (double)AimAt) : 0.0;
 	Body->SetVisibility(Kind != None && !IsScoped());
@@ -607,7 +624,8 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 
 	if (S && S->bGun) { DoWork(Dt); }
 	MoveEjected(Dt);
-	if (Swing >= 0.0f)
+	if (Now == Axe) { TickAxe(Dt); }
+	else if (Swing >= 0.0f)
 	{
 		Swing += Dt / (S ? FMath::Max(S->Every * 0.95f, 0.2f) : 1.0f);
 		if (!bLanded && Swing >= BlowAt) { bLanded = true; if (OnBlow) { OnBlow(Now); } }
@@ -639,4 +657,137 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	}
 	PlaceArms();
 	Assemble();
+}
+
+// ---------------------------------------------------------------- the axe
+
+/** From where it is now into the next swing: another than the last, and out of a side swing mostly back the other way. */
+void UHabershamWeapons::SwingAxe()
+{
+	const int32 Last = Style;
+	int32 Next = HabershamAxe::FromRight;
+	if (Last == HabershamAxe::FromRight) { Next = FMath::FRand() < 0.6f ? HabershamAxe::FromLeft : HabershamAxe::Overhead; }
+	else if (Last == HabershamAxe::FromLeft) { Next = FMath::FRand() < 0.5f ? HabershamAxe::Overhead : FMath::FRand() < 0.5f ? HabershamAxe::Slant : HabershamAxe::FromRight; }
+	else if (Last >= 0) { Next = FMath::FRand() < 0.6f ? HabershamAxe::FromRight : FMath::FRand() < 0.5f ? HabershamAxe::FromLeft : Last == HabershamAxe::Slant ? HabershamAxe::Overhead : HabershamAxe::Slant; }
+	Style = Next;
+	AxeFrom = Axe0;
+	Swing = 0.0f;
+	SinceBit = -1.0f;
+	Drag = 0.0f;
+	bLanded = bWhooshed = bAgain = false;
+	SwingSide = Style == HabershamAxe::FromLeft ? 1 : -1;
+	Wait = (float)HabershamAxe::NextAt(Style);
+}
+
+void UHabershamWeapons::Met(HabershamAxe::EMet What)
+{
+	if (Now != Axe || Swing < 0.0f) { return; }
+	if (What == HabershamAxe::EMet::Wall)
+	{
+		SinceBit = 0.0f;
+		Knock = 1.0f;
+		KnockAt = 0.0f;
+		Say(TEXT("SW_Chop"), 1.0f, FMath::FRandRange(0.92f, 1.06f));
+	}
+	else if (What == HabershamAxe::EMet::Flesh)
+	{
+		Drag = 0.10f;
+		Knock = 0.6f;
+		KnockAt = 0.0f;
+	}
+}
+
+void UHabershamWeapons::TickAxe(float Dt)
+{
+	AxeWas = Axe0;
+	Strides += Dt;
+	KnockAt += Dt;
+	FRotator Sway = FRotator::ZeroRotator;
+	if (Swing < 0.0f)
+	{
+		// Held ready: it breathes, and swings a little with your steps.
+		Axe0 = HabershamAxe::Ready();
+		const double Walks = FMath::Clamp(Walker()->GetVelocity().Size2D() / 340.0, 0.0, 1.0);
+		const double Step = UE_DOUBLE_TWO_PI * Strides * (Walks > 0.05 ? 1.7 : 0.25);
+		Axe0.At += FVector(0.0, FMath::Sin(Step * 0.5) * (0.3 + 2.0 * Walks), FMath::Sin(Step) * (0.35 + 1.2 * Walks));
+		if (Walks > 0.8) { Axe0.At += FVector(-4, -3, -3); }
+		Axe0 = FAxePose::Mix(AxeWas, Axe0, FMath::Min(1.0, Dt * 12.0));
+		if (bAgain) { SwingAxe(); }
+	}
+	else
+	{
+		if (SinceBit >= 0.0f)
+		{
+			SinceBit += Dt;
+			Axe0 = HabershamAxe::Bitten(Style, SinceBit);
+			if (SinceBit >= HabershamAxe::BittenFor) { Swing = SinceBit = -1.0f; }
+		}
+		else
+		{
+			// Through a body it goes slower for a moment.
+			Drag = FMath::Max(0.0f, Drag - Dt);
+			Swing += Dt * (Drag > 0.0f ? 0.18f : 1.0f);
+			const double Blow = HabershamAxe::BlowAt(Style);
+			if (!bWhooshed && Swing >= HabershamAxe::LetGoAt(Style) + 0.02) { bWhooshed = true; Say(TEXT("SW_Heave"), 0.8f, FMath::FRandRange(0.92f, 1.08f)); }
+			if (!bLanded && Swing >= Blow)
+			{
+				bLanded = true;
+				Swing = (float)Blow;
+				if (OnBlow) { OnBlow(Now); }
+			}
+			Axe0 = SinceBit >= 0.0f ? HabershamAxe::Bitten(Style, 0.0) : FAxePose::Mix(AxeFrom, HabershamAxe::At(Style, Swing), FMath::SmoothStep(0.0, 1.0, FMath::Min(1.0, Swing / 0.26)));
+			Sway = HabershamAxe::Sway(Style, Swing);
+			if (Swing >= HabershamAxe::Length(Style)) { Swing = -1.0f; }
+		}
+		if (bAgain && Wait <= 0.0f && bLanded) { SwingAxe(); }
+	}
+	// The blow comes back up the arms into the view.
+	if (Knock > 0.0f)
+	{
+		const double K = Knock * FMath::Exp(-KnockAt * 11.0);
+		if (K < 0.01) { Knock = 0.0f; }
+		const double Rings = FMath::Cos(KnockAt * 44.0), To = Style == HabershamAxe::FromRight ? 1.0 : Style == HabershamAxe::FromLeft ? -1.0 : 0.3;
+		Sway += FRotator((Style == HabershamAxe::Overhead ? 2.6 : 1.3) * K * Rings, 2.0 * To * K * Rings, 2.4 * To * K * FMath::Sin(KnockAt * 38.0));
+	}
+	// Eased, so that neither a wall nor the next swing jerks it to another place.
+	Cam->Nudge = FMath::RInterpTo(Cam->Nudge, Sway, Dt, 30.0f);
+}
+
+/** Both hands on the handle, the arms from your own shoulders. */
+void UHabershamWeapons::HoldAxe(const FTransform& InView)
+{
+	UHabershamSequenceAnim* A = Cast<UHabershamSequenceAnim>(Cam->ArmsMesh()->GetAnimInstance());
+	if (!A) { return; }
+	const double Size = Specs[Axe].Scale;
+	const FVector Down = FVector(-6.0, 0.0, -38.0) * (1.0 - Ease(Raised));
+	constexpr double LowHand = 0.0, NextHand = 15.0, TopHand = 58.0;       // up the handle, in the model
+	auto Place = [&](const FAxePose& P)
+	{
+		const FQuat Q = P.Turn();
+		return FTransform(Q, P.At + Down - Q.RotateVector(FVector(0, 0, NextHand)) * Size, FVector(Size)).GetRelativeTransform(InView);
+	};
+	const FTransform G = Place(Axe0);
+	const double High = FMath::SmoothStep(-13.0, 8.0, Axe0.At.Z);       // hands over the head: you lean in under them, and the arms stay clear of the lens
+	// The arms take their pose one picture later than the axe would.
+	Body->SetRelativeTransform(Place(AxeWas));
+	for (int32 K = 0; K < 2; ++K)
+	{
+		const double Mirror = K == 0 ? 1.0 : -1.0;
+		FArmReach& R = A->Arms[K];
+		// Reaching across, that shoulder comes along too.
+		const double Lean = FMath::Max(High, 0.7 * FMath::SmoothStep(4.0, 18.0, Axe0.At.Y * Mirror));
+		// Each hand is rolled about the handle to where its arm comes from, and holds it a little aslant when it points away from you.
+		const FVector Grip = G.TransformPosition(FVector(0, 0, K == 0 ? LowHand : FMath::Lerp(NextHand, TopHand, Axe0.Slide)));
+		const FVector H = G.GetUnitAxis(EAxis::Z), Shoulder = InView.InverseTransformPosition(FVector(-8.0 + 26.0 * Lean, -20.0 * Mirror, -30.0 - 5.0 * Lean) + Down);
+		const FVector Arm = (Grip - Shoulder).GetSafeNormal(), Low = InView.InverseTransformVectorNoScale(FVector(0.0, 0.0, -0.6));
+		const FVector To = Arm + Low * FMath::Max(0.0, FVector::DotProduct(Arm, H));
+		const FVector Out = (To - H * FVector::DotProduct(To, H)).GetSafeNormal();
+		const FVector P = FVector::CrossProduct(H, Out) * Mirror;
+		const FVector F = (Out + H * 0.85 * FMath::Max(0.0, FVector::DotProduct(Arm, H))).GetSafeNormal();
+		R.Turn = FRotationMatrix::MakeFromXY(F * Mirror, P * -Mirror).ToQuat();
+		R.At = Grip - F * 8.5 - P * 3.5;
+		R.Shoulder = Shoulder;
+		R.Elbow = InView.InverseTransformVectorNoScale(FVector(-0.2, -0.75 * Mirror, FMath::Lerp(-0.8, -0.2, FMath::Clamp(Axe0.Head.X, 0.0, 1.0))));
+		R.Weight = 1.0f;
+	}
 }

@@ -105,6 +105,11 @@ def make():
     sounds["Blast"] = (0.97, mix(3.9, (0, 1.0, burst), (0.18, 0.30, crack(2.4, 46)), (0.25, 0.22, noise(3.3, 500, 4200, 0.8, 0.25))))
     k = t(0.09)
     sounds["Beep"] = (0.5, np.sign(np.sin(2 * np.pi * 1950 * k)) * 0.3 * np.minimum(1, k / 0.002) + np.sin(2 * np.pi * 1950 * k) * np.minimum(1, k / 0.002))
+    # The axe: a heavy head through the air, and its bite in a wall.
+    k = t(0.42)
+    heave = band(rng.standard_normal(len(k)), 110, 850)
+    sounds["Heave"] = (0.7, mix(0.45, (0, 1, heave / np.abs(heave).max() * np.sin(np.pi * np.minimum(1, k / 0.42) ** 0.7) ** 3), (0.02, 0.5, sweep(0.36, 95, 60, 0.12, 0.1) * np.minimum(1, t(0.36) / 0.08))))
+    sounds["Chop"] = (0.95, np.tanh(1.8 * mix(0.6, (0, 1.3, sweep(0.5, 130, 46, 0.09, 0.025)), (0, 0.8, noise(0.25, 180, 1500, 0.03)), (0.0, 0.5, noise(0.1, 1200, 5200, 0.008)), (0.02, 0.35, crack(0.4, 7)))))
     os.makedirs(TMP, exist_ok=True)
     for name, (peak, x) in sounds.items():
         n = int(0.01 * RATE)

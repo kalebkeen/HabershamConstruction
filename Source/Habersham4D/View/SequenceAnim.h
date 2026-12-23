@@ -59,6 +59,8 @@ public:
 	float FoldWeight = 0.0f, HipsAt = 50.0f, HipsWeight = 0.0f;
 	/** Left and right. */
 	FArmReach Arms[2];
+	/** Both hands closed, for a handle. */
+	bool bFists = false;
 	/** Set: only this bone and what hangs on it is there, at the middle of the mesh and turned as the mesh is. For a part that came off. */
 	FName Only;
 

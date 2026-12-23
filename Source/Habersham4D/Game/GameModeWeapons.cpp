@@ -463,13 +463,15 @@ void AHabersham4DGameMode::WeaponBlow(int32 Kind)
 		B.Limb = Limb;
 		B.How = Kind == UHabershamWeapons::Knife || Kind == UHabershamWeapons::Axe ? FZombieBlow::Blade : FZombieBlow::Club;
 		B.Side = Arsenal->SwungTo();
+		Arsenal->Met(HabershamAxe::EMet::Flesh);
 		ZombieHurtBy(Z, B);
 	}
 	else if (bWall)
 	{
+		Arsenal->Met(HabershamAxe::EMet::Wall);
 		HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, false);
 		if (Kind == UHabershamWeapons::Axe && Chop(H.ImpactPoint, H.ImpactNormal)) { return; }
-		Arsenal->Say(TEXT("SW_HitHard"), 0.7f, FMath::FRandRange(0.9f, 1.1f));
+		if (Kind != UHabershamWeapons::Axe) { Arsenal->Say(TEXT("SW_HitHard"), 0.7f, FMath::FRandRange(0.9f, 1.1f)); }
 	}
 }
 
@@ -608,7 +610,7 @@ FString AHabersham4DGameMode::AmmoText() const
 
 bool AHabersham4DGameMode::IsScoped() const { return Arsenal && Arsenal->IsLoaded() && Arsenal->IsScoped(); }
 
-/** For the shot list: "weapon": "shotgun", "aim": 0 to 1, "weapon_at": the moment of a swing, or above 0 the flash; "drop": kinds laid down ahead (100 more: ammo; 200: health). */
+/** For the shot list: "weapon": "shotgun", "aim": 0 to 1, "weapon_at": the moment of a swing, or above 0 the flash (the axe: "aim" is which swing, 10 more into a wall, "weapon_at" seconds); "drop": kinds laid down ahead (100 more: ammo; 200: health). */
 void AHabersham4DGameMode::PoseWeapon(const TSharedPtr<FJsonObject>& Shot)
 {
 	if (!Arsenal || !Arsenal->IsLoaded()) { return; }
@@ -712,7 +714,7 @@ void AHabersham4DGameMode::TestWeapons()
 		Check(Zombie != nullptr, TEXT("a zombie is there"));
 		if (!Zombie) { EndTest(false); return; }
 		Check(Arsenal->Held() == UHabershamWeapons::None && Arsenal->Has(UHabershamWeapons::Knife) && !Arsenal->Has(UHabershamWeapons::Revolver), TEXT("you start with the flashlight, a knife and an axe"));
-		Check(Arsenal->NumSounds() == 20, FString::Printf(TEXT("%d of 20 sounds"), Arsenal->NumSounds()));
+		Check(Arsenal->NumSounds() == 22, FString::Printf(TEXT("%d of 22 sounds"), Arsenal->NumSounds()));
 		Check(Pickups.Num() > 40 && Pickups.Num() < 400, FString::Printf(TEXT("%d things to find"), Pickups.Num()));
 		{
 			int32 Close = 0, Off = 0;

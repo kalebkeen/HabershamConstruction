@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Pawns/AxeSwing.h"
 #include "Pawns/WeaponWork.h"
 #include "Weapons.generated.h"
 
@@ -100,7 +101,11 @@ public:
 	bool IsChanging() const { return Want != Now || Raised < 1.0f; }
 	float Aimed() const { return AimK; }
 	bool IsScoped() const { return Now == Sniper && AimK > 0.85f; }
-	int32 SwungTo() const { return SwingSide > 0 ? 1 : -1; }
+	int32 SwungTo() const { return Now == Axe && Style == HabershamAxe::Overhead ? 0 : SwingSide > 0 ? 1 : -1; }
+	/** What the blow that just came through met: the axe stops in a wall and drags through a body. */
+	void Met(HabershamAxe::EMet What);
+	int32 AxeSwing() const { return Style; }
+	bool IsStuck() const { return SinceBit >= 0.0f; }
 	int32 NumSounds() const { return Sounds.Num(); }
 
 	/** A shot: once per trigger pull, with every pellet's direction (Unreal). */
@@ -180,6 +185,18 @@ private:
 	float Swing = -1.0f;            // 0 to 1 through a blow, or -1
 	bool bLanded = false;
 	int32 SwingSide = 1;
+	// The axe: Swing is in seconds.
+	int32 Style = -1;
+	FAxePose Axe0, AxeFrom, AxeWas;     // now, what the swing is blending from, and one picture ago
+	float SinceBit = -1.0f;         // in a wall
+	float Drag = 0.0f;              // slowed down by a body
+	float Knock = 0.0f, KnockAt = 0.0f;
+	float Strides = 0.0f;
+	bool bAgain = false;            // the next one is asked for already
+	bool bWhooshed = false;
+	void SwingAxe();
+	void TickAxe(float Dt);
+	void HoldAxe(const FTransform& InView);
 	float Kicked = 0.0f;            // 1 just after a shot
 	float Bloom = 0.0f;             // spread added by firing on
 	float FlashLeft = 0.0f;

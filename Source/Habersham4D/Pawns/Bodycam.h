@@ -47,6 +47,7 @@ public:
 	static FRotator ArmsTurn() { return FRotator(0.0, -85.0, 0.0); }
 	float Dim = 1.0f;                           // of the flashlight: less close to a wall or a counter, as a camera would even it out
 	double AimFov = 0.0;                        // while aiming, else 0
+	FRotator Nudge = FRotator::ZeroRotator;     // the body turning with a swing, on top of where you look
 	double PlainFov() const { return Fov; }
 
 	static constexpr double StillFov = 87.0;    // degrees, horizontal
