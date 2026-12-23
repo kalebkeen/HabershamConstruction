@@ -116,6 +116,13 @@ def make():
     k = t(0.5)
     creak = band(np.sign(np.sin(2 * np.pi * np.cumsum(38 + 70 * k + 14 * rng.standard_normal(len(k)).cumsum() / 60) / RATE)), 350, 2600) * np.minimum(1, k / 0.05) * np.exp(-k / 0.22)
     sounds["Plank"] = (0.9, np.tanh(2.2 * mix(1.0, (0, 0.8, creak / np.abs(creak).max()), (0.24, 1.0, crack(0.3, 9)), (0.26, 0.7, thud), (0.6, 0.45, thud * 0.8), (0.68, 0.25, noise(0.2, 250, 1600, 0.04)))))
+    # A window: the blow, the pane bursting, and pieces that go on falling.
+    ring = lambda f, fall: sum(np.sin(2 * np.pi * f * r * t(0.35) + p) * np.exp(-t(0.35) / (fall / r)) for r, p in ((1, 0), (1.47, 1), (2.09, 2), (2.83, 0.4))) / 4
+    falls = [(0.05 + 1.05 * rng.random() ** 1.5, rng.uniform(0.08, 0.34), ring(rng.uniform(2400, 6200), rng.uniform(0.02, 0.09))) for _ in range(44)]
+    sounds["Glass"] = (0.92, np.tanh(1.7 * mix(1.7, (0, 0.55, thud), (0, 1.0, noise(0.5, 2200, 12000, 0.07)), (0.03, 0.5, noise(0.6, 3500, 14000, 0.16, 0.02)), *falls)))
+    only = os.environ.get("SOUND_ONLY")      # e.g. Glass: leaves the others alone
+    if only:
+        sounds = {k: v for k, v in sounds.items() if k in only.split(",")}
     os.makedirs(TMP, exist_ok=True)
     for name, (peak, x) in sounds.items():
         n = int(0.01 * RATE)
@@ -139,6 +146,9 @@ def bring_in():
     eal = unreal.EditorAssetLibrary
     unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.Enable 0")      # Interchange needs the editor window
     files = sorted(glob.glob(os.path.join(TMP, "SW_*.wav")))
+    only = os.environ.get("SOUND_ONLY")
+    if only:
+        files = [f for f in files if os.path.basename(f)[3:-4] in only.split(",")]
     tasks = []
     for f in files:
         k = unreal.AssetImportTask()

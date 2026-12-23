@@ -33,6 +33,35 @@ public:
 		bool Crossed(const FVector& A, const FVector& B, double Wider = 0.0) const;
 	};
 	void SetTolls(const TArray<FToll>& In);
+	/** A window: a way over its sill, from a place to stand on one side to one on the other. Found out as a search comes near. */
+	struct FHatch
+	{
+		int32 Id = -1;                  // the record
+		FVector Mid = FVector::ZeroVector, Normal = FVector::ForwardVector;      // the middle of the sill
+		double Half = 55.0, High = 200.0;
+		int32 Spot[2] = { -1, -1 };     // where one stands before it: on the side Normal points to, and on the other
+		FVector Ends[2];
+		bool bShut = false, bTried = false;
+		double HeldUntil = -1.0;        // one at a time goes through
+		TWeakObjectPtr<const UObject> By;
+		bool IsWay() const { return Spot[0] >= 0 && Spot[1] >= 0; }
+	};
+	static constexpr double HighestSill = 135.0;
+	void SetHatches(TArray<FHatch>&& In);
+	/** Whether there is glass in it now. */
+	TFunction<bool(int32)> IsShut;
+	void Opened(int32 Id);
+	const TArray<FHatch>& AllHatches() const { return Hatches; }
+	/** The window to go through when the next point of a way is To, and which side Here is on; -1 when it is only a step. */
+	int32 HatchTo(const FVector& Here, const FVector& To, int32& OutSide) const;
+	/** The windows that one can stand before within Far of Here, as index and side. */
+	void HatchesNear(const FVector& Here, double Far, TArray<TPair<int32, int32>>& Out) const;
+	/** What going through costs: as cm of walking, and what is nailed over it. */
+	double HatchCost(int32 I, bool bWithBoards) const;
+	/** Held for a moment by Who; false while another holds it. */
+	bool Hold(int32 I, const UObject* Who, double Now);
+	/** Find out about those near here at once. */
+	void TryHatches(const FVector& Near);
 	int32 NumSpots() const { return Spots.Num(); }
 	FVector SpotAt(int32 I) const { return Spots[I].At; }
 
@@ -105,6 +134,11 @@ private:
 	TArray<TWeakObjectPtr<const UPrimitiveComponent>> Ignored;
 	TArray<FToll> Tolls;
 	FBox TollBox = FBox(ForceInit);
+	TArray<FHatch> Hatches;
+	TMap<FIntPoint, TArray<int32, TInlineAllocator<4>>> HatchesIn;     // by meters
+	TArray<int32> HatchWays;                                          // those that can be gone through
+	TMultiMap<int32, int32> HatchAt;                                  // from a spot
+	void TryHatch(int32 I);
 	double TollBetween(const FVector& A, const FVector& B) const;
 	TArray<FSpot> Spots;
 	TMap<FIntPoint, TArray<int32, TInlineAllocator<2>>> Columns;

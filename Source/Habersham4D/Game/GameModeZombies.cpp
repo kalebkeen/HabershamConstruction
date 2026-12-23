@@ -10,6 +10,7 @@
 #include "Pawns/Bodycam.h"
 #include "Pawns/OrbitPawn.h"
 #include "Pawns/WalkPawn.h"
+#include "Pawns/Weapons.h"
 #include "Pawns/ZombiePawn.h"
 #include "Sim/SiteGround.h"
 #include "Sim/ZombiePaths.h"
@@ -180,6 +181,7 @@ void AHabersham4DGameMode::BuildZombieGlass()
 	}
 	ZombieGlass->ClearInstances();
 	ZombieGlass->AddInstances(X, false, true);
+	FindWindows();
 	SeedPickups();
 }
 
@@ -222,6 +224,13 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 	Z->OnHit = [this]() { ZombieBlow(); };
 	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return AheadOf(A, B); };
 	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D)) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
+	Z->InWindow = [this](int32 Record, const FVector& Feet) { return InWindow(Record, Feet); };
+	Z->OnPane = [this, Z](int32 Record, bool bBreaks)
+	{
+		if (bBreaks) { SmashWindow(Record, Z->Feet()); }
+		else if (Arsenal && Arsenal->IsLoaded()) { Arsenal->Say(TEXT("SW_HitHard"), (float)FMath::GetMappedRangeValueClamped(FVector2D(200.0, 2200.0), FVector2D(0.7, 0.06), FVector::Dist(Z->GetActorLocation(), Walker->Camera->GetComponentLocation())), FMath::FRandRange(1.35f, 1.55f)); }
+	};
+	Z->OnClimb = [this]() { ++WindowsUsed; };
 	Z->OnBoards = [this](int32 Id) { HitBoards(Id, BoardBlow(Game.Number)); };
 	return Z;
 }
@@ -299,6 +308,7 @@ void AHabersham4DGameMode::PoseZombie(const TSharedPtr<FJsonObject>& Shot)
 	Zombie->PlaceAt(At, (You - At).Rotation().Yaw);
 	FString Does = TEXT("run");
 	Shot->TryGetStringField(TEXT("zombie_does"), Does);
+	if (Does == TEXT("climb") && PoseClimb(Shot)) { return; }
 	if (Does != TEXT("live")) { Zombie->Pose(Does, (*A)[2]->AsNumber()); return; }
 	Zombie->Paths = &ZombiePaths;       // comes at you while the picture settles
 	Zombie->Mood = AHabershamZombie::EMood::Chase;
@@ -388,7 +398,8 @@ void AHabersham4DGameMode::TellZombies(const TArray<AHabershamZombie*>& Who)
 	P.bThere = DeadFor < 0.0 && Game.Phase != ERound::Over;
 	P.Feet = HabershamCoords::ToUE(Walker->FeetPosition());
 	P.Eye = HabershamCoords::ToUE(Walker->EyePosition());
-	P.Speed = Walker->GetVelocity().Size2D();
+	P.Going = Walker->GetVelocity();
+	P.Speed = P.Going.Size2D();
 	P.Loud = NoiseLeft > 0.0 ? 8000.0 : 0.0;
 	P.Spot = PreySpot;
 	for (AHabershamZombie* Z : Who) { if (Z) { Z->Prey = P; } }
