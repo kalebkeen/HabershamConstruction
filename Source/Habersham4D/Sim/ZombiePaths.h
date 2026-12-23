@@ -34,7 +34,7 @@ public:
 	};
 	void SetTolls(const TArray<FToll>& In);
 	/** A hole in an upper floor (ZombieDrops.cpp): its middle on top of that floor. A way down, never up. */
-	void AddShaft(const FVector& Top, double Radius);
+	void AddShaft(const FVector& Top, double Wide);
 	void ClearShafts();
 	int32 NumSpots() const { return Spots.Num(); }
 	FVector SpotAt(int32 I) const { return Spots[I].At; }

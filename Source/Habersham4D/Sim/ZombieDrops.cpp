@@ -10,15 +10,15 @@ namespace
 	constexpr double LeastDrop = 120.0;
 }
 
-void FZombiePaths::AddShaft(const FVector& Top, double Radius)
+void FZombiePaths::AddShaft(const FVector& Top, double Wide)
 {
 	for (FShaft& S : Shafts)
 	{
-		if (FMath::Abs(S.Top.Z - Top.Z) < 20.0 && FVector::Dist2D(S.Top, Top) < 20.0) { S.Radius = FMath::Max(S.Radius, Radius); S.bLooked = false; return; }
+		if (FMath::Abs(S.Top.Z - Top.Z) < 20.0 && FVector::Dist2D(S.Top, Top) < 20.0) { S.Radius = FMath::Max(S.Radius, Wide); S.bLooked = false; return; }
 	}
 	FShaft& S = Shafts.AddDefaulted_GetRef();
 	S.Top = Top;
-	S.Radius = Radius;
+	S.Radius = Wide;
 }
 
 void FZombiePaths::ClearShafts()
