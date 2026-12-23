@@ -359,6 +359,7 @@ public:
 	FString AmmoText() const;
 	FString ChargeText() const;
 	bool IsScoped() const;
+	double CrossGap() const;
 
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
 	int32 MirrorActive = -1;
@@ -818,6 +819,7 @@ private:
 	void TickWeapons(float DeltaSeconds);
 	void PoseWeapon(const TSharedPtr<FJsonObject>& Shot);
 	void TestWeapons();
+	void TestGuns();
 
 	void TestPlans();
 	void TestPlanNotes();

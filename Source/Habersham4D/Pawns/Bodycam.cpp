@@ -144,6 +144,7 @@ void UHabershamBodycam::SetOn(bool bInOn, APostProcessVolume* Post)
 	if (Arms) { Arms->SetVisibility(bOn); }
 	if (Torch) { Torch->SetVisibility(bOn && bTorch); }
 	AimFov = 0.0;
+	Steady = 0.0f;
 	if (Spill && !bOn) { Spill->SetVisibility(false); Throw->SetVisibility(false); }
 	USpotLightComponent* F = W->Flashlight;
 	const USpotLightComponent* Plain = GetDefault<AHabershamWalkPawn>()->Flashlight;
@@ -209,7 +210,7 @@ void UHabershamBodycam::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 		View = Aim;
 	}
 	Eye = FMath::VInterpTo(Eye, Head, Dt, MoveLag);
-	View = FMath::QInterpTo(View, Aim, Dt, TurnLag);
+	View = FMath::QInterpTo(View, Aim, Dt, TurnLag * (1.0 + 2.0 * Steady));
 	const double Side = FVector::DotProduct(Velocity, W->GetActorRightVector()) / (AHabershamWalkPawn::WalkSpeed * 100.0);
 	Lean = FMath::FInterpTo(Lean, FMath::Clamp(Side, -1.0, 1.0) * MaxLean, Dt, LeanSpeed);
 	W->Camera->SetWorldLocationAndRotation(Eye, View * (FRotator(0.0, 0.0, Lean) + Nudge).Quaternion());
@@ -229,7 +230,7 @@ void UHabershamBodycam::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	{
 		// Each of these runs out after a quarter second and is wound up again while it applies, as in the kit.
 		TSubclassOf<UCameraShakeBase> Shake = bRun ? RunShake : bWalk ? WalkShake : IdleShake;
-		if (Shake && PC->PlayerCameraManager) { PC->PlayerCameraManager->StartCameraShake(Shake, bWalk ? 1.2f : 2.0f); }
+		if (Shake && PC->PlayerCameraManager) { PC->PlayerCameraManager->StartCameraShake(Shake, (bWalk ? 1.2f : 2.0f) * (1.0f - Steady)); }
 	}
 	if (UHabershamSequenceAnim* A = bTorch ? ArmsAnim() : nullptr)
 	{
