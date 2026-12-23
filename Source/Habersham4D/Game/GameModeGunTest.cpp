@@ -84,7 +84,7 @@ void AHabersham4DGameMode::TestGuns()
 		Most = FMath::Max(Most, FMath::RadiansToDegrees(Walker->Pitch - From));
 		if (Arsenal->InMagazine(W::Rifle) > 0 && At < 6.0) { return; }
 		TestKey(EKeys::LeftMouseButton, false);
-		Check(FMath::Abs(At - 29 * 0.08) < 0.07, FString::Printf(TEXT("30 rounds in %.2f s at %.0f pictures a second: %.0f a minute"), At, 1.0 / Dt, 29 * 60.0 / At));
+		Check(FMath::Abs(At - 29 * 0.08) < 0.04 + 2.0 * Dt, FString::Printf(TEXT("30 rounds in %.2f s at %.0f pictures a second: %.0f a minute"), At, 1.0 / Dt, 29 * 60.0 / At));
 		Check(Most > 0.5 && Most < 4.0, FString::Printf(TEXT("the view climbs %.1f degrees at the most"), Most));
 		Go(4);
 		break;
