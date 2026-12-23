@@ -55,6 +55,7 @@ void FZombiePaths::Reset()
 void FZombiePaths::SetHatches(TArray<FHatch>&& In)
 {
 	Hatches = MoveTemp(In);
+	for (FSpot& S : Spots) { S.bLinked = false; }      // they are tried when the squares by them are looked at
 	HatchesIn.Reset();
 	HatchWays.Reset();
 	HatchAt.Reset();
