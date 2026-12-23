@@ -5,6 +5,7 @@
 #include "Data/ScheduleStore.h"
 #include "Sim/FourD.h"
 #include "Sim/ZombiePaths.h"
+#include "View/ElementsActor.h"
 #include "Async/Future.h"
 #include "Habersham4DGameMode.generated.h"
 
@@ -684,8 +685,63 @@ private:
 	void PoseBoom(const TSharedPtr<FJsonObject>& Shot);
 	void TestBreach();
 
-	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; TArray<int32, TInlineAllocator<3>> Boxes; bool IsHealth() const { return Kind == HealthKind; } };
+	// boarding up (GameModeBoards.cpp). All in Unreal's centimeters
+	/** A doorway, a window or a hole in a wall: Mid is on its lower edge, Out one of its two sides. */
+	struct FOpening { FVector Mid = FVector::ZeroVector, Out = FVector::ForwardVector; double Half = 0.0, High = 0.0; int32 Door = -1; bool bHole = false; FVector Side() const { return FVector(-Out.Y, Out.X, 0.0); } };
+	struct FPlank { int32 Slot = 0; FTransform At; float Holds = 1.0f, Shake = 0.0f, Yaw = 0.0f, Shade = 1.0f; int32 Drawn = -1; };
+	/** Planks over one, on the side Hole.Out points to; Hole.Mid is on their back. */
+	struct FBoards { int32 Id = 0; FOpening Hole; int32 Slots = 6; TArray<FPlank> Planks; };
+	static constexpr int32 MaxPlanks = 20;
+	static constexpr int32 PlanksAtFirst = 6;
+	static constexpr int32 LumberPack = 4;
+	int32 Planks = PlanksAtFirst;
+	TArray<FBoards> Boards;
+	int32 NextBoards = 0, WoodSplit = 0;
+	double BoardsT = 0.0;
+	TArray<FHabershamHole> WallHoles;
+	TArray<int32> Windows;                 // records
+	int32 BoardsAimed = -1;                // index of Boards
+	FOpening OpeningAimed;                 // or an opening without any
+	bool bOpeningAimed = false;
+	double NailAt = 0.0, PullAt = 0.0, FHeld = 0.0;
+	int32 NailTo = -1;                     // Id of what is being nailed
+	FPlank InHand;
+	bool bFBoards = false, bBoardsPosed = false;
+	void HoldPlank(const FBoards& B);
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> PlankMesh;
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> NailMesh;
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> BoardsBlock;      // what stops a body, and only a body
+	static float BoardBlow(int32 Round) { return FMath::Min(3.0f, 1.0f + 0.1f * (float)FMath::Max(0, Round - 1)) / 3.0f; }      // of a plank; three blows at first
+	bool FindOpening(const FVector& Eye, const FVector& Dir, FOpening& Out);
+	bool AimsAt(const FOpening& O, const FVector& Eye, const FVector& Dir, double& OutFar) const;
+	int32 BoardsOver(const FVector& A, const FVector& B) const;
+	int32 AheadOf(const FVector& A, const FVector& B) const;
+	bool IsBoardedUp(int32 Door) const;
+	FBoards MakeBoards(const FOpening& O, const FVector& Eye);
+	FPlank NewPlank(const FBoards& B) const;
+	FTransform PlankAt(const FBoards& B, const FPlank& P) const;
+	FString WhyNotBoard(const FBoards& B) const;
+	void DropPlank(int32 Index, int32 Which, const FVector& Push, bool bLoud);
+	void HitBoards(int32 Id, float Share);
+	void SmashDoor(int32 Door);
+	void LoosenBoards(const struct FHabershamHole& Hole);
+	void ShotAtBoards(int32 Kind, const FVector& From, const TArray<FVector>& Dirs);
+	bool BlowAtBoards(int32 Kind, const FVector& From, const FVector& Dir, double Reach);
+	int32 PlankOn(const FBoards& B, const FVector& From, const FVector& Dir, double Reach, FVector& OutAt) const;
+	void ClearBoards();
+	void DrawBoards();
+	void BoardsChanged();
+	void SeedLumber();
+	void TickBoards(float DeltaSeconds, bool bGoes);
+	void PoseBoards(const TSharedPtr<FJsonObject>& Shot);
+	void TestBoards();
+
+	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; TArray<int32, TInlineAllocator<3>> Boxes; bool IsHealth() const { return Kind == HealthKind; } bool IsLumber() const { return Kind == LumberKind; } };
 	static constexpr int32 HealthKind = 100;
+	static constexpr int32 LumberKind = 101;
 	UPROPERTY()
 	TObjectPtr<UHabershamWeapons> Arsenal;
 	UPROPERTY()

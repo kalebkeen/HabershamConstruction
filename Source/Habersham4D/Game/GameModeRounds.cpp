@@ -1,5 +1,5 @@
 // The game in zombie mode: Start (the button in the panel, or Enter on foot) stops the schedule, turns to night and sends rounds of
-// zombies: 10 in the first, 100 from the 30th, one after another from all sides and never more than 24 at a time, with a 15 second
+// zombies: 10 in the first, 100 from the 30th, one after another from all sides and never more than 24 at a time, with a 30 second
 // break between the rounds to look for guns and ammo. When they get you it shows how far you came and your best. It is night as long as zombie mode is on; turning that off puts the time of day,
 // the lights and the panels back as they were.
 // All of them follow one map of the ways to you (FZombiePaths::FField), worked out again and again a little each frame.
@@ -30,7 +30,7 @@
 
 namespace
 {
-	constexpr double BreakSeconds = 15.0;
+	constexpr double BreakSeconds = 30.0;
 	constexpr double FirstSeconds = 6.0;        // before the first round
 	constexpr double NightHour = 22.75;
 	constexpr double WideField = 3200.0;        // walking distance, cm: they come from up to this far
@@ -262,7 +262,16 @@ void AHabersham4DGameMode::TickField(float Dt)
 	ZombiePaths.Keep(CrowdField);
 	if (!bFieldWide) { return; }
 	SpawnSpots.Reset();
-	for (int32 I = 0; I < CrowdField.Cost.Num(); ++I) { if (CrowdField.Cost[I] >= SpawnFrom) { SpawnSpots.Add(I); } }
+	// Boarded up on all sides: not from inside with you, but from beyond the planks.
+	double Reaches = 0.0;
+	bool bBeyond = false;
+	for (int32 I = 0; I < CrowdField.Walk.Num() && Boards.Num() > 0; ++I)
+	{
+		if (CrowdField.Cost[I] > CrowdField.Walk[I] + 1.0f) { bBeyond |= CrowdField.Walk[I] >= SpawnFrom; }
+		else { Reaches = FMath::Max(Reaches, (double)CrowdField.Walk[I]); }
+	}
+	const bool bShutIn = bBeyond && Reaches < 0.9 * WideField;
+	for (int32 I = 0; I < CrowdField.Walk.Num(); ++I) { if (CrowdField.Walk[I] >= SpawnFrom && (!bShutIn || CrowdField.Cost[I] > CrowdField.Walk[I] + 1.0f)) { SpawnSpots.Add(I); } }
 	if (bRestock) { bRestock = false; Restock(); }
 }
 
@@ -294,7 +303,7 @@ bool AHabersham4DGameMode::SendOne()
 		const int32 Spot = SpawnSpots[FMath::RandHelper(SpawnSpots.Num())];
 		const FVector P = ZombiePaths.SpotAt(Spot);
 		// Not too far to walk, and all round you.
-		double Rank = FMath::FRand() * 0.5 - 0.9 * CrowdField.Cost[Spot] / WideField + 1.0;
+		double Rank = FMath::FRand() * 0.5 - 0.9 * CrowdField.Walk[Spot] / WideField + 1.0;
 		const double From = (P - Eye).Rotation().Yaw;
 		Rank += 0.8 * FMath::Min(FMath::Abs(FMath::FindDeltaAngleDegrees(From, LastSide[0])), 120.0) / 120.0 + 0.5 * FMath::Min(FMath::Abs(FMath::FindDeltaAngleDegrees(From, LastSide[1])), 90.0) / 90.0;
 		FHitResult H;

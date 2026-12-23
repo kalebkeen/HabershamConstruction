@@ -69,6 +69,8 @@ public:
 	TFunction<void(bool)> OnStep;
 	/** F switched the flashlight. */
 	TFunction<void(bool)> OnFlashlight;
+	bool bLightWaits = false;       // F may be held for something else: the light is switched when it is let go
+	void SwitchLight();
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Camera;

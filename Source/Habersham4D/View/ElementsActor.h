@@ -160,7 +160,10 @@ public:
 	 *  After MendBreaks call the 4D Apply and build the walk collision. */
 	FHabershamBreak Break(const FHabershamHole& Hole);
 	void MendBreaks();
-	bool IsBroken() const { return Broken.Num() > 0; }
+	bool IsBroken() const { return Broken.Num() > 0 || BreakLost.Num() > 0; }
+	/** It went whole when something was broken. */
+	bool WentWhole(int32 I) const { return IsLost(I) && BreakLost.Contains(I); }
+	UMaterialInterface* LumberMaterial() { return MaterialFor(TEXT("floor_framing")); }
 	int32 NumParts() const;
 	/** Gone until MendBreaks. */
 	void Lose(int32 I);

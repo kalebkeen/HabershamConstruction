@@ -189,6 +189,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("rounds")) { TestRounds(); }
 	else if (TestName == TEXT("crowd")) { TestCrowd(); }
 	else if (TestName == TEXT("breach")) { TestBreach(); }
+	else if (TestName == TEXT("boards")) { TestBoards(); }
 	else if (TestName == TEXT("voices")) { TestVoices(); }
 	else if (!TestName.IsEmpty())
 	{
@@ -835,7 +836,7 @@ void AHabersham4DGameMode::TickShotList()
 		bool bZ = false;
 		S->TryGetBoolField(TEXT("zombies"), bZ);
 		SetZombieMode(false);
-		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); }
+		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseBoards(S); }
 		ToastText.Empty();
 		ShotPhase = 2;
 		break;
@@ -1590,9 +1591,9 @@ void AHabersham4DGameMode::TestPlans()
 		// The mouse, through Slate: Next, a sheet's own button, the wheel, dragging.
 		TArray<TSharedRef<SWidget>> Buttons, Paper;
 		const TSharedPtr<SViewport> View = GEngine->GameViewport->GetGameViewportWidget();
-		TArray<TSharedRef<SWidget>> Boards;
-		if (View.IsValid()) { FindWidgets(View.ToSharedRef(), TEXT("SHabershamClipboard"), Boards); }
-		if (Boards.Num() == 1) { FindWidgets(Boards[0], TEXT("SButton"), Buttons); FindWidgets(Boards[0], TEXT("SPlanPaper"), Paper); }
+		TArray<TSharedRef<SWidget>> Clipboards;
+		if (View.IsValid()) { FindWidgets(View.ToSharedRef(), TEXT("SHabershamClipboard"), Clipboards); }
+		if (Clipboards.Num() == 1) { FindWidgets(Clipboards[0], TEXT("SButton"), Buttons); FindWidgets(Clipboards[0], TEXT("SPlanPaper"), Paper); }
 		if (!FApp::CanEverRender())
 		{
 			UE_LOG(LogHabersham, Display, TEXT("  no renderer: the clipboard is not drawn, so its buttons are not tried (run the test without -nullrhi for them)"));
@@ -1603,7 +1604,7 @@ void AHabersham4DGameMode::TestPlans()
 		}
 		if (Buttons.Num() != PlanList.Num() + 3 || Paper.Num() != 1)
 		{
-			Check(false, FString::Printf(TEXT("the clipboard's widgets: %d boards, %d buttons"), Boards.Num(), Buttons.Num()));
+			Check(false, FString::Printf(TEXT("the clipboard's widgets: %d boards, %d buttons"), Clipboards.Num(), Buttons.Num()));
 			EndTest(false);
 			return;
 		}

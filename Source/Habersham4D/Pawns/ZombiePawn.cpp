@@ -468,8 +468,9 @@ void AHabershamZombie::Look(float Dt)
 	LookIn -= Dt;
 	if (LookIn > 0.0) { return; }
 	LookIn = 0.15;
-	bSees = bHears = bTouches = false;
+	bSees = bHears = bTouches = bBoarded = false;
 	if (!Prey.bThere) { return; }
+	bBoarded = DoorAhead && Gap() < 300.0 && DoorAhead(Feet(), Prey.Feet) >= FirstBoards;
 	const FVector Eye = Feet() + FVector(0, 0, 160);
 	const FVector D = Prey.Eye - Eye;
 	const double Dist = D.Size();
@@ -558,6 +559,20 @@ void AHabershamZombie::MakeRoom()
 	AddMovementInput(Apart, 1.0f);
 }
 
+/** Its arms at you: never the same blow twice running. */
+void AHabershamZombie::StrikeOut()
+{
+	Strike = (FMath::Max(Strike, 0) + FMath::RandRange(1, FMath::Max(1, StrikeList.Num() - 1))) % StrikeList.Num();
+	bStruck = false;
+	bGrabbed = true;
+	Lost = 0.0;
+	++Strikes;
+	Anim()->Play(StrikeNow().Seq, false, StrikeNow().Rate, 0.15f, true);
+	Anim()->At = StrikeNow().From;
+	if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 1.0f, FMath::FRandRange(0.92f, 1.05f)); }
+	Go(EMood::Attack);
+}
+
 /** Walks along the way. False at its end. */
 bool AHabershamZombie::Follow(float Dt, double Speed)
 {
@@ -582,6 +597,9 @@ bool AHabershamZombie::Follow(float Dt, double Speed)
 	StuckFor += Dt;
 	if (StuckFor > 0.8)
 	{
+		// At the edge of a boarded opening, a little to one side of it.
+		const int32 D = DoorAhead ? DoorAhead(Here, Here + Dir * FMath::Min(130.0, To.Size2D() + 20.0)) : -1;
+		if (D >= FirstBoards && FVector::Dist2D(Here, StuckAt) < 20.0) { Door = D; Blows = 0; DoorSpot = Here + Dir * 130.0; Way.Reset(); Strike = -1; Go(EMood::Break); return true; }
 		if (FVector::Dist2D(Here, StuckAt) < 0.8 * Speed * (Moves == Twitcher ? 0.1 : 0.2) && Apart.IsNearlyZero() && Gap() > 200.0)      // not held by you or another of them
 		{
 			++Unstuck;
@@ -1106,18 +1124,7 @@ void AHabershamZombie::Think(float Dt)
 		Lost += Dt;
 		Unseen = Field || bSees || bHears ? 0.0 : Unseen + Dt;
 		if (Unseen > 25.0) { Way.Reset(); Go(EMood::Idle); break; }
-		if (Gap() < Reach && bTouches)
-		{
-			Strike = (FMath::Max(Strike, 0) + FMath::RandRange(1, FMath::Max(1, StrikeList.Num() - 1))) % StrikeList.Num();      // never the same twice running
-			bStruck = false;
-			Lost = 0.0;
-			++Strikes;
-			A->Play(StrikeNow().Seq, false, StrikeNow().Rate, 0.15f, true);
-			A->At = StrikeNow().From;
-			if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 1.0f, FMath::FRandRange(0.92f, 1.05f)); }
-			Go(EMood::Attack);
-			break;
-		}
+		if (bTouches && (bBoarded ? Gap() < GrabReach && !bGrabbed : Gap() < Reach)) { StrikeOut(); break; }
 		FindWay(Dt);
 		if (WayAt >= Way.Num()) { MakeRoom(); }
 		const double Away = FVector::Dist(Prey.Feet, Feet());
@@ -1145,7 +1152,7 @@ void AHabershamZombie::Think(float Dt)
 		{
 			bStruck = true;
 			const bool bFacing = FVector::DotProduct((Prey.Feet - Feet()).GetSafeNormal2D(), GetActorForwardVector()) > 0.4;
-			if (Prey.bThere && Gap() < HitReach && bFacing && bTouches) { ++Hits; if (OnHit) { OnHit(); } }
+			if (Prey.bThere && Gap() < (bBoarded ? GrabReach + 12.0 : HitReach) && bFacing && bTouches) { ++Hits; if (OnHit) { OnHit(); } }
 		}
 		if (At >= S.Until || A->IsDone()) { Go(EMood::Chase); AskIn = 0.0; }
 		break;
@@ -1180,6 +1187,8 @@ void AHabershamZombie::Think(float Dt)
 		const FStrike& S = Moves == Crawler ? StrikeNow() : StrikeList[0];
 		if (Strike < 0 || A->Playing() != S.Seq || A->Time() >= S.Until)
 		{
+			// Between the planks at you, every other time.
+			if (Door >= FirstBoards && bBoarded && bTouches && !bGrabbed && Gap() < GrabReach) { StrikeOut(); break; }
 			Strike = 0;
 			bStruck = false;
 			A->Play(S.Seq, false, S.Rate, 0.15f, true);
@@ -1189,7 +1198,9 @@ void AHabershamZombie::Think(float Dt)
 		{
 			bStruck = true;
 			if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.8f); }
-			if (++Blows >= DoorBlows && OnDoorBroken) { OnDoorBroken(Door); }
+			bGrabbed = false;
+			if (Door >= FirstBoards) { if (OnBoards) { OnBoards(Door); } }
+			else if (++Blows >= DoorBlows && OnDoorBroken) { OnDoorBroken(Door); }
 		}
 		break;
 	}

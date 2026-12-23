@@ -95,6 +95,7 @@ void AHabersham4DGameMode::SetupWeapons()
 	Arsenal->Empty();
 	Arsenal->Give(UHabershamWeapons::Axe);      // to break through with
 	Charges = 3;
+	Planks = PlanksAtFirst;
 	if (!HitMarks) { HitMarks = GetWorld()->SpawnActor<AHabershamHitMarks>(); HitMarks->DrawnZ = [this](const FVector& W) { return DrawnZ(W); }; }
 	HitMarks->Clear();
 	PickupT = TNumericLimits<double>::Lowest();
@@ -148,7 +149,7 @@ void AHabersham4DGameMode::AddPickup(int32 Kind, bool bAmmo, const FVector& Wher
 	P.Kind = Kind;
 	P.bAmmo = bAmmo;
 	P.At = At;
-	const FWeaponSpec& S = UHabershamWeapons::Spec(P.IsHealth() ? 0 : Kind);
+	const FWeaponSpec& S = UHabershamWeapons::Spec(P.IsHealth() || P.IsLumber() ? 0 : Kind);
 	const FQuat Round = FRotator(0.0, FMath::FRandRange(0.0, 360.0), 0.0).Quaternion();
 	// Each its own component: the pack's material cannot be drawn instanced.
 	auto Put = [&](UStaticMesh* M, const FTransform& X)
@@ -164,7 +165,7 @@ void AHabersham4DGameMode::AddPickup(int32 Kind, bool bAmmo, const FVector& Wher
 		C->SetWorldTransform(X);
 		P.Meshes.Add(C);
 	};
-	if (P.IsHealth() || (bAmmo && (Kind == UHabershamWeapons::Shotgun || Kind == UHabershamWeapons::Sniper)))
+	if (P.IsHealth() || P.IsLumber() || (bAmmo && (Kind == UHabershamWeapons::Shotgun || Kind == UHabershamWeapons::Sniper)))
 	{
 		if (!AmmoBoxes)
 		{
@@ -184,7 +185,18 @@ void AHabersham4DGameMode::AddPickup(int32 Kind, bool bAmmo, const FVector& Wher
 			AmmoBoxes->SetCustomData(B, TArray<float>{ Paint.R, Paint.G, Paint.B, 0.0f }, true);
 			P.Boxes.Add(B);
 		};
-		if (P.IsHealth())      // a white case with a red cross on the lid
+		if (P.IsLumber())      // four planks, not quite on top of each other
+		{
+			for (int32 K = 0; K < LumberPack; ++K)
+			{
+				const FQuat Askew = Round * FRotator(0.0, FMath::FRandRange(-6.0, 6.0), 0.0).Quaternion();
+				const int32 B = AmmoBoxes->AddInstance(FTransform(Askew, At + FVector(0, 0, 2.0 + 3.9 * (K / 2)) + Round.RotateVector(FVector(FMath::FRandRange(-7.0, 7.0), K % 2 ? 7.4 : -7.4, 0)), FVector(118.0, 13.6, 3.7) / 100.0), true);
+				const float Shade = FMath::FRandRange(0.8f, 1.1f);
+				AmmoBoxes->SetCustomData(B, TArray<float>{ 0.52f * Shade, 0.34f * Shade, 0.17f * Shade, 0.0f }, true);
+				P.Boxes.Add(B);
+			}
+		}
+		else if (P.IsHealth())      // a white case with a red cross on the lid
 		{
 			Box(5.5, FVector(30, 21, 11), FLinearColor(0.80f, 0.80f, 0.78f));
 			Box(11.1, FVector(13, 4.5, 0.6), FLinearColor(0.62f, 0.01f, 0.01f));
@@ -215,6 +227,8 @@ void AHabersham4DGameMode::SeedPickups()
 	Corpses.Empty();
 	if (HitMarks) { HitMarks->Clear(); }
 	bNearSeeded = false;
+	SeedLumber();
+	const int32 Lumber = Pickups.Num();
 	TMap<FString, TArray<int32>> Counters;
 	TArray<int32> Stacks;
 	for (int32 I = 0; I < Reg->Num(); ++I)
@@ -242,7 +256,7 @@ void AHabersham4DGameMode::SeedPickups()
 			Free.RemoveAtSwap(K);
 		}
 	}
-	const int32 OnCounters = Pickups.Num();
+	const int32 OnCounters = Pickups.Num() - Lumber;
 	for (int32 N = 0; N < 12 && Stacks.Num() > 0; ++N)
 	{
 		const int32 K = FMath::RandHelper(Stacks.Num());
@@ -260,7 +274,7 @@ void AHabersham4DGameMode::SeedPickups()
 		FHitResult H;
 		if (GetWorld()->LineTraceSingleByObjectType(H, At + FVector(0, 0, 120), At - FVector(0, 0, 200), FCollisionObjectQueryParams(ECC_WorldStatic))) { DropSomething(H.ImpactPoint); }
 	}
-	UE_LOG(LogHabersham, Log, TEXT("Weapons and ammo: %d on counters in %d apartments, %d elsewhere"), OnCounters, Counters.Num(), Pickups.Num() - OnCounters);
+	UE_LOG(LogHabersham, Log, TEXT("Weapons and ammo: %d on counters in %d apartments, %d elsewhere; %d stacks of planks"), OnCounters, Counters.Num(), Pickups.Num() - OnCounters - Lumber, Lumber);
 }
 
 /** On the ground round you, from the search that places a zombie: a revolver and two more things the first time, one more with every zombie. */
@@ -270,6 +284,13 @@ void AHabersham4DGameMode::DropNear(const TArray<TPair<int32, double>>& Spots, i
 	int32 Want = bNearSeeded ? 1 + Extra : 3 + Extra;
 	const bool bFirst = !bNearSeeded;
 	bNearSeeded = true;
+	for (int32 K = 0, Stacks = 2; K < 200 && Stacks > 0 && Spots.Num() > 0; ++K)
+	{
+		const TPair<int32, double>& S = Spots[FMath::RandHelper(Spots.Num())];
+		if (S.Value < 300.0 || S.Value > 1600.0) { continue; }
+		AddPickup(LumberKind, false, ZombiePaths.SpotAt(S.Key));
+		--Stacks;
+	}
 	for (int32 K = 0; K < 400 && Want > 0 && Spots.Num() > 0; ++K)
 	{
 		const TPair<int32, double>& S = Spots[FMath::RandHelper(Spots.Num())];
@@ -328,6 +349,13 @@ bool AHabersham4DGameMode::TakeUp(FPickup& P, bool bAsked)
 			ShowToast(TEXT("Health"));
 		}
 	}
+	else if (P.IsLumber())
+	{
+		const int32 Had = Planks;
+		Planks = FMath::Min(MaxPlanks, Planks + LumberPack);
+		if (Planks == Had) { Why = FString::Printf(TEXT("You cannot carry more than %d planks"), MaxPlanks); }
+		else { ShowToast(FString::Printf(TEXT("%d planks"), Planks - Had)); }
+	}
 	else
 	{
 		const FWeaponSpec& S = UHabershamWeapons::Spec(P.Kind);
@@ -361,7 +389,7 @@ void AHabersham4DGameMode::WalkOver()
 	const FVector Feet = HabershamCoords::ToUE(Walker->FeetPosition());
 	for (FPickup& P : Pickups)
 	{
-		if (P.bTaken || !(P.IsHealth() || P.bAmmo) || FVector::DistSquared2D(P.At, Feet) > FMath::Square(WalkReach) || P.At.Z < Feet.Z - 40.0 || P.At.Z > Feet.Z + 140.0) { continue; }
+		if (P.bTaken || !(P.IsHealth() || P.IsLumber() || P.bAmmo) || FVector::DistSquared2D(P.At, Feet) > FMath::Square(WalkReach) || P.At.Z < Feet.Z - 40.0 || P.At.Z > Feet.Z + 140.0) { continue; }
 		FHitResult H;
 		if (GetWorld()->LineTraceSingleByObjectType(H, Walker->Camera->GetComponentLocation(), P.At + FVector(0, 0, 8), FCollisionObjectQueryParams(ECC_WorldStatic)) && FVector::Dist(H.ImpactPoint, P.At) > 40.0) { continue; }
 		TakeUp(P, false);
@@ -399,6 +427,7 @@ void AHabersham4DGameMode::WeaponShot(int32 Kind, const FVector& From, const TAr
 		else if (bWall) { HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, true); Walls.Add(H); }
 	}
 	if (Kind == UHabershamWeapons::Shotgun) { BlowIn(From, Walls); }
+	ShotAtBoards(Kind, From, Dirs);
 	for (const FHurt& E : Hurt)
 	{
 		FZombieBlow B;
@@ -450,6 +479,7 @@ void AHabersham4DGameMode::WeaponBlow(int32 Kind)
 	const bool bWall = GetWorld()->LineTraceSingleByObjectType(H, From, From + D * S.Reach, FCollisionObjectQueryParams(ECC_WorldStatic), Q);
 	FVector At;
 	int32 Limb = -1;
+	if (Kind != UHabershamWeapons::Knife && BlowAtBoards(Kind, From, D, bWall ? H.Distance : S.Reach)) { return; }      // a blade goes between the planks
 	if (AHabershamZombie* Z = FirstHit(AllZombies(), From, D, bWall ? H.Distance : S.Reach, Kind == UHabershamWeapons::Knife ? 16.0 : 24.0, At, Limb))
 	{
 		HitMarks->Bleed(At, D, Kind == UHabershamWeapons::Bat || Kind == UHabershamWeapons::Stick ? 8 : 16);
@@ -536,12 +566,13 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 	if (OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold) { TickCharges(Dt); }
 	if (bGoes) { WalkOver(); }
 	PickupAimed = bGoes ? FindPickup() : -1;
+	TickBoards(Dt, bGoes);
 	if (!bGoes || !PC) { Arsenal->Aim(false); bFireHeld = false; if (Glint) { Glint->SetVisibility(false); } return; }
 	if (PickupAimed >= 0)
 	{
 		const FPickup& P = Pickups[PickupAimed];
-		const FWeaponSpec& S = UHabershamWeapons::Spec(P.IsHealth() ? 0 : P.Kind);
-		DoorHint = P.IsHealth() ? TEXT("E   take the health kit") : P.bAmmo ? FString::Printf(TEXT("E   take %d %s"), S.Pack, S.AmmoName) : FString::Printf(TEXT("E   take the %s"), S.Name);
+		const FWeaponSpec& S = UHabershamWeapons::Spec(P.IsHealth() || P.IsLumber() ? 0 : P.Kind);
+		DoorHint = P.IsLumber() ? FString::Printf(TEXT("E   take %d planks"), LumberPack) : P.IsHealth() ? TEXT("E   take the health kit") : P.bAmmo ? FString::Printf(TEXT("E   take %d %s"), S.Pack, S.AmmoName) : FString::Printf(TEXT("E   take the %s"), S.Name);
 	}
 	// A faint light over the nearest thing, so it can be found in the dark.
 	if (!Glint)
@@ -569,7 +600,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 
 	// The keys. The click that takes hold of the mouse does not fire.
 	const bool bMouse = PC->IsLookCaptured() || IsTesting();
-	const bool bDown = bMouse && PC->IsInputKeyDown(EKeys::LeftMouseButton);
+	const bool bDown = bMouse && !Arsenal->bLower && PC->IsInputKeyDown(EKeys::LeftMouseButton);
 	const bool bPressed = bMouse && bLookWas && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	bLookWas = bMouse;
 	if (bPressed) { bFireHeld = true; }
@@ -647,7 +678,7 @@ void AHabersham4DGameMode::PoseWeapon(const TSharedPtr<FJsonObject>& Shot)
 	for (int32 K = 0; K < A->Num(); ++K)
 	{
 		const int32 Kind = (int32)(*A)[K]->AsNumber();
-		AddPickup(Kind == 200 ? HealthKind : Kind % 100, Kind >= 100 && Kind < 200, You + Walker->GetActorForwardVector() * (110.0 + 55.0 * (K / 4)) + Walker->GetActorRightVector() * (-75.0 + 50.0 * (K % 4)));
+		AddPickup(Kind == 200 ? HealthKind : Kind == 201 ? LumberKind : Kind % 100, Kind >= 100 && Kind < 200, You + Walker->GetActorForwardVector() * (110.0 + 55.0 * (K / 4)) + Walker->GetActorRightVector() * (-75.0 + 50.0 * (K % 4)));
 	}
 }
 
@@ -714,7 +745,7 @@ void AHabersham4DGameMode::TestWeapons()
 		Check(Zombie != nullptr, TEXT("a zombie is there"));
 		if (!Zombie) { EndTest(false); return; }
 		Check(Arsenal->Held() == UHabershamWeapons::None && Arsenal->Has(UHabershamWeapons::Knife) && !Arsenal->Has(UHabershamWeapons::Revolver), TEXT("you start with the flashlight, a knife and an axe"));
-		Check(Arsenal->NumSounds() == 22, FString::Printf(TEXT("%d of 22 sounds"), Arsenal->NumSounds()));
+		Check(Arsenal->NumSounds() == 24, FString::Printf(TEXT("%d of 24 sounds"), Arsenal->NumSounds()));
 		Check(Pickups.Num() > 40 && Pickups.Num() < 400, FString::Printf(TEXT("%d things to find"), Pickups.Num()));
 		{
 			int32 Close = 0, Off = 0;

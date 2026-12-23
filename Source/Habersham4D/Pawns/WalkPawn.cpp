@@ -52,6 +52,12 @@ AHabershamWalkPawn::AHabershamWalkPawn()
 	SetActorEnableCollision(false);
 }
 
+void AHabershamWalkPawn::SwitchLight()
+{
+	Flashlight->SetVisibility(!Flashlight->IsVisible());
+	if (OnFlashlight) { OnFlashlight(Flashlight->IsVisible()); }
+}
+
 FVector AHabershamWalkPawn::FeetPosition() const
 {
 	return HabershamCoords::FromUE(GetActorLocation()) - FVector(0.0, Half, 0.0);
@@ -240,11 +246,7 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 	{
 		SetFlying(!bFlying);
 	}
-	if (Pressed(EKeys::F))
-	{
-		Flashlight->SetVisibility(!Flashlight->IsVisible());
-		if (OnFlashlight) { OnFlashlight(Flashlight->IsVisible()); }
-	}
+	if (Pressed(EKeys::F) && !bLightWaits) { SwitchLight(); }
 
 	FVector2D In = FVector2D::ZeroVector;
 	if (Down(EKeys::W) || Down(EKeys::Up)) { In.Y -= 1.0; }

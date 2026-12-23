@@ -130,6 +130,10 @@ public:
 	TFunction<int32(const FVector& A, const FVector& B)> DoorAhead;
 	/** It has beaten this door open. */
 	TFunction<void(int32)> OnDoorBroken;
+	/** From here on DoorAhead means planks nailed over an opening: they come off blow by blow (OnBoards), and it reaches for you between them. */
+	static constexpr int32 FirstBoards = 100000;
+	static constexpr double GrabReach = 100.0;
+	TFunction<void(int32)> OnBoards;
 
 	/** Shared by all of them: only so many moan at once, the nearest. */
 	USoundConcurrency* Together = nullptr;
@@ -153,6 +157,8 @@ private:
 	double Pace() const;
 	const FStrike& StrikeNow() const { return Moves == Crawler && CrawlStrike.Seq ? CrawlStrike : StrikeList[FMath::Max(Strike, 0)]; }
 	bool Follow(float Dt, double Speed);
+	void StrikeOut();
+	bool bBoarded = false, bGrabbed = false;      // planks between you and it; it reached through them last time
 	void Turn(const FVector& Toward, float Dt, float DegPerSec);
 	void FindWay(float Dt);
 	void PickWander();

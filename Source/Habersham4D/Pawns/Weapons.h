@@ -95,6 +95,7 @@ public:
 	void PoseWork(EWork InWork, float T, bool bInEmpty);
 	void Say(const TCHAR* Sound, float Volume = 1.0f, float Pitch = 1.0f);
 
+	bool bLower = false;            // the hands are busy with something else
 	bool IsReloading() const { return Work > EWork::Cycle; }
 	/** Pumping, working the bolt or reloading. */
 	EWork Working() const { return Work; }

@@ -110,6 +110,12 @@ def make():
     heave = band(rng.standard_normal(len(k)), 110, 850)
     sounds["Heave"] = (0.7, mix(0.45, (0, 1, heave / np.abs(heave).max() * np.sin(np.pi * np.minimum(1, k / 0.42) ** 0.7) ** 3), (0.02, 0.5, sweep(0.36, 95, 60, 0.12, 0.1) * np.minimum(1, t(0.36) / 0.08))))
     sounds["Chop"] = (0.95, np.tanh(1.8 * mix(0.6, (0, 1.3, sweep(0.5, 130, 46, 0.09, 0.025)), (0, 0.8, noise(0.25, 180, 1500, 0.03)), (0.0, 0.5, noise(0.1, 1200, 5200, 0.008)), (0.02, 0.35, crack(0.4, 7)))))
+    # The barricades: a nail driven into lumber, and a plank torn off its nails.
+    nail = mix(0.3, (0, 1.0, click(2600, 0.02)), (0, 0.7, click(1180, 0.03)), (0, 0.9, sweep(0.2, 240, 120, 0.03, 0.02)), (0, 0.4, noise(0.12, 300, 1800, 0.02)))
+    sounds["Hammer"] = (0.9, np.tanh(3.0 * nail))
+    k = t(0.5)
+    creak = band(np.sign(np.sin(2 * np.pi * np.cumsum(38 + 70 * k + 14 * rng.standard_normal(len(k)).cumsum() / 60) / RATE)), 350, 2600) * np.minimum(1, k / 0.05) * np.exp(-k / 0.22)
+    sounds["Plank"] = (0.9, np.tanh(2.2 * mix(1.0, (0, 0.8, creak / np.abs(creak).max()), (0.24, 1.0, crack(0.3, 9)), (0.26, 0.7, thud), (0.6, 0.45, thud * 0.8), (0.68, 0.25, noise(0.2, 250, 1600, 0.04)))))
     os.makedirs(TMP, exist_ok=True)
     for name, (peak, x) in sounds.items():
         n = int(0.01 * RATE)

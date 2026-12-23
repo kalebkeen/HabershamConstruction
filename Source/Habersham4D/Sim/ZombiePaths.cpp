@@ -15,6 +15,28 @@ namespace
 	}
 }
 
+bool FZombiePaths::FToll::Crossed(const FVector& A, const FVector& B, double Wider) const
+{
+	const double Da = FVector::DotProduct(A - Mid, Normal), Db = FVector::DotProduct(B - Mid, Normal);
+	if ((Da >= 0.0) == (Db >= 0.0)) { return false; }
+	const FVector P = FMath::Lerp(A, B, Da / (Da - Db)) - Mid;
+	return P.Z > -90.0 && P.Z < High && FMath::Abs(FVector::DotProduct(P, FVector(-Normal.Y, Normal.X, 0.0))) < Half + Wider;
+}
+
+void FZombiePaths::SetTolls(const TArray<FToll>& In)
+{
+	Tolls = In;
+	TollBox = FBox(ForceInit);
+	for (const FToll& X : Tolls) { TollBox += FBox::BuildAABB(X.Mid + FVector(0, 0, X.High * 0.5), FVector(X.Half + 60.0, X.Half + 60.0, X.High * 0.5 + 120.0)); }
+}
+
+double FZombiePaths::TollBetween(const FVector& A, const FVector& B) const
+{
+	double Out = 0.0;
+	if (Tolls.Num() > 0 && TollBox.IsInside(B)) { for (const FToll& X : Tolls) { if (X.Crossed(A, B, 14.0)) { Out += X.Extra; } } }
+	return Out;
+}
+
 void FZombiePaths::Reset()
 {
 	Spots.Reset();
@@ -154,7 +176,7 @@ void FZombiePaths::Begin(int32 From, int32 Goal, double MaxCost, int32 MaxSpots,
 	if (!bSearching) { return; }
 	FSpot& S = Spots[From];
 	S.Mark = Mark;
-	S.Cost = 0.0;
+	S.Cost = S.Walk = 0.0;
 	S.From = -1;
 	S.bClosed = false;
 	Open.HeapPush(FOpen{ Guess(From), From });
@@ -179,16 +201,17 @@ bool FZombiePaths::Step(double BudgetMs)
 		const int32* Link = Links(O.Spot);   // may add spots: no references across this
 		int32 To[8];
 		FMemory::Memcpy(To, Link, sizeof(To));
-		const double Here = Spots[O.Spot].Cost;
+		const double Here = Spots[O.Spot].Cost, Walked = Spots[O.Spot].Walk;
 		const FVector A = Spots[O.Spot].At;
 		for (const int32 N : To)
 		{
 			if (N < 0) { continue; }
 			FSpot& S = Spots[N];
 			if (bBackward && A.Z - S.At.Z > StepUp) { continue; }
-			const double Cost = Here + FVector::Dist(A, S.At);
-			if (Cost > Farthest || (S.Mark == Mark && Cost >= S.Cost - 0.01)) { continue; }
+			const double Far = FVector::Dist(A, S.At), Cost = Here + Far + TollBetween(A, S.At);
+			if (Walked + Far > Farthest || (S.Mark == Mark && Cost >= S.Cost - 0.01)) { continue; }
 			S.Mark = Mark;
+			S.Walk = Walked + Far;
 			S.Cost = Cost;
 			S.From = O.Spot;
 			S.bClosed = false;
@@ -207,7 +230,7 @@ double FZombiePaths::CostTo(int32 I) const
 void FZombiePaths::Found(TArray<TPair<int32, double>>& Out) const
 {
 	Out.Reset();
-	for (int32 I = 0; I < Spots.Num(); ++I) { if (Spots[I].Mark == Mark && Spots[I].bClosed) { Out.Emplace(I, Spots[I].Cost); } }
+	for (int32 I = 0; I < Spots.Num(); ++I) { if (Spots[I].Mark == Mark && Spots[I].bClosed) { Out.Emplace(I, Spots[I].Walk); } }
 }
 
 bool FZombiePaths::Straight(int32 A, int32 B)
@@ -221,7 +244,7 @@ bool FZombiePaths::Straight(int32 A, int32 B)
 		const FIntPoint Next(FMath::RoundToInt32(FMath::Lerp((double)From.X, (double)Goal.X, (double)K / N)), FMath::RoundToInt32(FMath::Lerp((double)From.Y, (double)Goal.Y, (double)K / N)));
 		const int32 D = DirectionOf(Next - Spots[At].Square);
 		const int32 To = D < 0 ? -1 : Links(At)[D];
-		if (To < 0) { return false; }
+		if (To < 0 || TollBetween(Spots[At].At, Spots[To].At) > 0.0) { return false; }
 		At = To;
 	}
 	return At == B;
@@ -241,11 +264,13 @@ void FZombiePaths::Keep(FField& Out) const
 	Out.Goal = Start;
 	Out.Next.SetNumUninitialized(Spots.Num());
 	Out.Cost.SetNumUninitialized(Spots.Num());
+	Out.Walk.SetNumUninitialized(Spots.Num());
 	for (int32 I = 0; I < Spots.Num(); ++I)
 	{
 		const bool bIn = Spots[I].Mark == Mark && Spots[I].bClosed;
 		Out.Next[I] = bIn ? Spots[I].From : -1;
 		Out.Cost[I] = bIn ? (float)Spots[I].Cost : -1.0f;
+		Out.Walk[I] = bIn ? (float)Spots[I].Walk : -1.0f;
 	}
 }
 

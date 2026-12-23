@@ -220,8 +220,9 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 	Z->Together = ZombieTalk;
 	Z->StepSounds = StepTakes.Find(TEXT("Dirt"));
 	Z->OnHit = [this]() { ZombieBlow(); };
-	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return ClosedDoorBetween(A, B); };
-	Z->OnDoorBroken = [this](int32 D) { if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
+	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return AheadOf(A, B); };
+	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D)) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
+	Z->OnBoards = [this](int32 Id) { HitBoards(Id, BoardBlow(Game.Number)); };
 	return Z;
 }
 

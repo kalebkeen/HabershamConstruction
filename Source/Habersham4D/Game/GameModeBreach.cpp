@@ -39,6 +39,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int3
 	if (!B.Any()) { return false; }
 	BrokenT = T;
 	BreachMs = B.Ms;
+	for (const FHabershamBreak::FBit& W : B.Bits) { WoodSplit += W.Kind == 1 ? 1 : 0; }
 	if (!Rubble) { Rubble = GetWorld()->SpawnActor<AHabershamRubble>(); }
 	Rubble->Throw(B, Hole.At, Hole.Normal, Hole.Radius * 0.8, Speed);
 	Rubble->Dust(Hole.At, Hole.Normal, Dust, Hole.Radius * 0.9, Speed * 0.6);
@@ -57,6 +58,8 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int3
 	}
 	ZombiePaths.Touch(B.Box);
 	FieldWait = 0.0;
+	if (FMath::Abs(Hole.Normal.Z) < 0.5) { WallHoles.Add(Hole); }
+	LoosenBoards(Hole);
 	if (HitMarks) { HitMarks->Wipe([&Hole](const FVector& P) { return Hole.Edge(P, 1.05) < 0.0; }); }
 	// What lay there falls.
 	for (int32 I = 0, N = Pickups.Num(); I < N; ++I)
@@ -85,6 +88,8 @@ void AHabersham4DGameMode::MendBuildings()
 	Laid.Empty();
 	if (ChargeMesh) { ChargeMesh->ClearInstances(); }
 	if (Rubble) { Rubble->Clear(); }
+	ClearBoards();
+	WallHoles.Empty();
 	if (!Reg->IsBroken()) { return; }
 	Reg->MendBreaks();
 	bDirty = true;
@@ -125,7 +130,9 @@ bool AHabersham4DGameMode::Chop(const FVector& At, const FVector& Normal)
 		if (GetWorld()->LineTraceSingleByObjectType(F, Off, Off - FVector(0, 0, 70), Built)) { H.Down = FMath::Max(0.0, F.Distance - H.Radius * 0.5); }
 	}
 	H.Seed = FMath::VRand() * 300.0;
+	const int32 Had = WoodSplit;
 	if (!Breach(H, 230.0, 4)) { return false; }
+	if (WoodSplit > Had && Planks < MaxPlanks) { ++Planks; ShowToast(FString::Printf(TEXT("A plank from the wall   (%d)"), Planks)); }
 	Arsenal->Say(TEXT("SW_Splinter"), 0.9f, FMath::FRandRange(0.88f, 1.12f));
 	return true;
 }
@@ -292,7 +299,8 @@ void AHabersham4DGameMode::Explode(const FVector& At, const FVector& Normal)
 FString AHabersham4DGameMode::ChargeText() const
 {
 	if (!Arsenal || !Arsenal->IsLoaded()) { return FString(); }
-	return InRounds() ? FString::Printf(TEXT("G   %d charge%s"), Charges, Charges == 1 ? TEXT("") : TEXT("s")) : TEXT("G   charge");
+	const FString Wood = FString::Printf(TEXT("%d plank%s        "), Planks, Planks == 1 ? TEXT("") : TEXT("s"));
+	return Wood + (InRounds() ? FString::Printf(TEXT("G   %d charge%s"), Charges, Charges == 1 ? TEXT("") : TEXT("s")) : FString(TEXT("G   charge")));
 }
 
 void AHabersham4DGameMode::MoreCharges(int32 Count) { Charges = FMath::Min(MaxCharges, Charges + Count); }

@@ -422,7 +422,7 @@ int32 AHabershamElements::NumParts() const
 
 void AHabershamElements::MendBreaks()
 {
-	if (Broken.Num() == 0) { return; }
+	if (!IsBroken()) { return; }
 	for (const auto& B : Broken)
 	{
 		if (B.Value.Gone.Num() == 0) { continue; }

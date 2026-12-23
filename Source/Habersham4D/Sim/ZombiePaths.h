@@ -25,6 +25,14 @@ public:
 	/** Something in here was broken: look again at the squares it touches. */
 	int32 Touch(const FBox& Box);
 	double LastMs = 0.0;             // what the last Step took
+	/** An opening that is boarded up: a way through it counts as this much longer, and no straight line crosses it. */
+	struct FToll
+	{
+		FVector Mid = FVector::ZeroVector, Normal = FVector::ForwardVector;      // on its lower edge
+		double Half = 45.0, High = 200.0, Extra = 0.0;
+		bool Crossed(const FVector& A, const FVector& B, double Wider = 0.0) const;
+	};
+	void SetTolls(const TArray<FToll>& In);
 	int32 NumSpots() const { return Spots.Num(); }
 	FVector SpotAt(int32 I) const { return Spots[I].At; }
 
@@ -35,7 +43,8 @@ public:
 		uint32 Serial = 0;
 		int32 Goal = -1;
 		TArray<int32> Next;
-		TArray<float> Cost;         // walking distance to Goal, or -1
+		TArray<float> Cost;         // distance to Goal with the tolls on the way, or -1
+		TArray<float> Walk;         // without them
 		bool Has(int32 Spot) const { return Cost.IsValidIndex(Spot) && Cost[Spot] >= 0.0f; }
 	};
 	void Keep(FField& Out) const;
@@ -75,7 +84,7 @@ private:
 		bool bLinked = false;
 		// the search under way
 		uint32 Mark = 0;
-		double Cost = 0.0;
+		double Cost = 0.0, Walk = 0.0;
 		int32 From = -1;
 		bool bClosed = false;
 	};
@@ -94,6 +103,9 @@ private:
 
 	TWeakObjectPtr<UWorld> World;
 	TArray<TWeakObjectPtr<const UPrimitiveComponent>> Ignored;
+	TArray<FToll> Tolls;
+	FBox TollBox = FBox(ForceInit);
+	double TollBetween(const FVector& A, const FVector& B) const;
 	TArray<FSpot> Spots;
 	TMap<FIntPoint, TArray<int32, TInlineAllocator<2>>> Columns;
 	TArray<FOpen> Open;

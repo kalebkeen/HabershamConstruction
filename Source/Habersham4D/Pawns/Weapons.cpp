@@ -104,7 +104,7 @@ bool UHabershamWeapons::Load(UHabershamBodycam* InCam)
 	FireSeq = LoadIfThere<UAnimSequence>(Anims + TEXT("FP_Rifle_Fire"));
 	if (!HoldSeq) { return false; }
 	for (const TCHAR* N : { TEXT("SW_Revolver"), TEXT("SW_Shotgun"), TEXT("SW_Rifle"), TEXT("SW_Sniper"), TEXT("SW_Revolver2"), TEXT("SW_Shotgun2"), TEXT("SW_Rifle2"), TEXT("SW_Sniper2"), TEXT("SW_Dry"), TEXT("SW_ReloadOut"), TEXT("SW_ReloadIn"), TEXT("SW_Pump"),
-		TEXT("SW_Swing"), TEXT("SW_HitBody"), TEXT("SW_HitHard"), TEXT("SW_Take"), TEXT("SW_Fall"), TEXT("SW_Splinter"), TEXT("SW_Blast"), TEXT("SW_Beep"), TEXT("SW_Heave"), TEXT("SW_Chop") })
+		TEXT("SW_Swing"), TEXT("SW_HitBody"), TEXT("SW_HitHard"), TEXT("SW_Take"), TEXT("SW_Fall"), TEXT("SW_Splinter"), TEXT("SW_Blast"), TEXT("SW_Beep"), TEXT("SW_Heave"), TEXT("SW_Chop"), TEXT("SW_Hammer"), TEXT("SW_Plank") })
 	{
 		if (USoundBase* S = LoadIfThere<USoundBase>(Ours + N)) { Sounds.Add(N, S); }
 	}
@@ -608,10 +608,10 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	Bloom = FMath::Max(0.0f, Bloom - Dt * 3.5f);
 
 	// One down, the other up.
-	if (Want != Now)
+	if (Want != Now || bLower)
 	{
 		Raised -= Dt / ChangeTime;
-		if (Raised <= 0.0f) { Raised = 0.0f; Show(Want); }
+		if (Raised <= 0.0f) { Raised = 0.0f; if (Want != Now) { Show(Want); } }
 	}
 	else { Raised = FMath::Min(1.0f, Raised + Dt / ChangeTime); }
 
