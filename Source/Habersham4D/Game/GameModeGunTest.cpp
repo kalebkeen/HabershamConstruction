@@ -19,6 +19,8 @@ void AHabersham4DGameMode::TestGuns()
 	using W = UHabershamWeapons;
 	static int32 Had = 0, Kind = 0;
 	static double At = 0.0, From = 0.0, Most = 0.0, Worst = 0.0, WorstTurn = 0.0;
+	static double Hand = 0.0, Shook = 0.0, ShotOff = 0.0, WasAimed = 0.0;
+	static int32 ShotsSeen = 0;
 	static FVector Stand = FVector::ZeroVector, Ahead = FVector::ForwardVector;
 	const double Dt = GetWorld()->GetDeltaSeconds();
 	At += Dt;
@@ -75,7 +77,10 @@ void AHabersham4DGameMode::TestGuns()
 		Go(2);
 		break;
 	case 2:   // a magazine from the hip: pace, climb, and loading by itself
-		if (At < 1.5) { return; }
+		// How far the steps and the breathing shake the picture off the camera's own line, standing at the hip.
+		if (const APlayerCameraManager* PC = Controller()->PlayerCameraManager; PC && At > 0.7) { Shook = FMath::Max(Shook, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, FVector::DotProduct(PC->GetCameraRotation().Vector(), Walker->Camera->GetForwardVector()))))); }
+		if (At < 4.0) { return; }
+		UE_LOG(LogHabersham, Display, TEXT("    standing, the picture shakes up to %.2f degrees off the camera's line"), Shook);
 		Fill(W::Rifle);
 		From = Walker->Pitch;
 		Most = 0.0;
@@ -107,24 +112,46 @@ void AHabersham4DGameMode::TestGuns()
 		Arsenal->Take(Kind);
 		Fill(Kind);
 		TestKey(EKeys::RightMouseButton, true);
-		Worst = WorstTurn = 0.0;
+		Worst = WorstTurn = Hand = ShotOff = WasAimed = 0.0;
 		Most = 0.0;
+		ShotsSeen = 0;
+		Arsenal->OnShot = [this](int32 K, const FVector& Eye, const TArray<FVector>& Dirs)
+		{
+			// Against the picture you saw when you shot, and where the sights were in it.
+			FVector Sum = FVector::ZeroVector, Sight, Barrel;
+			for (const FVector& D : Dirs) { Sum += D; }
+			Arsenal->SightLine(Sight, Barrel);
+			const FVector Seen = Controller()->PlayerCameraManager->GetCameraRotation().Vector(), Points = Walker->Camera->GetComponentTransform().TransformVectorNoScale(Barrel);
+			for (const FVector& V : { Seen, Points }) { ShotOff = FMath::Max(ShotOff, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, FVector::DotProduct(Sum.GetSafeNormal(), V))))); }
+			++ShotsSeen;
+			WeaponShot(K, Eye, Dirs);
+		};
 		Go(7);
 		break;
 	case 7:
 		if (At < 1.6) { return; }
+		if (At > 2.8) { Walker->Look(FMath::DegreesToRadians(60.0 * Dt), 0.0); }      // the mouse moves on
+		if (WasAimed == 0.0)
 		{
 			FVector Sight, Dir;
 			Arsenal->SightLine(Sight, Dir);
 			Worst = FMath::Max3(Worst, FMath::Abs(Sight.Y), FMath::Abs(Sight.Z + 0.4));
 			WorstTurn = FMath::Max(WorstTurn, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, Dir.X))));
+			const FQuat Held(0.03724, -0.26213, 0.95959, -0.09531);
+			Hand = FMath::Max(Hand, FMath::RadiansToDegrees(Bodycam->ArmsMesh()->GetSocketTransform(TEXT("hand_r"), RTS_Component).GetRotation().AngularDistance(Held)));
 			if (const APlayerCameraManager* PC = Controller()->PlayerCameraManager) { Most = FMath::Max(Most, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, FVector::DotProduct(PC->GetCameraRotation().Vector(), Walker->Camera->GetForwardVector()))))); }
 		}
-		if (At < 5.0) { return; }
-		Check(Arsenal->Aimed() >= 1.0f && Worst < 0.12 && WorstTurn < 0.2, FString::Printf(TEXT("%s: the sights stay within %.2f cm and %.2f degrees of the shot"), W::Spec(Kind).Name, Worst, WorstTurn));
+		if (At > 3.6 && WasAimed == 0.0) { WasAimed = Arsenal->Aimed(); TestTap(EKeys::LeftMouseButton); }
+		if (At < 5.4) { return; }
+		Check(ShotsSeen == 1 && ShotOff < (Kind == W::Shotgun ? 1.8 : 0.1), FString::Printf(TEXT("%s: shot while turning 60 degrees a second it goes within %.3f degrees of the sights and of what you saw"), W::Spec(Kind).Name, ShotOff));
+		UE_LOG(LogHabersham, Display, TEXT("    %s: the hand itself turns up to %.2f degrees in the animation"), W::Spec(Kind).Name, Hand);
+		Check(WasAimed >= 1.0 && Worst < 0.12 && WorstTurn < 0.2, FString::Printf(TEXT("%s: the sights stay within %.2f cm and %.2f degrees of the shot"), W::Spec(Kind).Name, Worst, WorstTurn));
 		if (Kind == W::Sniper) { Check(IsScoped() && Most < 0.03, FString::Printf(TEXT("the cross in the scope is on the shot (%.3f degrees off at the most)"), Most)); }
 		if (++Kind < W::Num) { Go(6); return; }
 		TestKey(EKeys::RightMouseButton, false);
+		Arsenal->OnShot = [this](int32 K, const FVector& Eye, const TArray<FVector>& Dirs) { WeaponShot(K, Eye, Dirs); };
+		Fill(W::Sniper);
+		Away();
 		TestTap(EKeys::LeftMouseButton);
 		Go(8);
 		break;
