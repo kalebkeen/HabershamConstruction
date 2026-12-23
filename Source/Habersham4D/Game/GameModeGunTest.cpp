@@ -10,6 +10,8 @@
 #include "Pawns/ZombiePawn.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
 #include "InputCoreTypes.h"
 
 void AHabersham4DGameMode::TestGuns()

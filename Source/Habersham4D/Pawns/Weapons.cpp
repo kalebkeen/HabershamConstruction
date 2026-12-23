@@ -380,6 +380,7 @@ void UHabershamWeapons::DoWork(float Dt)
 {
 	const FWeaponSpec& S = Specs[Now];
 	if (Want != Now) { return; }        // half done, it goes down as it is
+	if (bUnpumped[Now] && Loaded[Now] > 0 && Work == EWork::None && CycleIn <= 0.0f) { CycleIn = 0.01f; }     // however it came to be left like that
 	if (CycleIn > 0.0f)
 	{
 		CycleIn -= Dt;
