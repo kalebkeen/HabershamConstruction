@@ -73,7 +73,7 @@ public:
 	virtual void Landed(const FHitResult& Hit) override;
 	/** Hit the ground hard after a fall through a floor. */
 	TFunction<void(AHabershamZombie*)> OnThud;
-	int32 Falls = 0;
+	int32 TimesFallen = 0;
 
 	/** The body, the animations and the sounds. False without a model or the animation packs. */
 	bool Dress(const FString& MeshPath);

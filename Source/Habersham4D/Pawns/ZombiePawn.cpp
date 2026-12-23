@@ -1094,7 +1094,7 @@ void AHabershamZombie::Landed(const FHitResult& Hit)
 	bInAir = false;
 	const double Hard = -GetCharacterMovement()->Velocity.Z;
 	if (Hard < 560.0 || Mood == EMood::Dead || bPosed) { return; }
-	++Falls;
+	++TimesFallen;
 	Health = FMath::Max(FMath::Min(Health, 0.1f * Whole), Health - 0.15f * Whole * (float)(Hard / 830.0));
 	Strike = -1;
 	Way.Reset();

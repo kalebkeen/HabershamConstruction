@@ -315,7 +315,7 @@ void AHabersham4DGameMode::TestFloors()
 	{
 		PlayerHealth = 100.0f;
 		if (Zombie->Mood == AHabershamZombie::EMood::Idle || Zombie->Mood == AHabershamZombie::EMood::Wander) { Zombie->Mood = AHabershamZombie::EMood::Chase; }
-		if (Zombie->Falls > 0 && !bLay)
+		if (Zombie->TimesFallen > 0 && !bLay)
 		{
 			bLay = true;
 			Check(Zombie->Mood == AHabershamZombie::EMood::Stagger && Zombie->Health < 100.0f && Zombie->Health > 50.0f, FString::Printf(TEXT("it jumps after you: down after %.1f s, %.0f of 100 left"), Waited / 60.0, Zombie->Health));
