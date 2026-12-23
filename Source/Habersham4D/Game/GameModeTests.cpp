@@ -183,6 +183,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("steps")) { TestSteps(); }
 	else if (TestName == TEXT("radios")) { TestRadios(); }
 	else if (TestName == TEXT("plans")) { TestPlans(); }
+	else if (TestName == TEXT("plannotes")) { TestPlanNotes(); }
 	else if (TestName == TEXT("bodycam")) { TestBodycam(); }
 	else if (TestName == TEXT("zombies") || TestName == TEXT("zombiedoors")) { TestZombies(); }
 	else if (TestName == TEXT("weapons")) { TestWeapons(); }
@@ -1430,8 +1431,8 @@ namespace
 	void TestMouse(const TCHAR* What, const FVector2D& At, const FVector2D& From, float Wheel = 0.f)
 	{
 		FSlateApplication& App = FSlateApplication::Get();
-		const FKey L = EKeys::LeftMouseButton;
-		const FString W = What;
+		FString W = What;
+		const FKey L = W.RemoveFromStart(TEXT("right ")) ? EKeys::RightMouseButton : EKeys::LeftMouseButton;
 		TSet<FKey> Held;
 		if (W == TEXT("down") || W == TEXT("move")) { Held.Add(L); }
 		const FPointerEvent E(0, At, From, Held, W == TEXT("down") || W == TEXT("up") ? L : FKey(EKeys::Invalid), Wheel, FModifierKeysState());
@@ -1602,17 +1603,17 @@ void AHabersham4DGameMode::TestPlans()
 			TestStep = 18;
 			break;
 		}
-		if (Buttons.Num() != PlanList.Num() + 3 || Paper.Num() != 1)
+		if (Buttons.Num() != PlanList.Num() + 5 || Paper.Num() != 1)
 		{
 			Check(false, FString::Printf(TEXT("the clipboard's widgets: %d boards, %d buttons"), Clipboards.Num(), Buttons.Num()));
 			EndTest(false);
 			return;
 		}
-		TestClick(Buttons[2]);
+		TestClick(Buttons[4]);   // after Add a note, All notes and Put away: Back, Next, the sheets
 		Check(PlanAt == 1, TEXT("the Next button turns to the next sheet: ") + PlanCaption());
-		TestClick(Buttons[1]);
+		TestClick(Buttons[3]);
 		Check(PlanAt == 0, TEXT("the Back button turns back"));
-		TestClick(Buttons[3 + 2]);
+		TestClick(Buttons[5 + 2]);
 		Check(PlanAt == 2, TEXT("a sheet's button goes straight to it: ") + PlanCaption());
 		TestWait = 3;
 		break;
@@ -1646,6 +1647,188 @@ void AHabersham4DGameMode::TestPlans()
 		Check(!bPlansOpen, TEXT("Tab again puts it away"));
 		EndTest(TestFailures == 0);
 		break;
+	default:
+		break;
+	}
+}
+
+void AHabersham4DGameMode::TestPlanNotes()
+{
+	// A note is typed on a sheet, comes back from the file, is listed by N, opened, changed and deleted. The keys do
+	// nothing else meanwhile, and a damaged file is set aside. In a window the box and the list are tried too.
+	const FString Path = PlanNotesPath();
+	static FString Id;
+	static TSet<FString> Shots;
+	// In a window: a picture of the step in Saved, a few frames before the step goes on.
+	auto Shot = [this](const TCHAR* Name)
+	{
+		if (!FApp::CanEverRender() || Shots.Contains(Name)) { return false; }
+		Shots.Add(Name);
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), FString(TEXT("plannotes_")) + Name + TEXT(".png"))), true, false);
+		--TestStep;
+		TestWait = 20;
+		return true;
+	};
+	switch (TestStep++)
+	{
+	case 0:
+		Check(Path.Contains(TEXT("plan_notes_test")), TEXT("the test has its own file: ") + Path);
+		if (!Path.Contains(TEXT("plan_notes_test")) || PlanSheets.Num() == 0) { Check(PlanSheets.Num() > 0, TEXT("plan sheets to write on")); EndTest(false); return; }
+		IFileManager::Get().Delete(*Path, false, true, true);
+		Check(LoadPlanNotes() && PlanNotes.Num() == 0, TEXT("no notes at first"));
+		Engine.Selected = 0;
+		TestTap(EKeys::Tab);
+		TestWait = 40;
+		break;
+	case 1:
+		if (!bPlansOpen || PlanList.Num() < 2) { Check(false, TEXT("Tab opens the sheets")); EndTest(false); return; }
+		ShowPlan(1);
+		BeginPlanNote(FVector2D(0.25, 0.75));
+		TestWait = 5;
+		break;
+	case 2:
+		TestTap(EKeys::Right);
+		TestTap(EKeys::N);
+		TestWait = 3;
+		break;
+	case 3:
+	{
+		Check(bPlanNoteOpen && PlanAt == 1 && !bNoteListOpen, TEXT("while typing, the arrows and N do not turn the sheet or open the list"));
+		if (FApp::CanEverRender())
+		{
+			for (const TCHAR C : FString(TEXT("Check this, 2'-6\" clear"))) { FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C, FModifierKeysState(), 0, false)); }
+			Check(PlanDraft == TEXT("Check this, 2'-6\" clear"), TEXT("typing goes in the box: ") + PlanDraft);
+		}
+		PlanDraft = TEXT("Check this, 2'-6\" clear\nsecond line \u00E9");
+		Check(CommitPlanNote() && !bPlanNoteOpen && PlanNotes.Num() == 1, TEXT("saved"));
+		PlanNotes.Reset();
+		Check(LoadPlanNotes() && PlanNotes.Num() == 1 && PlanNotes[0].Text == TEXT("Check this, 2'-6\" clear\nsecond line \u00E9")
+			&& FVector2D::Distance(PlanNotes[0].At, FVector2D(0.25, 0.75)) < 1e-6 && SheetOfNote(PlanNotes[0]) == PlanList[1],
+			TEXT("read back from the file: the same words, spot and sheet"));
+		if (PlanNotes.Num() != 1) { EndTest(false); return; }
+		Id = PlanNotes[0].Id;
+		ShowPlan(0);
+		BeginPlanNote(FVector2D(0.5, 0.5));
+		PlanDraft = TEXT("Kept when the sheet is turned");
+		StepPlan(1);
+		Check(PlanNotes.Num() == 2 && !bPlanNoteOpen, TEXT("turning the sheet keeps what was typed"));
+		BeginPlanNote(FVector2D(0.5, 0.5));
+		Check(CommitPlanNote() && PlanNotes.Num() == 2, TEXT("an empty note is not kept"));
+		TestTap(EKeys::Tab);
+		TestWait = 5;
+		break;
+	}
+	case 4:
+		Check(!bPlansOpen, TEXT("Tab puts the clipboard away"));
+		TestTap(EKeys::N);
+		TestWait = 5;
+		break;
+	case 5:
+		if (Shot(TEXT("list"))) { break; }
+		Check(bNoteListOpen && bPlansOpen, TEXT("N lists the notes from the simulator: ") + PlanNotePlace(PlanNotes[0]));
+		TestTap(EKeys::N);
+		TestWait = 5;
+		break;
+	case 6:
+		Check(!bNoteListOpen && !bPlansOpen, TEXT("N again goes back"));
+		TestTap(EKeys::N);
+		TestWait = 5;
+		break;
+	case 7:
+		GoToPlanNote(Id);
+		Check(!bNoteListOpen && bPlansOpen && PlanList.Num() == 2 && NotesOnSheet().Num() == 1 && PlanNotes[NotesOnSheet()[0]].Id == Id, TEXT("a note in the list opens its sheet: ") + PlanCaption());
+		TestWait = 40;
+		break;
+	case 8:
+		if (Shot(TEXT("sheet"))) { break; }
+		if (FApp::CanEverRender()) { Check(PlanView.X > 2.0, FString::Printf(TEXT("zoomed in on it: %.1f x"), PlanView.X)); }
+		EditPlanNote(Id);
+		TestWait = 5;
+		break;
+	case 9:
+		if (Shot(TEXT("edit"))) { break; }
+		Check(bPlanNoteOpen && PlanDraft.StartsWith(TEXT("Check this")), TEXT("it opens with its words"));
+		PlanDraft = TEXT("Changed");
+		CommitPlanNote();
+		LoadPlanNotes();
+		Check(PlanNotes.Num() == 2 && PlanNotes.ContainsByPredicate([](const FPlanNote& N) { return N.Id == Id && N.Text == TEXT("Changed") && !N.Changed.IsEmpty(); }), TEXT("changed, not doubled"));
+		EditPlanNote(Id);
+		DeletePlanNote();
+		LoadPlanNotes();
+		Check(PlanNotes.Num() == 1 && PlanNotes[0].Id != Id, TEXT("deleted, and the other one is still there"));
+		{
+			FFileHelper::SaveStringToFile(TEXT("{ half a fi"), *Path);
+			Check(LoadPlanNotes() && PlanNotes.Num() == 0, TEXT("a damaged file does not stop the simulator"));
+			TArray<FString> Aside;
+			const FString Pattern = FPaths::GetBaseFilename(Path, false) + TEXT("_unreadable_*.json");
+			IFileManager::Get().FindFiles(Aside, *Pattern, true, false);
+			Check(Aside.Num() > 0, TEXT("and is set aside, not lost"));
+			for (const FString& A : Aside) { IFileManager::Get().Delete(*FPaths::Combine(FPaths::GetPath(Path), A)); }
+		}
+		TestTap(EKeys::Escape);
+		TestWait = 5;
+		break;
+	case 10:
+		Check(!bPlansOpen, TEXT("Esc puts it all away"));
+		IFileManager::Get().Delete(*Path, false, true, true);
+		LoadPlanNotes();
+		if (!FApp::CanEverRender()) { EndTest(TestFailures == 0); return; }
+		TestTap(EKeys::Tab);
+		TestWait = 60;
+		break;
+	// The mouse and the keys through Slate, as when played.
+	case 11:
+	case 13:
+	case 15:
+	{
+		if (PlanTexture() == nullptr && !PlanFailed()) { FPlatformProcess::Sleep(0.001f); --TestStep; break; }
+		TArray<TSharedRef<SWidget>> Paper;
+		FindWidgets(GEngine->GameViewport->GetGameViewportWidget().ToSharedRef(), TEXT("SPlanPaper"), Paper);
+		if (Paper.Num() != 1) { Check(false, TEXT("the sheet is on the board")); EndTest(false); return; }
+		const FGeometry& G = Paper[0]->GetCachedGeometry();
+		const FVector2D At(G.GetAbsolutePositionAtCoordinates(FVector2f(0.4f, 0.4f)));
+		if (TestStep == 12)
+		{
+			TestMouse(TEXT("right down"), At, At);
+			TestMouse(TEXT("right up"), At, At);
+			Check(bPlanNoteOpen && PlanNoteId.IsEmpty() && FVector2D::Distance(PlanNoteAt, FVector2D(0.4, 0.4)) < 0.005, TEXT("a right click starts a note at that spot"));
+		}
+		else if (TestStep == 14)
+		{
+			const FVector2D On = At + FVector2D(12, -8) * G.Scale;
+			TestMouse(TEXT("down"), On, On);
+			TestMouse(TEXT("up"), On, On);
+			Check(bPlanNoteOpen && PlanNotes.Num() == 1 && PlanNoteId == PlanNotes[0].Id, TEXT("a click on its label opens it"));
+		}
+		else
+		{
+			Check(bPlansOpen && !bPlanNoteOpen, TEXT("Esc closed only the note, not the clipboard"));
+			const FVector2D On(G.GetAbsolutePositionAtCoordinates(FVector2f(0.7f, 0.2f)));
+			bPlanPlacing = true;   // as Add a note does
+			TestMouse(TEXT("down"), On, On);
+			TestMouse(TEXT("up"), On, On);
+			Check(bPlanNoteOpen && !bPlanPlacing && FVector2D::Distance(PlanNoteAt, FVector2D(0.7, 0.2)) < 0.005, TEXT("Add a note, then a click, starts one there"));
+			CancelPlanNote();
+			IFileManager::Get().Delete(*Path, false, true, true);
+			EndTest(TestFailures == 0);
+			return;
+		}
+		TestWait = 5;
+		break;
+	}
+	case 12:
+	case 14:
+	{
+		const bool bEnter = TestStep == 13;
+		FSlateApplication& App = FSlateApplication::Get();
+		if (bEnter) { for (const TCHAR C : FString(TEXT("By mouse"))) { App.ProcessKeyCharEvent(FCharacterEvent(C, FModifierKeysState(), 0, false)); } }
+		const FKeyEvent K(bEnter ? EKeys::Enter : EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+		App.ProcessKeyDownEvent(K);
+		App.ProcessKeyUpEvent(K);
+		if (bEnter) { Check(!bPlanNoteOpen && PlanNotes.Num() == 1 && PlanNotes[0].Text == TEXT("By mouse"), TEXT("typed, and Enter saves it")); }
+		TestWait = 5;
+		break;
+	}
 	default:
 		break;
 	}

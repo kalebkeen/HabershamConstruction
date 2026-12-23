@@ -71,6 +71,7 @@ public:
 	AHabersham4DGameMode();
 	virtual void StartPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	static const TArray<TPair<FString, double>>& Speeds();
 	static const TArray<TPair<FString, FString>>& Levels();
@@ -284,6 +285,30 @@ public:
 	bool PlanFailed() const;
 	FVector PlanView = FVector(1, 0, 0);  // the clipboard tells how it shows the sheet: zoom, and where its corner is
 	bool HasInspected() const { return Engine.Selected >= 0 || bGroundPicked; }
+	/** Notes on the plan sheets (GameModePlanNotes.cpp): typed on a sheet, listed with N, kept in Documents. */
+	struct FPlanNote { FString Id; FString Sheet; FString Set; FString Title; FString Text; FString Subject; FString Written; FString Changed; FVector2D At = FVector2D(0.5, 0.5); };   // At: part of the sheet's width and height
+	TArray<FPlanNote> PlanNotes;          // in the order of the plan set
+	int32 PlanNotesSerial = 0;            // bumped when they change
+	bool bNoteListOpen = false;           // the list of all of them; bPlansOpen is on too
+	bool bPlanPlacing = false;            // the next click on the sheet starts a note
+	bool bPlanNoteOpen = false;           // one is being typed
+	FString PlanNoteId;                   // which; empty for a new one
+	FVector2D PlanNoteAt = FVector2D::ZeroVector;
+	FString PlanDraft;                    // what is in the box
+	int32 PlanDraftSerial = 0;            // bumped each time the box opens
+	bool bPlanGoTo = false;               // the sheet shown is to have PlanGoTo in the middle
+	FVector2D PlanGoTo = FVector2D::ZeroVector;
+	void BeginPlanNote(const FVector2D& At);
+	void EditPlanNote(const FString& Id);
+	bool CommitPlanNote();
+	void CancelPlanNote();
+	void DeletePlanNote();
+	void OpenNoteList();
+	void CloseNoteList();
+	void GoToPlanNote(const FString& Id);
+	TArray<int32> NotesOnSheet() const;   // of the sheet on top
+	int32 SheetOfNote(const FPlanNote& Note) const;   // -1 when this version does not have it
+	FString PlanNotePlace(const FPlanNote& Note) const;
 	/** The sheets for an element, or for the ground at a point (Record -1), most useful first. */
 	TArray<int32> PlansFor(int32 Record, const FVector& At, FString* OutNote = nullptr) const;
 
@@ -575,6 +600,11 @@ private:
 	bool bGroundPicked = false;           // the last thing inspected was the ground, at GroundPick
 	FVector GroundPick = FVector::ZeroVector;
 	void BuildPlans();
+	FString PlanNotesPath() const;
+	bool LoadPlanNotes();
+	bool SavePlanNotes() const;
+	void SortPlanNotes();
+	bool ChangePlanNotes(TFunctionRef<void()> Change);
 	void LoadPlans();
 	void TickPlans();
 	void HoldPawns();
@@ -790,6 +820,7 @@ private:
 	void TestWeapons();
 
 	void TestPlans();
+	void TestPlanNotes();
 	void TestMirrors();
 	void TestColors();
 	void TestTakeoff();

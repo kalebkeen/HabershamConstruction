@@ -1,6 +1,6 @@
 // Plans on the clipboard: inspect something (I, or a click in the overview), then Tab holds up the sheets of
 // the plan set that show it. Left and Right turn the sheets, the wheel zooms, dragging moves the sheet,
-// Tab or Esc puts the clipboard down. UI/HabershamClipboard draws it.
+// Tab or Esc puts the clipboard down. UI/HabershamClipboard draws it. Notes on the sheets: GameModePlanNotes.cpp.
 //
 // The sheets are pictures in PlanSheets/, made from the PDF by Pipeline/make_plan_sheets.py, and are not in the
 // repository; package.bat puts them in the exe. Without them the simulator runs as
@@ -127,6 +127,7 @@ void AHabersham4DGameMode::BuildPlans()
 		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid())
 	{
 		UE_LOG(LogHabersham, Log, TEXT("No plan sheets in %s: Tab has nothing to show"), *PlanDir);
+		LoadPlanNotes();   // N still lists them
 		return;
 	}
 	for (const TSharedPtr<FJsonValue>& V : Root->GetArrayField(TEXT("sheets")))
@@ -162,6 +163,7 @@ void AHabersham4DGameMode::BuildPlans()
 		if (PlanStr(A, TEXT("type")).Contains(TEXT("Type A"))) { PlanTypeA.Add(PlanStr(A, TEXT("building")) + TEXT("|") + PlanStr(A, TEXT("unit"))); }
 	}
 	UE_LOG(LogHabersham, Log, TEXT("Plan sheets: %d, for %d kinds of element, from %s"), PlanSheets.Num(), PlanRules.Num(), *PlanDir);
+	LoadPlanNotes();
 }
 
 TArray<int32> AHabersham4DGameMode::PlansFor(int32 Record, const FVector& At, FString* OutNote) const
@@ -289,7 +291,9 @@ void AHabersham4DGameMode::OpenPlans()
 
 void AHabersham4DGameMode::ClosePlans()
 {
-	if (!bPlansOpen) { return; }
+	if (!bPlansOpen || !CommitPlanNote()) { return; }
+	bNoteListOpen = false;
+	bPlanPlacing = false;
 	bPlansOpen = false;   // the pawns take keys again from the next frame (TickPlans): not the Esc that closed this
 	PlanPictures.Reset();
 	PlanTextures.Reset();
@@ -304,7 +308,8 @@ void AHabersham4DGameMode::StepPlan(int32 By)
 
 void AHabersham4DGameMode::ShowPlan(int32 Index)
 {
-	if (!bPlansOpen || !PlanList.IsValidIndex(Index)) { return; }
+	if (!bPlansOpen || !PlanList.IsValidIndex(Index) || !CommitPlanNote()) { return; }
+	bPlanGoTo = false;
 	PlanAt = Index;
 	++PlanSerial;
 	UE_LOG(LogHabersham, Verbose, TEXT("Clipboard: %s - %s"), *PlanSubject, *PlanCaption());
@@ -419,7 +424,15 @@ void AHabersham4DGameMode::TickPlans()
 void AHabersham4DGameMode::PlanKeys(AHabershamPlayerController* PC)
 {
 	auto Pressed = [PC](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
-	if (Pressed(EKeys::Tab) || Pressed(EKeys::Escape)) { ClosePlans(); }
+	if (bPlanNoteOpen) { return; }   // the note's box has the keys
+	if (bNoteListOpen)
+	{
+		if (Pressed(EKeys::N) || Pressed(EKeys::Tab) || Pressed(EKeys::Escape)) { CloseNoteList(); }
+		return;
+	}
+	if (bPlanPlacing && Pressed(EKeys::Escape)) { bPlanPlacing = false; }
+	else if (Pressed(EKeys::Tab) || Pressed(EKeys::Escape)) { ClosePlans(); }
+	else if (Pressed(EKeys::N)) { OpenNoteList(); }
 	else if (Pressed(EKeys::Right) || Pressed(EKeys::D)) { StepPlan(1); }
 	else if (Pressed(EKeys::Left) || Pressed(EKeys::A)) { StepPlan(-1); }
 }
