@@ -214,6 +214,7 @@ void UHabershamBodycam::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	const double Side = FVector::DotProduct(Velocity, W->GetActorRightVector()) / (AHabershamWalkPawn::WalkSpeed * 100.0);
 	Lean = FMath::FInterpTo(Lean, FMath::Clamp(Side, -1.0, 1.0) * MaxLean, Dt, LeanSpeed);
 	W->Camera->SetWorldLocationAndRotation(Eye, View * (FRotator(0.0, 0.0, Lean) + Nudge).Quaternion());
+	Drawn = W->Camera->GetComponentTransform();
 	// With a weapon the light sits ahead of it, as if on the chest, so a swung bat does not glare; not inside a wall.
 	const FVector LightAt(15.0, -6.0, -8.0);
 	FHitResult H;

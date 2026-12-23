@@ -538,8 +538,8 @@ void UHabershamWeapons::Fire()
 	bUnpumped[Now] = Now == Shotgun || Now == Sniper;
 	CycleIn = Now == Shotgun ? 0.24f : Now == Sniper ? 0.20f : 0.0f;
 	const double Wide = SpreadNow();
-	const FVector Eye = W->Camera->GetComponentLocation();
-	FVector Ahead = W->Camera->GetForwardVector();
+	const FVector Eye = Cam->Drawn.GetLocation();
+	FVector Ahead = Cam->Drawn.GetUnitAxis(EAxis::X);
 	// The steps shake the picture and not the camera itself: from the hip it goes to the middle of what you see. Aiming, the sights are on the camera's own line.
 	if (const APlayerController* PC = Cast<APlayerController>(W->GetController()); PC && PC->PlayerCameraManager)
 	{
@@ -644,6 +644,7 @@ void UHabershamWeapons::Pose(int32 Kind, float AimAt, float Moment)
 		Axe0 = AxeWas = Moment <= 0.0f ? HabershamAxe::Ready() : bIn ? HabershamAxe::Bitten(Style, Moment - HabershamAxe::BlowAt(Style)) : HabershamAxe::At(Style, Moment);
 	}
 	if (Kind != None && Specs[Kind].bGun) { Flash->SetVisibility(Moment > 0.0f); FlashLight->SetVisibility(Moment > 0.0f); }
+	Cam->Steady = Kind >= Revolver ? AimK : 0.0f;
 	Cam->AimFov = Kind != None && Specs[Kind].bGun ? FMath::Lerp(UHabershamBodycam::StillFov, (double)Specs[Kind].AimFov, (double)AimAt) : 0.0;
 	Body->SetVisibility(Kind != None && !IsScoped());
 	Cam->ArmsMesh()->SetVisibility(!IsScoped());

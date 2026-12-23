@@ -49,6 +49,7 @@ public:
 	double AimFov = 0.0;                        // while aiming, else 0
 	float Steady = 0.0f;                        // aiming: 1 holds the camera still and close on where you look
 	FRotator Nudge = FRotator::ZeroRotator;     // the body turning with a swing, on top of where you look
+	FTransform Drawn;                           // where the camera was in the last picture: the mouse may have turned the body since
 	double PlainFov() const { return Fov; }
 
 	static constexpr double StillFov = 87.0;    // degrees, horizontal

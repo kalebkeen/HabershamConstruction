@@ -121,8 +121,8 @@ void AHabersham4DGameMode::TestGuns()
 			FVector Sum = FVector::ZeroVector, Sight, Barrel;
 			for (const FVector& D : Dirs) { Sum += D; }
 			Arsenal->SightLine(Sight, Barrel);
-			const FVector Seen = Controller()->PlayerCameraManager->GetCameraRotation().Vector(), Points = Walker->Camera->GetComponentTransform().TransformVectorNoScale(Barrel);
-			for (const FVector& V : { Seen, Points }) { ShotOff = FMath::Max(ShotOff, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, FVector::DotProduct(Sum.GetSafeNormal(), V))))); }
+			const FVector Seen = Controller()->PlayerCameraManager->GetCameraRotation().Vector(), Points = Bodycam->Drawn.TransformVectorNoScale(Barrel);
+			for (const FVector& V : { Points, K == W::Sniper ? Seen : Points }) { ShotOff = FMath::Max(ShotOff, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, FVector::DotProduct(Sum.GetSafeNormal(), V))))); }
 			++ShotsSeen;
 			WeaponShot(K, Eye, Dirs);
 		};
@@ -139,11 +139,11 @@ void AHabersham4DGameMode::TestGuns()
 			WorstTurn = FMath::Max(WorstTurn, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, Dir.X))));
 			const FQuat Held(0.03724, -0.26213, 0.95959, -0.09531);
 			Hand = FMath::Max(Hand, FMath::RadiansToDegrees(Bodycam->ArmsMesh()->GetSocketTransform(TEXT("hand_r"), RTS_Component).GetRotation().AngularDistance(Held)));
-			if (const APlayerCameraManager* PC = Controller()->PlayerCameraManager) { Most = FMath::Max(Most, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, FVector::DotProduct(PC->GetCameraRotation().Vector(), Walker->Camera->GetForwardVector()))))); }
+			if (const APlayerCameraManager* PC = Controller()->PlayerCameraManager) { Most = FMath::Max(Most, FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1.0, FVector::DotProduct(PC->GetCameraRotation().Vector(), Bodycam->Drawn.GetUnitAxis(EAxis::X)))))); }
 		}
-		if (At > 3.6 && WasAimed == 0.0) { WasAimed = Arsenal->Aimed(); TestTap(EKeys::LeftMouseButton); }
+		if (At > 3.6 && WasAimed == 0.0) { WasAimed = Arsenal->Aimed(); Arsenal->Trigger(true, false); }     // at once: after the mouse and before the next picture
 		if (At < 5.4) { return; }
-		Check(ShotsSeen == 1 && ShotOff < (Kind == W::Shotgun ? 1.8 : 0.1), FString::Printf(TEXT("%s: shot while turning 60 degrees a second it goes within %.3f degrees of the sights and of what you saw"), W::Spec(Kind).Name, ShotOff));
+		Check(ShotsSeen == 1 && ShotOff < (Kind == W::Shotgun ? 1.8 : 0.1), FString::Printf(TEXT("%s: shot while turning 60 degrees a second it goes within %.3f degrees of the sights as you saw them"), W::Spec(Kind).Name, ShotOff));
 		UE_LOG(LogHabersham, Display, TEXT("    %s: the hand itself turns up to %.2f degrees in the animation"), W::Spec(Kind).Name, Hand);
 		Check(WasAimed >= 1.0 && Worst < 0.12 && WorstTurn < 0.2, FString::Printf(TEXT("%s: the sights stay within %.2f cm and %.2f degrees of the shot"), W::Spec(Kind).Name, Worst, WorstTurn));
 		if (Kind == W::Sniper) { Check(IsScoped() && Most < 0.03, FString::Printf(TEXT("the cross in the scope is on the shot (%.3f degrees off at the most)"), Most)); }

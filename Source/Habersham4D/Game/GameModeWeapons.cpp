@@ -653,6 +653,8 @@ double AHabersham4DGameMode::CrossGap() const
 	return FMath::Tan(FMath::DegreesToRadians((double)Arsenal->SpreadNow())) / FMath::Tan(FMath::DegreesToRadians(FMath::Max(Walker->BodycamFov, 10.0) * 0.5));
 }
 
+bool AHabersham4DGameMode::IsAiming() const { return bZombies && Arsenal && Arsenal->IsLoaded() && Arsenal->Held() >= UHabershamWeapons::Revolver && Arsenal->Aimed() > 0.5f; }
+
 bool AHabersham4DGameMode::IsScoped() const { return Arsenal && Arsenal->IsLoaded() && Arsenal->IsScoped(); }
 
 /** For the shot list: "weapon": "shotgun", "aim": 0 to 1, "weapon_at": the moment of a swing, or above 0 the flash (the axe: "aim" is which swing, 10 more into a wall, "weapon_at" seconds); "drop": kinds laid down ahead (100 more: ammo; 200: health). */
