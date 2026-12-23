@@ -310,13 +310,13 @@ TArray<AHabersham4DGameMode::FTouching> AHabersham4DGameMode::TouchingAt(const F
 	for (const FOverlapResult& F : Found)
 	{
 		const UPrimitiveComponent* C = F.GetComponent();
-		if (!C || (C == MovableBlock && (F.ItemIndex == M.Block[0] || F.ItemIndex == M.Block[1]))) { continue; }
+		if (!C || (C == MovableBlock && (F.GetItemIndex() == M.Block[0] || F.GetItemIndex() == M.Block[1]))) { continue; }
 		FTouching Hit;
 		Hit.What = C;
-		Hit.Item = F.ItemIndex;
+		Hit.Item = F.GetItemIndex();
 		const UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C);
 		FTransform X;
-		if (I && I->GetStaticMesh() && I->GetInstanceTransform(F.ItemIndex, X, true))
+		if (I && I->GetStaticMesh() && I->GetInstanceTransform(F.GetItemIndex(), X, true))
 		{
 			const FBox B = I->GetStaticMesh()->GetBoundingBox();
 			const FVector P(At.X, At.Y, FMath::Clamp(X.GetLocation().Z, At.Z, At.Z + M.High));
