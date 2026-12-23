@@ -655,6 +655,15 @@ private:
 	void TestBodycam();
 	void TestZombies();
 
+	// through the windows (GameModeWindows.cpp)
+	void FindWindows();                   // for the ways: every window there is or will be
+	int32 InWindow(int32 Record, const FVector& Feet) const;
+	void SmashWindow(int32 Record, const FVector& From);
+	int32 WindowsUsed = 0, PanesBroken = 0;
+	bool PoseClimb(const TSharedPtr<FJsonObject>& Shot);
+	void GiveSides(const TArray<AHabershamZombie*>& Alive);
+	void TestWindows();
+
 	// the rounds (GameModeRounds.cpp)
 	UPROPERTY()
 	TArray<TObjectPtr<AHabershamZombie>> Crowd;

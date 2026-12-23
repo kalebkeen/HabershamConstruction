@@ -116,7 +116,7 @@ void AHabersham4DGameMode::TickCartHits(float Dt)
 		const double Fast = FMath::Abs(C->Speed);
 		const bool bNose = P0.X * Way > X - CartHits::NoseDepth;
 		if (bNose && Fast >= CartHits::NudgeFrom && HitWithCart(C, Z, Is.TransformVectorNoScale(FVector(Way, CartHits::Aside * FMath::Clamp(P1.Y / Y, -1.0, 1.0), 0.0)).GetSafeNormal(), Now)) { continue; }
-		if (!bIn) { continue; }
+		if (!bIn || Z->IsClimbing()) { continue; }      // one in a window goes its own way over the sill
 		// Alive and in the cart's place: out of it, the short way; from the bumper also along it, round to you.
 		FVector Off = FVector::ZeroVector;
 		if (bNose || X - FMath::Abs(P1.X) < Y - FMath::Abs(P1.Y)) { Off.X = (P1.X < 0.0 ? -X : X) - P1.X; }
@@ -134,6 +134,7 @@ bool AHabersham4DGameMode::HitWithCart(AHabershamCartPawn* C, AHabershamZombie* 
 {
 	const double Fast = FMath::Abs(C->Speed);
 	const bool bKills = Fast >= CartHits::KillFrom;
+	if (!bKills && Z->IsClimbing()) { return false; }      // too slow to get at one that is over a sill
 	if (const double* Last = CartNudged.Find(Z); !bKills && Last && Now - *Last < CartHits::NudgeAgain) { return false; }
 	FZombieBlow B;
 	B.From = C->GetActorLocation() + FVector(0, 0, 80);
@@ -201,7 +202,7 @@ FVector AHabersham4DGameMode::CartExit(const AHabershamCartPawn* C, const FVecto
 	{
 		const FVector D = Z->Feet() - Best;
 		const double Far = D.Size2D();
-		if (FMath::Abs(D.Z) > 150.0 || Far >= CartHits::ClimbOut) { continue; }
+		if (FMath::Abs(D.Z) > 150.0 || Far >= CartHits::ClimbOut || Z->IsClimbing()) { continue; }
 		// Away from you; one in your very place on past you, away from the cart.
 		const FVector Off = Far > 5.0 ? D.GetSafeNormal2D() : (Best - X.GetLocation()).GetSafeNormal2D();
 		FZombieBlow B;
@@ -310,6 +311,17 @@ void AHabersham4DGameMode::TestCartHits()
 		return ++Waited < Frames;
 	};
 	const FVector Ahead = FRotator(0.0, Yaw, 0.0).Vector();
+	auto Climber = [&]()      // held halfway over a sill just ahead of the cart, coming its way
+	{
+		Z = PutBeforeCart(C, Nose + 70.0, 0.0, 0, false);
+		FZombiePaths::FHatch H;
+		H.Mid = Stand + Ahead * (Nose + 15.0) + FVector(0, 0, 80);
+		H.Normal = Ahead;
+		H.Ends[0] = Stand + Ahead * (Nose + 75.0);
+		H.Ends[1] = Stand + Ahead * (Nose - 45.0);
+		Z->PoseClimb(H, 0, 0.5);
+		Hit = Z->Feet();
+	};
 	switch (TestStep)
 	{
 	case 0:
@@ -411,6 +423,21 @@ void AHabersham4DGameMode::TestCartHits()
 		C->Speed = 670.0;
 		TickCartHits(0.016f);
 		Check(Z.IsValid() && Z->IsDead() && ZombieKills == Had + 1, TEXT("it cannot skip past one between two frames"));
+		Again(130.0, 0.0);
+		Climber();
+		TestStep = 17;
+		break;
+	case 17:   // one halfway through a window
+		if (Watch(50)) { return; }
+		Check(Z.IsValid() && !Z->IsDead() && Z->IsClimbing() && Z->Health >= AHabershamZombie::FullHealth && FVector::Dist(Z->Feet(), Hit) < 1.0, FString::Printf(TEXT("a slow cart leaves one that is climbing through a window where it is (%.1f cm)"), Z.IsValid() ? FVector::Dist(Z->Feet(), Hit) : -1.0));
+		Check(FVector::DotProduct(C->GetActorLocation() - Stand, Ahead) > 40.0, TEXT("though it reached it"));
+		Again(600.0, 0.0);
+		Climber();
+		TestStep = 18;
+		break;
+	case 18:
+		if (Watch(50)) { return; }
+		Check(Z.IsValid() && Z->IsDead() && Z->DiedOf() == AHabershamZombie::Thrown && ZombieKills == Had + 1, TEXT("a fast one kills it there, once"));
 		Again(670.0, 1.0);
 		for (int32 K = 0; K < 10; ++K) { PutBeforeCart(C, 300.0 + 55.0 * K, K % 2 ? 35.0 : -35.0, K, false); }
 		TestStep = 10;
