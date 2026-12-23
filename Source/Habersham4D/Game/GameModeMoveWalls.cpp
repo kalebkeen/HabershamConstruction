@@ -233,7 +233,7 @@ FPick AHabersham4DGameMode::PickFor(const FHabershamHit& Hit, bool bWhole)
 		if (!Segs.IsValidIndex(Hit.Seg)) { return FPick(); }
 		const FHabershamSeg& S = Segs[Hit.Seg];
 		P.How = EHow::Run;
-		P.Segs.Add(I, { Hit.Seg });
+		P.Segs.Add(I, TSet<int32>{ Hit.Seg });
 		P.Pivot = (S.P + S.Q) * 0.5;
 		FVector Flat(S.Q.X - S.P.X, 0.0, S.Q.Z - S.P.Z);
 		if (Flat.Size() < 0.01 || S.Kind == 2) { Flat = AlongX(Reg->RotOf(I)); }
@@ -390,8 +390,8 @@ void AHabersham4DGameMode::FindJoints()
 				if (O.System != S.System || &O == &S) { continue; }
 				for (const FVector& E : { O.S.P, O.S.Q })
 				{
-					const double T = FVector::DotProduct(E - Far, X);
-					if (T > 0.0 && T < L - 0.02 && S.S.Holds(E)) { Pull.Keep = FMath::Max(Pull.Keep, T); }
+					const double Branch = FVector::DotProduct(E - Far, X);
+					if (Branch > 0.0 && Branch < L - 0.02 && S.S.Holds(E)) { Pull.Keep = FMath::Max(Pull.Keep, Branch); }
 				}
 			}
 			Mv.Pulls.Add(Pull);
@@ -407,7 +407,7 @@ void AHabersham4DGameMode::FindJoints()
 			{
 				if (S.System != G.System || !S.S.Holds(E) || (S.S.Kind != 2 && (FVector::Dist(E, S.S.P) < 0.01 || FVector::Dist(E, S.S.Q) < 0.01))) { continue; }
 				if (S.S.Kind != 2 && (G.S.Holds(S.S.P) || G.S.Holds(S.S.Q))) { continue; }
-				if (Mv.Tees.ContainsByPredicate([&](const FHabershamMoves::FTee& T) { return T.Stays.Record == S.R.Record && T.Stays.Seg == S.R.Seg && FVector::Dist(T.At, E) < 0.01; })) { continue; }
+				if (Mv.Tees.ContainsByPredicate([&](const FHabershamMoves::FTee& Tee) { return Tee.Stays.Record == S.R.Record && Tee.Stays.Seg == S.R.Seg && FVector::Dist(Tee.At, E) < 0.01; })) { continue; }
 				Mv.Tees.Add({ G.R, S.R, E });
 			}
 		}

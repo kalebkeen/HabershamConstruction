@@ -419,8 +419,8 @@ void AHabersham4DGameMode::NudgeMove(const FVector& By)
 	Mv.bFollow = false;
 	if (FMath::Abs(By.Y) > 0.5 * By.Size()) { Mv.Shift += By; ShowMove(); return; }
 	// Along the thing's own lines, whichever is nearer to the way asked for.
-	const double T = Mv.Turn + Mv.TurnBy;
-	const FVector U = Turned(Mv.Held.U, T), N = Turned(Mv.Held.N, T);
+	const double Deg = Mv.Turn + Mv.TurnBy;
+	const FVector U = Turned(Mv.Held.U, Deg), N = Turned(Mv.Held.N, Deg);
 	const double A = FVector::DotProduct(By, U), B = FVector::DotProduct(By, N);
 	Mv.Shift += FMath::Abs(A) > FMath::Abs(B) ? U * (FMath::Sign(A) * By.Size()) : N * (FMath::Sign(B) * By.Size());
 	ShowMove();
@@ -429,13 +429,13 @@ void AHabersham4DGameMode::NudgeMove(const FVector& By)
 /** Draws what is held where it is now, always from how it stood when it was picked up. */
 void AHabersham4DGameMode::ShowMove(bool bForce)
 {
-	const double T = Mv.Turn + Mv.TurnBy;
-	if (!Mv.bHeld || (!bForce && Mv.Shift.Equals(Mv.AppliedShift, 1e-6) && T == Mv.AppliedTurn)) { return; }
+	const double Deg = Mv.Turn + Mv.TurnBy;
+	if (!Mv.bHeld || (!bForce && Mv.Shift.Equals(Mv.AppliedShift, 1e-6) && Deg == Mv.AppliedTurn)) { return; }
 	Mv.AppliedShift = Mv.Shift;
-	Mv.AppliedTurn = T;
-	const FQuat Q = About(T);
+	Mv.AppliedTurn = Deg;
+	const FQuat Q = About(Deg);
 	auto Map = [&](const FVector& P) { return Mv.Held.Pivot + Q.RotateVector(P - Mv.Held.Pivot) + Mv.Shift; };
-	for (const auto& P : Mv.Before.Places) { PlaceThing(P.Key, { Map(P.Value.Center), P.Value.Rot + T }); }
+	for (const auto& P : Mv.Before.Places) { PlaceThing(P.Key, { Map(P.Value.Center), P.Value.Rot + Deg }); }
 	TMap<int32, TArray<FHabershamSeg>> Runs = Mv.Before.Runs;
 	for (const auto& P : Mv.Held.Segs)
 	{
@@ -640,8 +640,8 @@ void AHabersham4DGameMode::DrawMove()
 	};
 	if (P.How == EHow::Wall)
 	{
-		const double T = Mv.bHeld ? Mv.AppliedTurn : 0.0;
-		const FVector C = P.Pivot + (Mv.bHeld ? Mv.AppliedShift : FVector::ZeroVector), U = Turned(P.U, T);
+		const double Deg = Mv.bHeld ? Mv.AppliedTurn : 0.0;
+		const FVector C = P.Pivot + (Mv.bHeld ? Mv.AppliedShift : FVector::ZeroVector), U = Turned(P.U, Deg);
 		const FQuat Q = FRotationMatrix::MakeFromXZ(HabershamCoords::DirToUE(U), FVector::UpVector).ToQuat();
 		Box(FTransform(Q, HabershamCoords::ToUE(C), FVector(P.HalfU * 2.0, P.HalfN * 2.0 + 0.04, P.HalfY * 2.0)), Blue);
 	}
@@ -742,11 +742,11 @@ void AHabersham4DGameMode::LoadLayout()
 		if (!V.IsValid() || !V->TryGetObject(O)) { continue; }
 		const int32* I = RecordById.Find(MoveField(*O, TEXT("id")));
 		FVector By;
-		double T = 0.0;
-		(*O)->TryGetNumberField(TEXT("turn"), T);
+		double Deg = 0.0;
+		(*O)->TryGetNumberField(TEXT("turn"), Deg);
 		if (I == nullptr || !Reg->CanPlace(*I) || !Triple(*O, TEXT("by"), By)) { Mv.KeptMoved.Add(V); continue; }      // not in this version: kept in the file
 		const FHabershamPlace H = ThingHome(*I);
-		S.Places.Add(*I, { H.Center + By, H.Rot + T });
+		S.Places.Add(*I, FHabershamPlace{ H.Center + By, H.Rot + Deg });
 	}
 	for (const TSharedPtr<FJsonValue>& V : *Runs)
 	{

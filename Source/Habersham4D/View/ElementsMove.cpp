@@ -252,7 +252,7 @@ void AHabershamElements::SetRun(int32 I, const TArray<FHabershamSeg>& Segs)
 	}
 	if (!bWas)
 	{
-		RunHomes.Add(I, { Sheets[I], Boxes[I] });
+		RunHomes.Add(I, FRunHome{ Sheets[I], Boxes[I] });
 		if (ISM) { ISM->UpdateInstanceTransform(SlotOf[I], Gone(Xforms[I].GetLocation()), true, false, true); BatchDirty[BatchOf[I]] = 1; }
 	}
 	NewRuns.Add(I, Segs);
