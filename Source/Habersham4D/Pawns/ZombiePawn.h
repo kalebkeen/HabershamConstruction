@@ -28,7 +28,7 @@ struct FZombiePrey
 /** What a shot or a blow does to one. */
 struct FZombieBlow
 {
-	enum EHow : uint8 { Bullet, Buckshot, Heavy, Club, Blade };      // Heavy: the sniper rifle
+	enum EHow : uint8 { Bullet, Buckshot, Heavy, Club, Blade, Cart };      // Heavy: the sniper rifle
 	float Amount = 0.0f;
 	FVector From = FVector::ZeroVector;
 	FVector At = FVector::ZeroVector;       // where it went in; zero: the chest
@@ -37,6 +37,7 @@ struct FZombieBlow
 	bool bHeavy = false;                    // always makes it stagger
 	int32 Limb = -1;                        // AHabershamZombie::ELimb
 	int32 Side = 1;                         // clubs: which way they swing
+	double Throw = 0.0;                     // carts: a body flies off this fast (cm/s)
 };
 
 /**
@@ -209,7 +210,7 @@ private:
 	int32 Death = -1;
 	FVector Shove = FVector::ZeroVector;    // the way the blow went
 	double LimpIn = 0.0, SinceLimp = -1.0;
-	double Spin = 0.0, Slowing = 0.0;
+	double Spin = 0.0, Slowing = 0.0, Hurled = 0.0;
 	TMap<FName, FVector> BoneWas, BoneSpeed;
 	struct FWound { FName Bone; FVector At, Along; float Left = 0.0f; double Beat = 0.0; };
 	TArray<FWound> Wounds;                  // still bleeding

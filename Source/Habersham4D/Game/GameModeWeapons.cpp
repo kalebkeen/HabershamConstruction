@@ -622,6 +622,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 
 FString AHabersham4DGameMode::WeaponText() const
 {
+	if (DrivingForZombies()) { return TEXT("Golf cart"); }
 	if (!Arsenal || !Arsenal->IsLoaded()) { return FString(); }
 	const int32 K = Arsenal->Held();
 	if (K == UHabershamWeapons::None) { return TEXT("Flashlight"); }
@@ -632,6 +633,7 @@ FString AHabersham4DGameMode::WeaponText() const
 
 FString AHabersham4DGameMode::AmmoText() const
 {
+	if (DrivingForZombies()) { return FString::Printf(TEXT("%d mph"), FMath::RoundToInt32(FMath::Abs(Cart(Driving)->Speed) / 44.7)); }
 	const int32 K = Arsenal && Arsenal->IsLoaded() ? Arsenal->Held() : UHabershamWeapons::None;
 	if (K == UHabershamWeapons::None || !UHabershamWeapons::Spec(K).bGun) { return FString(); }
 	if (Arsenal->IsReloading()) { return HabershamGunWork::ByOnes(K) ? FString::Printf(TEXT("reloading  %d / %d"), Arsenal->InMagazine(K), Arsenal->Spare(K)) : TEXT("reloading"); }

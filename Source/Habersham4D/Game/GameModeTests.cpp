@@ -182,6 +182,8 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("reload")) { TestReload(); }
 	else if (TestName == TEXT("carts")) { TestCarts(); }
 	else if (TestName == TEXT("cartroom")) { TestCartRoom(); }
+	else if (TestName == TEXT("carthits")) { TestCartHits(); }
+	else if (TestName == TEXT("cartshots")) { TestCartShots(); }
 	else if (TestName == TEXT("steps")) { TestSteps(); }
 	else if (TestName == TEXT("radios")) { TestRadios(); }
 	else if (TestName == TEXT("plans")) { TestPlans(); }
