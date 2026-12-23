@@ -410,6 +410,7 @@ private:
 		double Open = 1.0;          // now, 0 closed to 1 open
 		double Target = 1.0;
 		FBox Opening = FBox(ForceInit);
+		int32 Frame = -1;           // of a patio door: the record with the frame and the fixed leaf
 	};
 	TArray<FDoor> Doors;
 	int32 DoorsFixed = 0;
@@ -418,6 +419,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<class UInstancedStaticMeshComponent> DoorCollision;
 	void BuildDoors();
+	/** Patio doors: their fixed leaf and jambs stop everyone, whether the other leaf is open or not. */
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> FixedGlass;
+	TArray<int32> GlassRecords;           // of FixedGlass: the door each box belongs to
+	void BuildFixedGlass();
+	void DropFixedGlass();
 	void PoseDoor(FDoor& D);
 	void TickDoors(float DeltaSeconds);
 	int32 AimedDoor() const;
@@ -618,9 +625,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<AHabershamZombie> Zombie;
 	FZombiePaths ZombiePaths;
-	UPROPERTY()
-	TObjectPtr<class UInstancedStaticMeshComponent> ZombieGlass;   // glass doors that do not open: in a zombie's way only
-	void BuildZombieGlass();
+	void ResetZombieWays();
 	bool bZombiePlacing = false;          // looking for a place to put it
 	bool bZombieLooking = false;
 	double ZombieWait = 0.0;
@@ -695,7 +700,6 @@ private:
 	int32 Charges = 3;
 	double BreachMs = 0.0, BrokenT = 0.0;
 	float BlastLeft = 0.0f;
-	TArray<int32> GlassRecords;           // of ZombieGlass
 	UPROPERTY()
 	TObjectPtr<class AHabershamRubble> Rubble;
 	UPROPERTY()
@@ -846,6 +850,7 @@ private:
 	void TestHeader();
 	void TestDay();
 	void TestDoors();
+	void TestPatioDoors();
 	void TestWalk();
 	void TestLights();
 	void TestWeather();

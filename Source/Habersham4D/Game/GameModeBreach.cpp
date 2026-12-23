@@ -49,13 +49,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int3
 		if (Reg->IsVisibleRecord(D.Record) && B.Lost.Num() > 0 && Hole.Edge(HabershamCoords::ToUE(D.Opening.GetCenter()), 1.0) < 0.0) { Reg->Lose(D.Record); Reg->Flush(); }
 	}
 	bDoorCollisionDirty = true;
-	if (ZombieGlass)       // a patio door that is gone no longer stands in their way
-	{
-		for (int32 K = 0; K < ZombieGlass->GetInstanceCount() && K < GlassRecords.Num(); ++K)
-		{
-			if (GlassRecords[K] >= 0 && !Reg->IsVisibleRecord(GlassRecords[K])) { GlassRecords[K] = -1; ZombieGlass->UpdateInstanceTransform(K, FTransform(FQuat::Identity, FVector(0, 0, -60000.0), FVector(0.01)), true, false, true); }
-		}
-	}
+	DropFixedGlass();
 	ZombiePaths.Touch(B.Box);
 	FieldWait = 0.0;
 	if (FMath::Abs(Hole.Normal.Z) < 0.5) { WallHoles.Add(Hole); }

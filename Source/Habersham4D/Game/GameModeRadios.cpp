@@ -104,7 +104,7 @@ void AHabersham4DGameMode::BuildRadios()
 		const FString B = RStr(Reg->Records[I], TEXT("building"));
 		if (Cat == TEXT("slab")) { RadioSlabs.FindOrAdd(B).Add(I); }
 		const float* M = Muffles.Find(Cat);
-		if (M == nullptr) { continue; }
+		if (M == nullptr || Reg->DoorOf.Contains(I)) { continue; }      // a patio door counts once
 		// Of the floor framing only the decks: the open joists let sound through.
 		if (Cat == TEXT("floor_framing") && Reg->SizeOf(I).Y > 0.05) { continue; }
 		RadioWalls.FindOrAdd(B).Add(TPair<int32, float>(I, *M));
