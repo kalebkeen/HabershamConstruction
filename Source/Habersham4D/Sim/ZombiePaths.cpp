@@ -45,11 +45,13 @@ void FZombiePaths::Reset()
 	bSearching = bReached = false;
 	Start = End = Best = -1;
 	++Serial;
+	ForgetDrops(nullptr);
 }
 
 int32 FZombiePaths::Touch(const FBox& Box)
 {
 	const FBox B(Box.Min - FVector(70, 70, 260), Box.Max + FVector(70, 70, 120));
+	ForgetDrops(&B);
 	int32 N = 0;
 	for (FSpot& S : Spots) { if (S.bLinked && B.IsInside(S.At)) { S.bLinked = false; ++N; } }
 	return N;
@@ -163,6 +165,7 @@ double FZombiePaths::Guess(int32 I) const
 
 void FZombiePaths::Begin(int32 From, int32 Goal, double MaxCost, int32 MaxSpots, bool bBack)
 {
+	LookDown();
 	bBackward = bBack;
 	Open.Reset();
 	bReached = false;
@@ -198,6 +201,7 @@ bool FZombiePaths::Step(double BudgetMs)
 		if (End >= 0 && Guess(O.Spot) < Guess(Best)) { Best = O.Spot; }
 		if (O.Spot == End) { Best = End; bReached = true; break; }
 		if (++Looked > Limit) { break; }
+		if (DropFrom.Num() > 0) { StepDrops(O.Spot); }
 		const int32* Link = Links(O.Spot);   // may add spots: no references across this
 		int32 To[8];
 		FMemory::Memcpy(To, Link, sizeof(To));
@@ -296,6 +300,8 @@ TArray<FVector> FZombiePaths::Straighten(const TArray<int32>& Way)
 		{
 			if (Straight(Way[I], Way[I + Leap])) { J = I + Leap; break; }
 		}
+		FVector Through;
+		if (DropBetween(Way[I], Way[J], Through)) { if (Out.Num() == 0) { Out.Add(Spots[Way[I]].At); } Out.Add(Through); }
 		Out.Add(Spots[Way[J]].At);
 		I = J;
 	}

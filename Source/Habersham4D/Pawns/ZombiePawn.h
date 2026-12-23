@@ -70,6 +70,10 @@ public:
 
 	AHabershamZombie();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void Landed(const FHitResult& Hit) override;
+	/** Hit the ground hard after a fall through a floor. */
+	TFunction<void(AHabershamZombie*)> OnThud;
+	int32 Falls = 0;
 
 	/** The body, the animations and the sounds. False without a model or the animation packs. */
 	bool Dress(const FString& MeshPath);
@@ -185,6 +189,8 @@ private:
 	UAnimSequence* Walks[4] = {};           // three slow ones and a quicker one
 	UAnimSequence* Crawls[2] = {};
 	TArray<FFall> FallsBack, FallsAhead;
+	FFall GetsUp;                           // from the floor to its feet
+	bool bInAir = false;
 	FStrike CrawlStrike;
 	int32 Moves = -1;                       // EWay, or the plain walk and run
 	bool bRuns = true, bLeft = false;       // left: the other way round

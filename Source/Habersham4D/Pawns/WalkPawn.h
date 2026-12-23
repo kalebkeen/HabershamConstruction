@@ -32,6 +32,7 @@ public:
 
 	AHabershamWalkPawn();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void Landed(const FHitResult& Hit) override;
 
 	/** Walking with the feet at At (data frame), looking along LookDir. */
 	void Start(const FVector& At, const FVector& LookDir, bool bCaptureMouse);
@@ -67,6 +68,8 @@ public:
 	TFunction<void(bool)> OnModeChanged;
 	/** A foot comes down while walking on something (true when hurrying). */
 	TFunction<void(bool)> OnStep;
+	/** Came down on something at this speed (cm/s). */
+	TFunction<void(double)> OnCameDown;
 	/** F switched the flashlight. */
 	TFunction<void(bool)> OnFlashlight;
 	bool bLightWaits = false;       // F may be held for something else: the light is switched when it is let go

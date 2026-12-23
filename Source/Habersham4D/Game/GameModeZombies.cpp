@@ -10,10 +10,12 @@
 #include "Pawns/Bodycam.h"
 #include "Pawns/OrbitPawn.h"
 #include "Pawns/WalkPawn.h"
+#include "Pawns/Weapons.h"
 #include "Pawns/ZombiePawn.h"
 #include "Sim/SiteGround.h"
 #include "Sim/ZombiePaths.h"
 #include "View/ElementsActor.h"
+#include "View/Rubble.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -113,6 +115,7 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	ZombiePaths.Ignore(DoorCollision);
 	BuildZombieGlass();
 	Walker->OnFlashlight = [this](bool bLit) { if (Bodycam) { Bodycam->Click(bLit); } };
+	Walker->OnCameDown = [this](double Speed) { CameDown(Speed); };
 	StandForZombies();
 	Zombie = nullptr;
 	bZombiePlacing = true;
@@ -220,6 +223,11 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 	Z->Together = ZombieTalk;
 	Z->StepSounds = StepTakes.Find(TEXT("Dirt"));
 	Z->OnHit = [this]() { ZombieBlow(); };
+	Z->OnThud = [this](AHabershamZombie* Who)
+	{
+		if (Arsenal) { Arsenal->Say(TEXT("SW_Fall"), 0.8f * (float)FMath::GetMappedRangeValueClamped(FVector2D(300.0, 2500.0), FVector2D(1.0, 0.1), FVector::Dist(Who->Feet(), HabershamCoords::ToUE(Walker->FeetPosition()))), 0.9f); }
+		if (Rubble) { Rubble->Dust(Who->Feet(), FVector::UpVector, 4, 35.0, 80.0); }
+	};
 	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return AheadOf(A, B); };
 	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D)) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
 	Z->OnBoards = [this](int32 Id) { HitBoards(Id, BoardBlow(Game.Number)); };

@@ -1022,7 +1022,7 @@ void AHabershamElements::BuildCollision(const TSet<FString>& CollideCategories)
 	TArray<FTransform> X;
 	for (int32 I = 0; I < Records.Num(); ++I)
 	{
-		if (!VisibleNow[I]) { continue; }
+		if (const FBroken* B = Broken.Find(I); !VisibleNow[I] && !(B && B->bSheet && !B->bOwnHits)) { continue; }      // torn up but still whole to stand on
 		if (!CollideCategories.Contains(StrField(Records[I], TEXT("category"))) && !BoolField(Records[I], TEXT("collide"))) { continue; }
 		if (Sheets.Contains(I)) { continue; }   // paving lies on the ground, which has its own collision
 		if (const FBroken* B = Broken.Find(I)) { if (B->bOwnHits) { continue; } }      // what is left of it has its own

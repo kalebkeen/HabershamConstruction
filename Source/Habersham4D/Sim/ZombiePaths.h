@@ -33,6 +33,9 @@ public:
 		bool Crossed(const FVector& A, const FVector& B, double Wider = 0.0) const;
 	};
 	void SetTolls(const TArray<FToll>& In);
+	/** A hole in an upper floor (ZombieDrops.cpp): its middle on top of that floor. A way down, never up. */
+	void AddShaft(const FVector& Top, double Radius);
+	void ClearShafts();
 	int32 NumSpots() const { return Spots.Num(); }
 	FVector SpotAt(int32 I) const { return Spots[I].At; }
 
@@ -70,6 +73,8 @@ public:
 	double CostTo(int32 Spot) const;
 	/** A straight walk from one spot to another crosses only connected squares. */
 	bool Straight(int32 A, int32 B);
+	/** The step from A to B is a jump down a hole, over this point. */
+	bool DropBetween(int32 A, int32 B, FVector& OutThrough) const;
 	/** The squares one step away (-1 where there is no way). */
 	const int32* Links(int32 Spot);
 	/** Something the squares do not show stands between these two: leave that step out from now on. */
@@ -99,6 +104,15 @@ private:
 	bool Clear(const FVector& A, const FVector& B) const;
 	int32 SpotFor(const FIntPoint& Square, double Z);
 	TArray<FVector> Straighten(const TArray<int32>& Squares);
+	struct FShaft { FVector Top = FVector::ZeroVector, Through = FVector::ZeroVector; double Radius = 0.0; bool bLooked = false; };
+	struct FDrop { int32 Low = -1, Shaft = -1; double Cost = 0.0; };
+	TArray<FShaft> Shafts;
+	TMap<int32, FDrop> DropFrom;            // from a spot on the rim
+	TMultiMap<int32, int32> DropTo;         // to a spot below, from which rims
+	void ForgetDrops(const FBox* Near);
+	void LookDown();
+	void LookDown(int32 Index);
+	void StepDrops(int32 Spot);
 	double Guess(int32 Spot) const;
 
 	TWeakObjectPtr<UWorld> World;

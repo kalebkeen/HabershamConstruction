@@ -28,6 +28,7 @@ namespace
 	constexpr float RunFeet = 210.0f;
 	constexpr float QuickFeet = 119.0f;     // the fourth walk
 	constexpr float CrawlFeet = 33.0f;
+	constexpr float GetUpUntil = 2.45f;     // on its feet again in anim_Attack_A
 	const TCHAR* Pack = TEXT("/Game/ZombieAnimationPack/Animations/Mannequin_UE5/");
 	const TCHAR* Sampler = TEXT("/Game/InfectedNPCSampler/Animations/RootMotion/");
 	const TCHAR* Kit = TEXT("/Game/FirstPersonHorrorKit/Audio/Zombie/");
@@ -122,6 +123,7 @@ bool AHabershamZombie::Dress(const FString& MeshPath)
 	AddStrike(P + TEXT("anim_Attack_D"), 0.55f, 1.15f, 0.95f);
 	AddStrike(I + TEXT("A_Infected_Attack_Swipe_R"), 1.22f, 2.05f, 1.45f);
 	AddStrike(P + TEXT("anim_Attack_A"), 0.62f, 2.45f, 1.1f);       // throws itself at you, falls and gets up again
+	if (StrikeList.Num() > 0) { if (UAnimSequence* A = LoadIfThere<UAnimSequence>(P + TEXT("anim_Attack_A"))) { GetsUp = { A, 1.0f, 1.0f }; } }
 	AddStrike(P + TEXT("anim_Attack_B"), 0.95f, 1.55f, 1.1f);
 	if (UAnimSequence* A = Load(*(P + TEXT("anim_Attack_C")))) { CrawlStrike = { A, 1.85f, 2.9f, 1.2f, 1.2f }; }     // the part on the ground
 	for (const TCHAR* N : { TEXT("WAV_Zombie_1"), TEXT("WAV_Zombie_2"), TEXT("WAV_Zombie_3") }) { if (USoundBase* S = LoadSound(*(K + N))) { Moans.Add(S); } }
@@ -1085,12 +1087,48 @@ void AHabershamZombie::Freeze()
 	GetMesh()->bNoSkeletonUpdate = true;
 }
 
+/** Down through a floor: it lies there a moment, a little the worse for it, and gets up again. */
+void AHabershamZombie::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	bInAir = false;
+	const double Hard = -GetCharacterMovement()->Velocity.Z;
+	if (Hard < 560.0 || Mood == EMood::Dead || bPosed) { return; }
+	++Falls;
+	Health = FMath::Max(FMath::Min(Health, 0.1f * Whole), Health - 0.15f * Whole * (float)(Hard / 830.0));
+	Strike = -1;
+	Way.Reset();
+	bAsked = false;
+	Lost = 0.0;
+	GetCharacterMovement()->StopMovementImmediately();
+	if (OnThud) { OnThud(this); }
+	if (bToCrawl) { return; }
+	Go(EMood::Stagger);
+	SinceStagger = 0.0;
+	UHabershamSequenceAnim* A = Anim();
+	if (!A) { return; }
+	if (Moves == Crawler || !GetsUp.Seq) { StaggerFor = 0.9; A->SetRate(0.0f); return; }
+	const float Rate = FMath::FRandRange(0.85f, 1.1f);
+	StaggerFor = (GetUpUntil - GetsUp.From) / Rate;
+	A->Play(GetsUp.Seq, false, Rate, 0.08f, true);
+	A->At = GetsUp.From;
+	if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.9f, 0.9f); }
+}
+
 void AHabershamZombie::Think(float Dt)
 {
 	UHabershamSequenceAnim* A = Anim();
 	if (!A) { return; }
 	InMood += Dt;
 	SinceStagger += Dt;
+	// In the air: legs and arms going, until it lands.
+	if (Mood != EMood::Dead && !bToCrawl && GetCharacterMovement()->IsFalling() && GetVelocity().Z < -220.0)
+	{
+		if (!bInAir) { bInAir = true; Strike = -1; if (Moves != Crawler) { A->Play(RunSeq, true, 1.7f, 0.2f); } }
+		StuckFor = 0.0;
+		return;
+	}
+	bInAir = false;
 	const double Speed = GetVelocity().Size2D();
 	A->BendTo = bToCrawl || Mood == EMood::Attack || Mood == EMood::Break || Mood == EMood::Stagger || Mood == EMood::Dead ? 0.0f : 1.0f;
 	switch (Mood)

@@ -715,6 +715,21 @@ private:
 	void PoseBoom(const TSharedPtr<FJsonObject>& Shot);
 	void TestBreach();
 
+	// falling through floors (GameModeFloors.cpp)
+	struct FFloorWound { FVector At = FVector::ZeroVector, Seed = FVector::ZeroVector; double Radius = 0.0; int32 Blows = 0; };      // At: on top of the floor
+	TArray<FFloorWound> FloorWounds;
+	double LastFall = 0.0;                // meters
+	static float FallHurts(double Meters);
+	bool HitFloor(const FVector& At, int32 Strength);
+	bool AimsAtFloor(const FVector& From, const FVector& Dir, double Reach, const FHitResult* Hit, FVector& OutAt);
+	bool ShotAtFloor(const FVector& From, const TArray<FHitResult>& Walls);
+	bool ThroughFloor(FHabershamHole& Hole, double& OutTop);
+	void FloorOpened(const FHabershamHole& Hole, double Top);
+	void CameDown(double Speed);
+	bool StandOnMended(const FVector& Feet, FVector& Out) const;
+	void PoseFloors(const TSharedPtr<FJsonObject>& Shot);
+	void TestFloors();
+
 	// boarding up (GameModeBoards.cpp). All in Unreal's centimeters
 	/** A doorway, a window or a hole in a wall: Mid is on its lower edge, Out one of its two sides. */
 	struct FOpening { FVector Mid = FVector::ZeroVector, Out = FVector::ForwardVector; double Half = 0.0, High = 0.0; int32 Door = -1; bool bHole = false; FVector Side() const { return FVector(-Out.Y, Out.X, 0.0); } };

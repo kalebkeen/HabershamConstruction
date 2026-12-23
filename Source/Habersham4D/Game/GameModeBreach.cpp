@@ -18,6 +18,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "RHI.h"
 #include "RenderCore.h"
@@ -33,15 +34,19 @@ namespace
 }
 
 /** Knocks a hole and sees to all that follows from it. False when there is nothing there that breaks. */
-bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int32 Dust)
+bool AHabersham4DGameMode::Breach(const FHabershamHole& In, double Speed, int32 Dust)
 {
+	FHabershamHole Hole = In;
+	double Top = 0.0;
+	const bool bFloor = ThroughFloor(Hole, Top), bThrough = bFloor && !Hole.bSkin;
 	const FHabershamBreak B = Reg->Break(Hole);
 	if (!B.Any()) { return false; }
 	BrokenT = T;
 	BreachMs = B.Ms;
 	for (const FHabershamBreak::FBit& W : B.Bits) { WoodSplit += W.Kind == 1 ? 1 : 0; }
 	if (!Rubble) { Rubble = GetWorld()->SpawnActor<AHabershamRubble>(); }
-	Rubble->Throw(B, Hole.At, Hole.Normal, Hole.Radius * 0.8, Speed);
+	Rubble->Throw(B, Hole.At, bThrough ? FVector::DownVector : Hole.Normal, Hole.Radius * 0.8, Speed);
+	if (bThrough) { Rubble->Dust(FVector(Hole.At.X, Hole.At.Y, Top - AHabershamElements::FloorDeep), FVector::DownVector, Dust, Hole.Radius * 0.9, Speed * 0.5); }
 	Rubble->Dust(Hole.At, Hole.Normal, Dust, Hole.Radius * 0.9, Speed * 0.6);
 	// A door goes with its frame.
 	for (const FDoor& D : Doors)
@@ -56,6 +61,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int3
 			if (GlassRecords[K] >= 0 && !Reg->IsVisibleRecord(GlassRecords[K])) { GlassRecords[K] = -1; ZombieGlass->UpdateInstanceTransform(K, FTransform(FQuat::Identity, FVector(0, 0, -60000.0), FVector(0.01)), true, false, true); }
 		}
 	}
+	if (bThrough) { FloorOpened(Hole, Top); }
 	ZombiePaths.Touch(B.Box);
 	FieldWait = 0.0;
 	if (FMath::Abs(Hole.Normal.Z) < 0.5) { WallHoles.Add(Hole); }
@@ -74,7 +80,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int3
 		Pickups[I].bTaken = true;
 		AddPickup(Kind, bAmmo, H.ImpactPoint);
 	}
-	if (FMath::Abs(Hole.Normal.Z) > 0.7)
+	if (FMath::Abs(Hole.Normal.Z) > 0.7 && !Hole.bSkin)
 	{
 		for (int32 I = Corpses.Num() - 1; I >= 0; --I) { if (Corpses[I] && FVector::Dist2D(Corpses[I]->Feet(), Hole.At) < Hole.Radius && FMath::Abs(Corpses[I]->Feet().Z - Hole.At.Z) < 120.0) { Corpses[I]->Destroy(); Corpses.RemoveAt(I); } }
 	}
@@ -90,6 +96,9 @@ void AHabersham4DGameMode::MendBuildings()
 	if (Rubble) { Rubble->Clear(); }
 	ClearBoards();
 	WallHoles.Empty();
+	ZombiePaths.ClearShafts();
+	const TArray<FFloorWound> Were = FloorWounds;
+	FloorWounds.Empty();
 	if (!Reg->IsBroken()) { return; }
 	Reg->MendBreaks();
 	bDirty = true;
@@ -102,6 +111,11 @@ void AHabersham4DGameMode::MendBuildings()
 	const FCollisionQueryParams Q(TEXT("Mend"), false, Walker);
 	auto Free = [&](const FVector& F) { return !GetWorld()->OverlapAnyTestByObjectType(F + FVector(0, 0, 82), FQuat::Identity, Built, Body, Q); };
 	if (Free(Feet)) { return; }
+	FloorWounds = Were;
+	FVector On;
+	const bool bOn = StandOnMended(Feet, On);
+	FloorWounds.Empty();
+	if (bOn && Free(On)) { Walker->SetFeetPosition(HabershamCoords::FromUE(On)); Walker->GetCharacterMovement()->Velocity = FVector::ZeroVector; return; }
 	for (double R = 15.0; R < 260.0; R += 15.0)
 	{
 		for (int32 K = 0; K < 16; ++K)
@@ -118,6 +132,18 @@ void AHabersham4DGameMode::MendBuildings()
 /** The axe in a wall. */
 bool AHabersham4DGameMode::Chop(const FVector& At, const FVector& Normal)
 {
+	const int32 WoodWas = WoodSplit;
+	FHitResult Met;
+	Met.ImpactPoint = At;
+	Met.ImpactNormal = Normal;
+	FVector On;
+	if (AimsAtFloor(At, -Normal, 0.0, &Met, On))
+	{
+		if (!HitFloor(On, 1)) { return false; }
+		if (WoodSplit > WoodWas && Planks < MaxPlanks) { ++Planks; ShowToast(FString::Printf(TEXT("A plank from the floor   (%d)"), Planks)); }
+		Arsenal->Say(TEXT("SW_Splinter"), 0.9f, FMath::FRandRange(0.8f, 1.0f));
+		return true;
+	}
 	FHabershamHole H;
 	H.At = At;
 	H.Normal = Normal;
@@ -140,6 +166,7 @@ bool AHabersham4DGameMode::Chop(const FVector& At, const FVector& Normal)
 /** Buckshot from close by, where most of it went in. */
 bool AHabersham4DGameMode::BlowIn(const FVector& From, const TArray<FHitResult>& Walls)
 {
+	if (ShotAtFloor(From, Walls)) { return true; }
 	if (Walls.Num() < 5) { return false; }
 	FVector At = FVector::ZeroVector;
 	for (const FHitResult& W : Walls) { At += W.ImpactPoint / Walls.Num(); }
