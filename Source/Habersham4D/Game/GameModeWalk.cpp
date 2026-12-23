@@ -160,6 +160,7 @@ void AHabersham4DGameMode::BuildCollision()
 {
 	// Walk mode is fully explorable: collide every building and the site, not just the
 	// apartment's own building, so you can walk out of it and into the next one.
+	if (Reg->IsBroken() && T != BrokenT) { CollisionT = T; MendBuildings(); return; }      // another day: nothing was broken then
 	CollisionT = T;
 	Reg->BuildCollision(Collide);
 	Ground->BuildCollision();

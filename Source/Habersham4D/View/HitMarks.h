@@ -26,6 +26,8 @@ public:
 	/** A bullet in a wall: chips and a hole. A blow leaves only the chips. */
 	void Chip(const FVector& At, const FVector& Normal, bool bHole);
 	void Clear();
+	/** Takes away the marks on a wall that is no longer there. */
+	void Wipe(TFunctionRef<bool(const FVector&)> Gone);
 	TFunction<double(const FVector&)> DrawnZ;       // the floor as drawn over the one collided with
 	int32 NumMarks() const { return Marked; }
 	int32 NumStains() const { return Stained; }

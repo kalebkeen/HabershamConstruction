@@ -104,7 +104,7 @@ bool UHabershamWeapons::Load(UHabershamBodycam* InCam)
 	FireSeq = LoadIfThere<UAnimSequence>(Anims + TEXT("FP_Rifle_Fire"));
 	if (!HoldSeq) { return false; }
 	for (const TCHAR* N : { TEXT("SW_Revolver"), TEXT("SW_Shotgun"), TEXT("SW_Rifle"), TEXT("SW_Sniper"), TEXT("SW_Revolver2"), TEXT("SW_Shotgun2"), TEXT("SW_Rifle2"), TEXT("SW_Sniper2"), TEXT("SW_Dry"), TEXT("SW_ReloadOut"), TEXT("SW_ReloadIn"), TEXT("SW_Pump"),
-		TEXT("SW_Swing"), TEXT("SW_HitBody"), TEXT("SW_HitHard"), TEXT("SW_Take"), TEXT("SW_Fall") })
+		TEXT("SW_Swing"), TEXT("SW_HitBody"), TEXT("SW_HitHard"), TEXT("SW_Take"), TEXT("SW_Fall"), TEXT("SW_Splinter"), TEXT("SW_Blast"), TEXT("SW_Beep") })
 	{
 		if (USoundBase* S = LoadIfThere<USoundBase>(Ours + N)) { Sounds.Add(N, S); }
 	}

@@ -22,6 +22,31 @@ struct FElementLink
 	FLinearColor Color = FLinearColor::White;
 };
 
+/** A hole knocked into a building (Unreal centimeters). */
+struct FHabershamHole
+{
+	FVector At = FVector::ZeroVector;
+	FVector Normal = FVector::ForwardVector;      // of the face it was knocked into
+	double Radius = 40.0;
+	double Depth = 25.0;                          // it is as wide as this far in, then closes
+	double Down = 0.0;                            // drawn out downward by this much, to the floor
+	FVector Seed = FVector::ZeroVector;
+	/** How far a point is outside the ragged edge; below 0 it is in the hole. */
+	double Edge(const FVector& P, double Bigger) const;
+};
+
+/** What one hole did. */
+struct FHabershamBreak
+{
+	struct FBit { FVector At; FLinearColor Color; int32 Kind; };      // 0 board, 1 wood, 2 insulation, 3 glass
+	int32 Studs = 0, Sheets = 0, Things = 0;
+	TArray<int32> Lost;             // the records that went whole
+	TArray<FBit> Bits;              // for the rubble
+	FBox Box = FBox(ForceInit);     // Unreal: where the ways may have changed
+	double Ms = 0.0;
+	bool Any() const { return Studs + Sheets + Things > 0; }
+};
+
 /**
  * Holds the element records from elements.json and draws them. Port of element_registry.gd.
  * The records are the source of truth; the meshes are a view built from them. Elements are
@@ -131,7 +156,40 @@ public:
 	int32 ModelsLoaded = 0;
 	int32 ModelsV2 = 0;
 
+	/** Zombie mode: knocks a hole into whatever is built there (ElementsBreak.cpp), and puts everything back again.
+	 *  After MendBreaks call the 4D Apply and build the walk collision. */
+	FHabershamBreak Break(const FHabershamHole& Hole);
+	void MendBreaks();
+	bool IsBroken() const { return Broken.Num() > 0; }
+	int32 NumParts() const;
+	/** Gone until MendBreaks. */
+	void Lose(int32 I);
+
 private:
+	struct FBroken
+	{
+		TArray<FHabershamHole> Holes;
+		TArray<TPair<int32, int32>> Parts;      // pool, instance: what is drawn and bumped into in its place
+		TArray<uint8> Gone;                     // tiles
+		bool bSheet = false;                    // drawn from its parts
+		bool bOwnHits = false;
+	};
+	TMap<int32, FBroken> Broken;
+	TArray<int32> BreakLost;
+	TArray<TArray<int32>> FreeParts;
+	TArray<uint8> PoolDirty;
+	int32 HitPool = -1;
+	TArray<int32> CollisionOf;                  // the walk collision's box of each record, or -1
+	TSet<FString> CollideNow;
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> BreakPools;
+	int32 PoolFor(UStaticMesh* Mesh, UMaterialInterface* Material, bool bHits);
+	void AddPart(FBroken& B, int32 Pool, const FTransform& X, const FLinearColor& C, float Yaw);
+	void Release(const TArray<TPair<int32, int32>>& Parts);
+	bool CutSheet(int32 I, FBroken& B, bool bDraw, bool bHits, double Bigger);
+	int32 CutTiles(int32 I, FBroken& B, const FString& Cat);
+	void Unhit(int32 I);
+
 	/** The texture of a category and how it lies (JobData/assets/surfaces.json). */
 	struct FSurface
 	{

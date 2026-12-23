@@ -22,6 +22,8 @@ public:
 	/** Components a path goes through (the closed doors). */
 	void Ignore(const class UPrimitiveComponent* C) { if (C) { Ignored.AddUnique(C); } }
 	void Reset();
+	/** Something in here was broken: look again at the squares it touches. */
+	int32 Touch(const FBox& Box);
 	double LastMs = 0.0;             // what the last Step took
 	int32 NumSpots() const { return Spots.Num(); }
 	FVector SpotAt(int32 I) const { return Spots[I].At; }

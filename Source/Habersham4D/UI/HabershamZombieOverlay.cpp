@@ -80,6 +80,7 @@ int32 SHabershamZombieOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& 
 		};
 		Right(GM->AmmoText(), 24, 96.0f, FLinearColor(1.0f, 0.92f, 0.75f, 0.95f));
 		Right(Held, 13, 54.0f, FLinearColor(1, 1, 1, 0.8f));
+		Right(GM->ChargeText(), 12, 30.0f, FLinearColor(1.0f, 0.75f, 0.35f, 0.85f));
 		if (GM->ZombieKills > 0) { Right(FString::Printf(TEXT("%d down"), GM->ZombieKills), 12, 118.0f, FLinearColor(0.9f, 0.25f, 0.2f, 0.9f)); }
 		++Layer;
 	}

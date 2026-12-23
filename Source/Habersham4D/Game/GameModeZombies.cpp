@@ -84,6 +84,7 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 		if (Bodycam) { Bodycam->SetOn(false, Post); }
 		if (Zombie) { Zombie->Destroy(); Zombie = nullptr; }
 		ClearWeapons();
+		MendBuildings();
 		ZombieTurn = 0;
 		NextZombie.Reset();
 		if (InfoText == ZombieHelp) { InfoText = WalkHelp; }
@@ -120,7 +121,7 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	TickZombies(0.0f);
 	SetupWeapons();
 	if (InfoText == WalkHelp) { InfoText = ZombieHelp; }
-	ShowToast(TEXT("Zombie mode on. You have a knife (2). Enter starts the rounds."));
+	ShowToast(TEXT("Zombie mode on. You have a knife (2), an axe (4) and explosive charges (G). Enter starts the rounds."));
 }
 
 /** On your feet: where you are, or from far above or away, on the ground you look at. */
@@ -171,10 +172,11 @@ void AHabersham4DGameMode::BuildZombieGlass()
 	TSet<int32> Open;
 	for (const FDoor& D : Doors) { Open.Add(D.Record); }
 	TArray<FTransform> X;
+	GlassRecords.Reset();
 	for (int32 I = 0; I < Reg->Num(); ++I)
 	{
 		FString C;
-		if (Reg->IsVisibleRecord(I) && !Open.Contains(I) && Reg->Records[I]->TryGetStringField(TEXT("category"), C) && C == TEXT("patio_doors")) { X.Add(Reg->TransformOf(I)); }
+		if (Reg->IsVisibleRecord(I) && !Open.Contains(I) && Reg->Records[I]->TryGetStringField(TEXT("category"), C) && C == TEXT("patio_doors")) { X.Add(Reg->TransformOf(I)); GlassRecords.Add(I); }
 	}
 	ZombieGlass->ClearInstances();
 	ZombieGlass->AddInstances(X, false, true);

@@ -1,7 +1,7 @@
 // Weapons in zombie mode: the keys, what a shot or a blow hits, and the guns, clubs and ammo lying about. They are on the
 // kitchen counters that stand on the current date, on material deliveries, by the golf carts, and a few on the ground near
 // where you start; other places every time. The models are the Weapons FREE pack's (ASSET_SOURCES.md): without it there are none.
-// Left button fires or swings, right aims, R reloads, E takes, 1 is the flashlight, 2 to 9 and the wheel are the weapons.
+// Left button fires or swings, right aims, R reloads, E takes, G sets a charge (GameModeBreach.cpp), 1 is the flashlight, 2 to 9 and the wheel are the weapons.
 // A gun comes with all the ammo you can carry for it. One in ten zombies leaves ammo or a health kit. Those, and any ammo for a
 // gun you have, you take up by walking over them.
 #include "Game/Habersham4DGameMode.h"
@@ -93,6 +93,8 @@ void AHabersham4DGameMode::SetupWeapons()
 		return;
 	}
 	Arsenal->Empty();
+	Arsenal->Give(UHabershamWeapons::Axe);      // to break through with
+	Charges = 3;
 	if (!HitMarks) { HitMarks = GetWorld()->SpawnActor<AHabershamHitMarks>(); HitMarks->DrawnZ = [this](const FVector& W) { return DrawnZ(W); }; }
 	HitMarks->Clear();
 	PickupT = TNumericLimits<double>::Lowest();
@@ -375,6 +377,7 @@ void AHabersham4DGameMode::WeaponShot(int32 Kind, const FVector& From, const TAr
 	TArray<FHurt, TInlineAllocator<8>> Hurt;
 	const TArray<AHabershamZombie*> All = AllZombies();
 	int32 Bled = 0;
+	TArray<FHitResult> Walls;
 	FCollisionQueryParams Q(TEXT("Shot"), false, Walker);
 	for (const FVector& D : Dirs)
 	{
@@ -393,8 +396,9 @@ void AHabersham4DGameMode::WeaponShot(int32 Kind, const FVector& From, const TAr
 			E->On[Limb] += Does;
 			if (Bled++ < 5) { HitMarks->Bleed(At, D, Dirs.Num() > 1 ? 9 : Kind == UHabershamWeapons::Sniper ? 26 : 15); }
 		}
-		else if (bWall) { HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, true); }
+		else if (bWall) { HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, true); Walls.Add(H); }
 	}
+	if (Kind == UHabershamWeapons::Shotgun) { BlowIn(From, Walls); }
 	for (const FHurt& E : Hurt)
 	{
 		FZombieBlow B;
@@ -464,6 +468,7 @@ void AHabersham4DGameMode::WeaponBlow(int32 Kind)
 	else if (bWall)
 	{
 		HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, false);
+		if (Kind == UHabershamWeapons::Axe && Chop(H.ImpactPoint, H.ImpactNormal)) { return; }
 		Arsenal->Say(TEXT("SW_HitHard"), 0.7f, FMath::FRandRange(0.9f, 1.1f));
 	}
 }
@@ -512,7 +517,7 @@ bool AHabersham4DGameMode::LayDown(AHabershamZombie* Z)
 /** Roaming: when one is down the next comes from somewhere else. */
 void AHabersham4DGameMode::TickBody()
 {
-	if (!LayDown(Zombie)) { return; }
+	if (bHoldBody || !LayDown(Zombie)) { return; }
 	Zombie = nullptr;
 	bZombiePlacing = true;
 	bZombieLooking = false;
@@ -526,6 +531,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 	if (!bZombies || !Arsenal || !Arsenal->IsLoaded()) { return; }
 	const AHabershamPlayerController* PC = Controller();
 	const bool bGoes = OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold && DeadFor < 0.0 && Game.Phase != ERound::Over;
+	if (OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold) { TickCharges(Dt); }
 	if (bGoes) { WalkOver(); }
 	PickupAimed = bGoes ? FindPickup() : -1;
 	if (!bGoes || !PC) { Arsenal->Aim(false); bFireHeld = false; if (Glint) { Glint->SetVisibility(false); } return; }
@@ -569,6 +575,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 	Arsenal->Aim(bMouse && PC->IsInputKeyDown(EKeys::RightMouseButton));
 	if (bPressed || bFireHeld) { Arsenal->Trigger(bPressed, bFireHeld); }
 	if (PC->WasInputKeyJustPressed(EKeys::R)) { Arsenal->Reload(); }
+	if (PC->WasInputKeyJustPressed(EKeys::G)) { LayCharge(); }
 	const FKey Digits[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 	for (int32 K = 0; K < UE_ARRAY_COUNT(Digits); ++K)
 	{
@@ -704,8 +711,8 @@ void AHabersham4DGameMode::TestWeapons()
 		if (!Zombie && bZombiePlacing && ++Waited < 1500) { return; }
 		Check(Zombie != nullptr, TEXT("a zombie is there"));
 		if (!Zombie) { EndTest(false); return; }
-		Check(Arsenal->Held() == UHabershamWeapons::None && Arsenal->Has(UHabershamWeapons::Knife) && !Arsenal->Has(UHabershamWeapons::Revolver), TEXT("you start with the flashlight and a knife"));
-		Check(Arsenal->NumSounds() == 17, FString::Printf(TEXT("%d of 17 sounds"), Arsenal->NumSounds()));
+		Check(Arsenal->Held() == UHabershamWeapons::None && Arsenal->Has(UHabershamWeapons::Knife) && !Arsenal->Has(UHabershamWeapons::Revolver), TEXT("you start with the flashlight, a knife and an axe"));
+		Check(Arsenal->NumSounds() == 20, FString::Printf(TEXT("%d of 20 sounds"), Arsenal->NumSounds()));
 		Check(Pickups.Num() > 40 && Pickups.Num() < 400, FString::Printf(TEXT("%d things to find"), Pickups.Num()));
 		{
 			int32 Close = 0, Off = 0;
@@ -750,6 +757,7 @@ void AHabersham4DGameMode::TestWeapons()
 			Check(All == UHabershamWeapons::Spec(K).Full && All >= 25 && All <= 75 && Arsenal->AddAmmo(K, 10) == 0, FString::Printf(TEXT("the %s comes with all you can carry: %d"), UHabershamWeapons::Spec(K).Name, All));
 		}
 		Kind = 0;
+		bHoldBody = true;          // looked at before the next one comes
 		TestStep = 3;
 		break;
 	}
@@ -775,13 +783,14 @@ void AHabersham4DGameMode::TestWeapons()
 		{
 			Check(Arsenal->Held() == Kind && !Arsenal->IsChanging(), FString::Printf(TEXT("the %s is in your hand"), UHabershamWeapons::Spec(Kind).Name));
 			Zombie->Unpose();
+			if (UHabershamSequenceAnim* N = Cast<UHabershamSequenceAnim>(Zombie->GetMesh()->GetAnimInstance())) { N->bClockHeld = false; }
 			Zombie->Mood = AHabershamZombie::EMood::Chase;
 			Shots = Kind >= UHabershamWeapons::Revolver ? Arsenal->InMagazine(Kind) + Arsenal->Spare(Kind) : 0;
 		}
 		++Waited;
 		if (ZombieKills == Before && Waited < 60 * 15)
 		{
-			AimAt(Zombie->Feet() + FVector(0, 0, 108));
+			AimAt(Zombie->IsCrawling() ? Zombie->GetMesh()->GetSocketLocation(TEXT("spine_03")) : Zombie->Feet() + FVector(0, 0, 108));
 			if (UHabershamWeapons::Spec(Kind).bGun || FVector::Dist2D(Zombie->Feet(), Stand) < UHabershamWeapons::Spec(Kind).Reach - 30.0)
 			{
 				if (UHabershamWeapons::Spec(Kind).bAuto) { TestKey(EKeys::LeftMouseButton, true); }
@@ -800,7 +809,7 @@ void AHabersham4DGameMode::TestWeapons()
 			Check(bFits, FString::Printf(TEXT("killed with the %s it %s"), UHabershamWeapons::Spec(Kind).Name, AHabershamZombie::DeathName(D)));
 		}
 		Zombie->Staggers = 0;
-		if (ZombieKills == Before) { ++Kind; TestStep = 3; return; }
+		if (ZombieKills == Before) { UE_LOG(LogHabersham, Display, TEXT("    %s, %s, %.0f cm off, %d stand, health %.0f, looking at it %.2f, placing %d"), *ZombieLine(), Zombie->IsCrawling() ? TEXT("crawling") : TEXT("upright"), FVector::Dist2D(Zombie->Feet(), HabershamCoords::ToUE(Walker->FeetPosition())), Arsenal->Held(), Zombie->Health, FVector::DotProduct(Walker->Camera->GetForwardVector(), (Zombie->GetActorLocation() - Walker->Camera->GetComponentLocation()).GetSafeNormal()), bZombiePlacing ? 1 : 0); ++Kind; TestStep = 3; return; }
 		TestStep = 5;
 		Waited = 0;
 		break;
@@ -812,6 +821,7 @@ void AHabersham4DGameMode::TestWeapons()
 		TestStep = 3;
 		break;
 	case 6:   // the last one is left where it fell and another comes
+		bHoldBody = false;
 		if ((Zombie || Corpses.Num() == 0) && ++Waited < 600) { return; }
 		Check(Corpses.Num() == 1 && !Zombie, TEXT("the body stays"));
 		Check(ZombieKills == UHabershamWeapons::Num, FString::Printf(TEXT("%d of them down"), ZombieKills));

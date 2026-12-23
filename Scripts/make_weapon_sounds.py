@@ -92,6 +92,19 @@ def make():
     howl = band(rng.standard_normal(len(k)), 480, 560)
     drone = np.sin(41 * sec * turn) + 0.6 * np.sin((41 * sec + 7) * turn) + 0.25 * np.sin(82 * sec * turn + np.sin(3 * turn))
     sounds["Night"] = (0.5, wind / wind.std() * gust + 0.55 * howl / howl.std() * np.maximum(0, np.sin(3 * turn + 2)) ** 3 * gust + 0.5 * drone * (0.7 + 0.3 * np.sin(turn)))
+    # Breaking the buildings: board and wood giving way, a charge and its beep.
+    def crack(sec, count, gain=1.0):
+        parts = []
+        for i in range(count):
+            at = sec * 0.6 * rng.random() ** 1.7
+            parts.append((at, gain * rng.uniform(0.25, 1.0), noise(0.09, rng.uniform(300, 900), rng.uniform(2200, 6500), rng.uniform(0.004, 0.018))))
+        return mix(sec, *parts)
+
+    sounds["Splinter"] = (0.8, mix(0.95, (0, 1.0, thud), (0, 0.9, noise(0.3, 350, 3000, 0.035)), (0, 0.9, crack(0.5, 16)), (0.12, 0.35, noise(0.75, 700, 4500, 0.2, 0.06)), (0.3, 0.28, crack(0.6, 12))))
+    burst = np.tanh(3.0 * mix(3.8, (0, 1.6, noise(1.2, 25, 5000, 0.07)), (0, 1.8, sweep(1.6, 105, 27, 0.42, 0.07)), (0.02, 1.0, noise(3.6, 25, 480, 0.75, 0.01))))
+    sounds["Blast"] = (0.97, mix(3.9, (0, 1.0, burst), (0.18, 0.30, crack(2.4, 46)), (0.25, 0.22, noise(3.3, 500, 4200, 0.8, 0.25))))
+    k = t(0.09)
+    sounds["Beep"] = (0.5, np.sign(np.sin(2 * np.pi * 1950 * k)) * 0.3 * np.minimum(1, k / 0.002) + np.sin(2 * np.pi * 1950 * k) * np.minimum(1, k / 0.002))
     os.makedirs(TMP, exist_ok=True)
     for name, (peak, x) in sounds.items():
         n = int(0.01 * RATE)

@@ -607,6 +607,7 @@ void AHabershamElements::ClearDamage()
 	Lost.Reset();
 	Tints.Reset();
 	NumLost = 0;
+	for (const int32 I : BreakLost) { SetLost(I); }      // broken by hand, not by the weather
 }
 
 void AHabershamElements::SetWet(float K)
@@ -989,6 +990,8 @@ void AHabershamElements::BuildCollision(const TSet<FString>& CollideCategories)
 		CollisionBoxes->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 		CollisionBoxes->RegisterComponent();
 	}
+	CollideNow = CollideCategories;
+	CollisionOf.Init(-1, Records.Num());
 	CollisionBoxes->ClearInstances();
 	TArray<FTransform> X;
 	for (int32 I = 0; I < Records.Num(); ++I)
@@ -996,7 +999,8 @@ void AHabershamElements::BuildCollision(const TSet<FString>& CollideCategories)
 		if (!VisibleNow[I]) { continue; }
 		if (!CollideCategories.Contains(StrField(Records[I], TEXT("category")))) { continue; }
 		if (Sheets.Contains(I)) { continue; }   // paving lies on the ground, which has its own collision
-		X.Add(Xforms[I]);
+		if (const FBroken* B = Broken.Find(I)) { if (B->bOwnHits) { continue; } }      // what is left of it has its own
+		CollisionOf[I] = X.Add(Xforms[I]);
 	}
 	CollisionBoxes->AddInstances(X, false, true);
 	UE_LOG(LogHabersham, Log, TEXT("Walk collision: %d boxes"), X.Num());

@@ -134,6 +134,7 @@ void AHabersham4DGameMode::StartRounds()
 {
 	if (!bReady || (InRounds() && Game.Phase != ERound::Over)) { return; }
 	const bool bAgain = InRounds();
+	MendBuildings();
 	SetZombieMode(true);
 	if (!bZombies) { return; }
 	Game = FRounds();
@@ -150,7 +151,7 @@ void AHabersham4DGameMode::StartRounds()
 	ZombieHurt = ZombieFade = 0.0f;
 	DeadFor = -1.0;
 	SinceBlow = 100.0;
-	SetupWeapons();                       // a knife, and everything lies somewhere else
+	SetupWeapons();                       // a knife and an axe, and everything lies somewhere else
 	Walker->Flashlight->SetVisibility(true);
 	if (!IsTesting() && BestGame.Number == 0)
 	{
@@ -405,6 +406,7 @@ void AHabersham4DGameMode::TickRounds(float Dt, bool bGoes)
 		++Game.Number;
 		Game.Left = BreakSeconds;
 		bRestock = true;
+		MoreCharges(2);
 		SayGame(TEXT("SW_Break"), 0.8f);
 	}
 }

@@ -25,6 +25,14 @@ void FZombiePaths::Reset()
 	++Serial;
 }
 
+int32 FZombiePaths::Touch(const FBox& Box)
+{
+	const FBox B(Box.Min - FVector(70, 70, 260), Box.Max + FVector(70, 70, 120));
+	int32 N = 0;
+	for (FSpot& S : Spots) { if (S.bLinked && B.IsInside(S.At)) { S.bLinked = false; ++N; } }
+	return N;
+}
+
 FCollisionQueryParams FZombiePaths::Query() const
 {
 	FCollisionQueryParams Q(TEXT("ZombiePaths"), false);

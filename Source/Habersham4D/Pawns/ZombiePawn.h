@@ -96,6 +96,7 @@ public:
 	AHabershamHitMarks* Marks = nullptr;
 	TFunction<void(AHabershamPiece*)> OnPiece;
 	bool IsDead() const { return Mood == EMood::Dead; }
+	bool IsCrawling() const { return Moves == Crawler; }
 	/** Dead and lying still: only the picture of it is left. */
 	void Freeze();
 	double SinceDead() const { return Mood == EMood::Dead ? InMood : 0.0; }

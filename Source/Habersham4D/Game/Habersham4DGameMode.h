@@ -331,6 +331,7 @@ public:
 	bool bHitHead = false;
 	FString WeaponText() const;           // what is in your hand, and its ammo
 	FString AmmoText() const;
+	FString ChargeText() const;
 	bool IsScoped() const;
 
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
@@ -657,6 +658,32 @@ private:
 	AHabershamZombie* MakeZombie(const FVector& At, const FString& Model);
 
 	// its weapons (GameModeWeapons.cpp)
+	// breaking the buildings (GameModeBreach.cpp)
+	struct FCharge { FVector At = FVector::ZeroVector, Normal = FVector::UpVector; double Left = 0.0, Beep = 0.0, Lit = 0.0; TArray<int32> Parts; TWeakObjectPtr<class UPointLightComponent> Light; };
+	TArray<FCharge> Laid;
+	int32 Charges = 3;
+	double BreachMs = 0.0, BrokenT = 0.0;
+	float BlastLeft = 0.0f;
+	TArray<int32> GlassRecords;           // of ZombieGlass
+	UPROPERTY()
+	TObjectPtr<class AHabershamRubble> Rubble;
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> ChargeMesh;
+	UPROPERTY()
+	TObjectPtr<class UPointLightComponent> BlastLight;
+	bool Breach(const struct FHabershamHole& Hole, double Speed, int32 Dust);
+	bool Chop(const FVector& At, const FVector& Normal);
+	bool BlowIn(const FVector& From, const TArray<FHitResult>& Walls);
+	void LayCharge();
+	void TickCharges(float DeltaSeconds);
+	void Explode(const FVector& At, const FVector& Normal);
+	void Flash(const FVector& At, const FVector& Normal);
+	void MoreCharges(int32 Count);
+	void MendBuildings();
+	void PoseHoles(const TSharedPtr<FJsonObject>& Shot);
+	void PoseBoom(const TSharedPtr<FJsonObject>& Shot);
+	void TestBreach();
+
 	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; TArray<int32, TInlineAllocator<3>> Boxes; bool IsHealth() const { return Kind == HealthKind; } };
 	static constexpr int32 HealthKind = 100;
 	UPROPERTY()
@@ -695,6 +722,7 @@ private:
 	void ZombieHurtBy(AHabershamZombie* Z, const struct FZombieBlow& B);
 	/** For the shot list: "die": each of a row of ten dies its own way, "after" seconds before the picture. */
 	void PoseDeaths(const TSharedPtr<FJsonObject>& Shot);
+	bool bHoldBody = false;               // a test looks at it
 	double ShotAfter = -1.0;
 	int32 ShotDied = -1;
 	void KeepPiece(class AHabershamPiece* P);

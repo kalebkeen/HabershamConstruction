@@ -63,6 +63,22 @@ void AHabershamHitMarks::Clear()
 	NextBit = NextMark = Marked = NextStain = Stained = NextChunk = 0;
 }
 
+void AHabershamHitMarks::Wipe(TFunctionRef<bool(const FVector&)> Gone)
+{
+	for (UInstancedStaticMeshComponent* C : { MarkMesh.Get(), StainMesh.Get(), ChunkMesh.Get() })
+	{
+		bool bAny = false;
+		for (int32 K = 0; K < C->GetInstanceCount(); ++K)
+		{
+			FTransform X;
+			if (!C->GetInstanceTransform(K, X, true) || X.GetScale3D().IsNearlyZero() || !Gone(X.GetLocation())) { continue; }
+			C->UpdateInstanceTransform(K, Nowhere, true, false, true);
+			bAny = true;
+		}
+		if (bAny) { C->MarkRenderStateDirty(); }
+	}
+}
+
 void AHabershamHitMarks::Mark(const FVector& Where, const FVector& Normal, double Size, const FLinearColor& C)
 {
 	FVector At = Where;

@@ -188,6 +188,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("weapons")) { TestWeapons(); }
 	else if (TestName == TEXT("rounds")) { TestRounds(); }
 	else if (TestName == TEXT("crowd")) { TestCrowd(); }
+	else if (TestName == TEXT("breach")) { TestBreach(); }
 	else if (TestName == TEXT("voices")) { TestVoices(); }
 	else if (!TestName.IsEmpty())
 	{
@@ -834,7 +835,7 @@ void AHabersham4DGameMode::TickShotList()
 		bool bZ = false;
 		S->TryGetBoolField(TEXT("zombies"), bZ);
 		SetZombieMode(false);
-		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); }
+		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); }
 		ToastText.Empty();
 		ShotPhase = 2;
 		break;
@@ -842,7 +843,7 @@ void AHabersham4DGameMode::TickShotList()
 	case 2:   // let Lumen and the sky settle and the shaders compile, then shoot
 		if (ShotAfter > 0.0 && ShotFramesWaited >= 90) { ShotAfter -= GetWorld()->GetDeltaSeconds(); break; }
 		if (++ShotFramesWaited < 90 || (GShaderCompilingManager && GShaderCompilingManager->IsCompiling() && ShotFramesWaited < 3000)) { break; }
-		if (bZombies && ShotAfter < 0.0 && ShotIndex != ShotDied) { ShotDied = ShotIndex; PoseDeaths(S); if (ShotAfter > 0.0) { break; } }
+		if (bZombies && ShotAfter < 0.0 && ShotIndex != ShotDied) { ShotDied = ShotIndex; PoseDeaths(S); PoseBoom(S); if (ShotAfter > 0.0) { break; } }
 		if (bZombies) { UE_LOG(LogHabersham, Display, TEXT("shot %s: %s"), *Name, *ZombieLine()); }
 		IFileManager::Get().Delete(*Png, false, true, true);
 		FScreenshotRequest::RequestScreenshot(Png, true, false);
