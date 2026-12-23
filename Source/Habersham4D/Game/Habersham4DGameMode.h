@@ -711,6 +711,7 @@ private:
 	void Flash(const FVector& At, const FVector& Normal);
 	void MoreCharges(int32 Count);
 	void MendBuildings();
+	void StepClear();
 	void PoseHoles(const TSharedPtr<FJsonObject>& Shot);
 	void PoseBoom(const TSharedPtr<FJsonObject>& Shot);
 	void TestBreach();
@@ -749,6 +750,7 @@ private:
 	bool AimsAt(const FOpening& O, const FVector& Eye, const FVector& Dir, double& OutFar) const;
 	int32 BoardsOver(const FVector& A, const FVector& B) const;
 	int32 AheadOf(const FVector& A, const FVector& B) const;
+	int32 DoorOrBoards(const FVector& A, const FVector& B) const;
 	bool IsBoardedUp(int32 Door) const;
 	FBoards MakeBoards(const FOpening& O, const FVector& Eye);
 	FPlank NewPlank(const FBoards& B) const;
@@ -768,6 +770,72 @@ private:
 	void TickBoards(float DeltaSeconds, bool bGoes);
 	void PoseBoards(const TSharedPtr<FJsonObject>& Shot);
 	void TestBoards();
+
+	// moving the furniture (GameModeFurniture.cpp). All in Unreal's centimeters
+	/** Something on a floor that can be pushed: furniture put into the finished apartments (JobData/data/furniture.json), or a loose appliance of the model (Record). */
+	struct FMovable
+	{
+		int32 Id = 0;
+		FString Model, Name;
+		int32 Record = -1;
+		FVector At = FVector::ZeroVector;      // the middle of its base
+		double Yaw = 0.0, HomeYaw = 0.0;
+		FVector Home = FVector::ZeroVector;
+		FVector HomeCenter = FVector::ZeroVector;      // of the record, as it was
+		double HomeRot = 0.0;
+		FVector2D Half = FVector2D(50.0, 50.0);
+		double High = 80.0, Kg = 50.0, Lift = 0.0, Falls = 0.0, FallTo = 0.0;
+		float Holds = 1.0f, Shake = 0.0f;
+		int32 Drawn = -1;
+		int32 Block[2] = { -1, -1 };
+		bool bLoose = false;                   // no longer (or never) part of the walk collision
+		bool bGone = false, bFalling = false;
+	};
+	struct FMovableKind { FString Model, Name; FVector Size = FVector::OneVector; double Kg = 50.0; };
+	struct FMovablePlace { int32 Kind = 0; FVector At = FVector::ZeroVector; double Rot = 0.0; FString Unit; };
+	struct FTouching { const UPrimitiveComponent* What = nullptr; int32 Item = -1; double Far = 0.0; };
+	static constexpr int32 FirstMovable = 200000;      // above the ids of the boards
+	TArray<FMovableKind> MovableKinds;
+	TArray<FMovablePlace> MovablePlaces;
+	TArray<FMovable> Movables;
+	bool bFurnitureRead = false, bFurnitureMoved = false;
+	int32 MovableHeld = -1, MovableAimed = -1;
+	FVector HeldOff = FVector::ZeroVector;
+	double TurnLeft = 0.0, BlocksWait = 0.0, Scraped = 0.0;
+	UPROPERTY()
+	TArray<TObjectPtr<class UInstancedStaticMeshComponent>> MovableMeshes;      // by kind
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> MovableBlock;               // what is bumped into
+	UPROPERTY()
+	TObjectPtr<class UBoxComponent> HeldBlock;                                  // the same of the one you hold: you do not bump into it
+	void ReadFurniture();
+	void SeedFurniture();
+	void ClearFurniture();
+	void DrawMovable(FMovable& M);
+	void ParkMovable(FMovable& M);
+	void FurnitureChanged();
+	double OffMovable(const FMovable& M, const FVector& P) const;
+	TArray<FTouching> TouchingAt(const FMovable& M, const FVector& At, double Yaw) const;
+	bool RoomFor(const FMovable& M, const FVector& At, double Yaw, bool bYou) const;
+	bool FloorFor(const FMovable& M, FVector& At, double Yaw) const;
+	FVector SlideMovable(FMovable& M, const FVector& By, bool bYou);
+	int32 AimMovable(const FVector& Eye, const FVector& Dir) const;
+	int32 MovableHit(const FHitResult& H) const;
+	int32 MovableOver(const FVector& Mid, double Yaw, const FVector2D& Half, double High) const;
+	int32 MovableAhead(const FVector& A, const FVector& B, double& OutFar) const;
+	int32 LeafMeets(int32 Door) const;
+	void Loosen(int32 Index);
+	void GrabMovable(int32 Index);
+	void LetGoMovable();
+	void PushMovable(float DeltaSeconds);
+	void HitMovable(int32 Id, const FVector& Dir, float Share);
+	void BreakMovable(int32 Index, const FVector& Dir);
+	void BlowAtMovable(int32 Index, int32 Kind, const FVector& Dir);
+	void FurnitureNear(const struct FHabershamHole& Hole, const FBox& Box);
+	void MoveThingsOff(const FMovable& M);
+	void TickFurniture(float DeltaSeconds, bool bGoes);
+	void PoseFurniture(const TSharedPtr<FJsonObject>& Shot);
+	void TestFurniture();
 
 	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; TArray<int32, TInlineAllocator<3>> Boxes; bool IsHealth() const { return Kind == HealthKind; } bool IsLumber() const { return Kind == LumberKind; } };
 	static constexpr int32 HealthKind = 100;

@@ -33,6 +33,18 @@ public:
 		bool Crossed(const FVector& A, const FVector& B, double Wider = 0.0) const;
 	};
 	void SetTolls(const TArray<FToll>& In);
+	/** Something that can be moved stands here (furniture): a way may go through it, for as much longer as it takes to get it out
+	 * of the way, but nobody stands in it. */
+	struct FBlock
+	{
+		FVector Mid = FVector::ZeroVector;      // of its base
+		double Yaw = 0.0, Extra = 0.0;
+		FVector2D Half = FVector2D(50.0, 50.0);
+		double High = 80.0;
+	};
+	void SetBlocks(TArray<FBlock>&& In);
+	/** The one a square is in, or -1. */
+	int32 BlockAt(int32 Spot) { return Blocks.Num() > 0 ? InBlock(Spot) : -1; }
 	int32 NumSpots() const { return Spots.Num(); }
 	FVector SpotAt(int32 I) const { return Spots[I].At; }
 
@@ -82,6 +94,8 @@ private:
 		FIntPoint Square;
 		int32 Link[8];
 		bool bLinked = false;
+		int32 In = -1;              // a block
+		uint32 InSerial = 0;
 		// the search under way
 		uint32 Mark = 0;
 		double Cost = 0.0, Walk = 0.0;
@@ -106,6 +120,13 @@ private:
 	TArray<FToll> Tolls;
 	FBox TollBox = FBox(ForceInit);
 	double TollBetween(const FVector& A, const FVector& B) const;
+	TArray<FBlock> Blocks;
+	TMap<FIntPoint, TArray<int32>> BlocksIn;      // by squares of 4 m
+	uint32 BlockSerial = 1;
+	int32 InBlock(int32 Spot);
+	int32 BlockOver(const FVector& P, double Wider) const;
+	/** What it costs to step into one. */
+	double TollInto(int32 A, int32 B) { if (Blocks.Num() == 0) { return 0.0; } const int32 K = InBlock(B); return K < 0 || K == InBlock(A) ? 0.0 : Blocks[K].Extra; }
 	TArray<FSpot> Spots;
 	TMap<FIntPoint, TArray<int32, TInlineAllocator<2>>> Columns;
 	TArray<FOpen> Open;

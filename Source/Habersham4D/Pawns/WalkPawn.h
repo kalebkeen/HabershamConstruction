@@ -60,6 +60,7 @@ public:
 	bool bFlying = false;
 	bool bHold = false;             // the plans clipboard is up: stand still and take no keys
 	double FlySpeed = 12.0;
+	double SpeedK = 1.0;            // below 1: something heavy in the hands, and no running
 	/** Mouse look sensitivity in radians per unit of Unreal's mouse axis (-looksens=). */
 	double LookSensitivity = 0.043;
 

@@ -179,6 +179,7 @@ FString AHabersham4DGameMode::WhyNotBoard(const FBoards& B) const
 	if (B.Planks.Num() >= B.Slots) { return TEXT("no room for more planks"); }
 	if (Planks <= 0) { return TEXT("no planks left to board it up"); }
 	if (Off < AHabershamWalkPawn::Radius * 100.0 + 12.0) { return TEXT("step back to board it up"); }
+	if (const int32 M = MovableOver(O.Mid + O.Out * 6.0, FMath::RadiansToDegrees(FMath::Atan2(O.Side().Y, O.Side().X)), FVector2D(O.Half + 4.0, 4.0), O.High); M >= 0) { return FString::Printf(TEXT("the %s is in the way"), *Movables[M].Name); }
 	if (B.Planks.Num() == 0)
 	{
 		for (const AHabershamZombie* Z : AllZombies())
@@ -397,8 +398,19 @@ int32 AHabersham4DGameMode::BoardsOver(const FVector& A, const FVector& B) const
 	return -1;
 }
 
-/** For a zombie: the closed door or the planks it comes to first between two points. */
+/** For a zombie: the closed door, the planks or the furniture it comes to first between two points. */
 int32 AHabersham4DGameMode::AheadOf(const FVector& A, const FVector& B) const
+{
+	double Far = 0.0;
+	const int32 Other = DoorOrBoards(A, B), M = MovableAhead(A, B, Far);
+	if (M < 0 || Other < 0) { return M < 0 ? Other : M; }
+	const FBoards* X = Boards.FindByPredicate([Other](const FBoards& O) { return O.Id == Other; });
+	const FVector At = X ? X->Hole.Mid : HabershamCoords::ToUE(Doors[Other].ClosedAt), Out = X ? X->Hole.Out : AlongX(Doors[Other].ClosedRot + 90.0), Dir = (B - A).GetSafeNormal2D();
+	const double Toward = FVector::DotProduct(Dir, Out);
+	return FMath::Abs(Toward) > 0.05 && FVector::DotProduct(At - A, Out) / Toward < Far ? Other : M;
+}
+
+int32 AHabersham4DGameMode::DoorOrBoards(const FVector& A, const FVector& B) const
 {
 	const int32 D = ClosedDoorBetween(A, B), P = Boards.Num() > 0 ? BoardsOver(A, B) : -1;
 	if (P < 0) { return D; }

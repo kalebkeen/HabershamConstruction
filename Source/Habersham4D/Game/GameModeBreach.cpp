@@ -60,6 +60,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int3
 	FieldWait = 0.0;
 	if (FMath::Abs(Hole.Normal.Z) < 0.5) { WallHoles.Add(Hole); }
 	LoosenBoards(Hole);
+	FurnitureNear(Hole, B.Box);
 	if (HitMarks) { HitMarks->Wipe([&Hole](const FVector& P) { return Hole.Edge(P, 1.05) < 0.0; }); }
 	// What lay there falls.
 	for (int32 I = 0, N = Pickups.Num(); I < N; ++I)
@@ -90,12 +91,22 @@ void AHabersham4DGameMode::MendBuildings()
 	if (Rubble) { Rubble->Clear(); }
 	ClearBoards();
 	WallHoles.Empty();
-	if (!Reg->IsBroken()) { return; }
-	Reg->MendBreaks();
-	bDirty = true;
-	Refresh();
+	const bool bMoved = bFurnitureMoved;
+	if (bMoved || !bZombies) { ClearFurniture(); }
+	if (!Reg->IsBroken() && !bMoved) { return; }
+	if (Reg->IsBroken())
+	{
+		Reg->MendBreaks();
+		bDirty = true;
+		Refresh();
+	}
 	BuildCollision();
-	// You stood in one of the holes: beside the wall, then.
+	StepClear();
+}
+
+/** You stood in one of the holes, or where a sofa belongs: beside it, then. */
+void AHabersham4DGameMode::StepClear()
+{
 	if (!OnFootForZombies()) { return; }
 	const FVector Feet = HabershamCoords::ToUE(Walker->FeetPosition());
 	const FCollisionShape Body = FCollisionShape::MakeCapsule(23.0f, 70.0f);

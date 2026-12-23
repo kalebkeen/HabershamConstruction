@@ -424,7 +424,7 @@ void AHabersham4DGameMode::WeaponShot(int32 Kind, const FVector& From, const TAr
 			E->On[Limb] += Does;
 			if (Bled++ < 5) { HitMarks->Bleed(At, D, Dirs.Num() > 1 ? 9 : Kind == UHabershamWeapons::Sniper ? 26 : 15); }
 		}
-		else if (bWall) { HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, true); Walls.Add(H); }
+		else if (bWall) { HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, true); if (MovableHit(H) < 0) { Walls.Add(H); } }
 	}
 	if (Kind == UHabershamWeapons::Shotgun) { BlowIn(From, Walls); }
 	ShotAtBoards(Kind, From, Dirs);
@@ -500,6 +500,7 @@ void AHabersham4DGameMode::WeaponBlow(int32 Kind)
 	{
 		Arsenal->Met(HabershamAxe::EMet::Wall);
 		HitMarks->Chip(H.ImpactPoint, H.ImpactNormal, false);
+		if (const int32 M = MovableHit(H); M >= 0) { BlowAtMovable(M, Kind, D); return; }
 		if (Kind == UHabershamWeapons::Axe && Chop(H.ImpactPoint, H.ImpactNormal)) { return; }
 		if (Kind != UHabershamWeapons::Axe) { Arsenal->Say(TEXT("SW_HitHard"), 0.7f, FMath::FRandRange(0.9f, 1.1f)); }
 	}
@@ -566,9 +567,10 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 	if (OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold) { TickCharges(Dt); }
 	if (bGoes) { WalkOver(); }
 	PickupAimed = bGoes ? FindPickup() : -1;
-	TickBoards(Dt, bGoes);
+	TickBoards(Dt, bGoes && MovableHeld < 0);
+	TickFurniture(Dt, bGoes);
 	if (!bGoes || !PC) { Arsenal->Aim(false); bFireHeld = false; if (Glint) { Glint->SetVisibility(false); } return; }
-	if (PickupAimed >= 0)
+	if (PickupAimed >= 0 && MovableHeld < 0)
 	{
 		const FPickup& P = Pickups[PickupAimed];
 		const FWeaponSpec& S = UHabershamWeapons::Spec(P.IsHealth() || P.IsLumber() ? 0 : P.Kind);
@@ -603,6 +605,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 	const bool bDown = bMouse && !Arsenal->bLower && PC->IsInputKeyDown(EKeys::LeftMouseButton);
 	const bool bPressed = bMouse && bLookWas && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	bLookWas = bMouse;
+	if (MovableHeld >= 0) { Arsenal->Aim(false); bFireHeld = false; return; }      // both hands are on it
 	if (bPressed) { bFireHeld = true; }
 	if (!bDown) { bFireHeld = false; }
 	Arsenal->Aim(bMouse && PC->IsInputKeyDown(EKeys::RightMouseButton));

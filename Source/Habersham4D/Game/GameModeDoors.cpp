@@ -237,6 +237,7 @@ int32 AHabersham4DGameMode::AimedDoor() const
 void AHabersham4DGameMode::UseDoor(int32 Index)
 {
 	if (!Doors.IsValidIndex(Index) || IsBoardedUp(Index)) { return; }
+	if (const int32 M = LeafMeets(Index); M >= 0) { ShowToast(FString::Printf(TEXT("The %s is in the way of the door"), *Movables[M].Name)); return; }
 	Doors[Index].Target = Doors[Index].Target > 0.5 ? 0.0 : 1.0;
 	bDoorCollisionDirty = true;
 }

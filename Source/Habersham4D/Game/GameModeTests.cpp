@@ -191,6 +191,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("crowd")) { TestCrowd(); }
 	else if (TestName == TEXT("breach")) { TestBreach(); }
 	else if (TestName == TEXT("boards")) { TestBoards(); }
+	else if (TestName == TEXT("furniture")) { TestFurniture(); }
 	else if (TestName == TEXT("voices")) { TestVoices(); }
 	else if (!TestName.IsEmpty())
 	{
@@ -837,7 +838,7 @@ void AHabersham4DGameMode::TickShotList()
 		bool bZ = false;
 		S->TryGetBoolField(TEXT("zombies"), bZ);
 		SetZombieMode(false);
-		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseBoards(S); }
+		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseBoards(S); PoseFurniture(S); }
 		ToastText.Empty();
 		ShotPhase = 2;
 		break;

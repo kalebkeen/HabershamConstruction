@@ -114,6 +114,7 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	BuildZombieGlass();
 	Walker->OnFlashlight = [this](bool bLit) { if (Bodycam) { Bodycam->Click(bLit); } };
 	StandForZombies();
+	StepClear();
 	Zombie = nullptr;
 	bZombiePlacing = true;
 	bZombieLooking = false;
@@ -180,6 +181,7 @@ void AHabersham4DGameMode::BuildZombieGlass()
 	}
 	ZombieGlass->ClearInstances();
 	ZombieGlass->AddInstances(X, false, true);
+	SeedFurniture();
 	SeedPickups();
 }
 
@@ -221,8 +223,8 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 	Z->StepSounds = StepTakes.Find(TEXT("Dirt"));
 	Z->OnHit = [this]() { ZombieBlow(); };
 	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return AheadOf(A, B); };
-	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D)) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
-	Z->OnBoards = [this](int32 Id) { HitBoards(Id, BoardBlow(Game.Number)); };
+	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D) || LeafMeets(D) >= 0) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
+	Z->OnBoards = [this, Z](int32 Id) { if (Id >= FirstMovable) { HitMovable(Id, Z->GetActorForwardVector(), BoardBlow(Game.Number)); } else { HitBoards(Id, BoardBlow(Game.Number)); } };
 	return Z;
 }
 
@@ -243,6 +245,7 @@ void AHabersham4DGameMode::PlaceZombie(float Dt)
 	bZombieLooking = false;
 	TArray<TPair<int32, double>> Spots;
 	ZombiePaths.Found(Spots);
+	Spots.RemoveAll([this](const TPair<int32, double>& S) { return ZombiePaths.BlockAt(S.Key) >= 0; });
 	DropNear(Spots);
 	const FVector Eye = HabershamCoords::ToUE(Walker->EyePosition());
 	int32 Best = -1;

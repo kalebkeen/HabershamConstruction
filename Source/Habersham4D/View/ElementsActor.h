@@ -165,6 +165,9 @@ public:
 	bool WentWhole(int32 I) const { return IsLost(I) && BreakLost.Contains(I); }
 	UMaterialInterface* LumberMaterial() { return MaterialFor(TEXT("floor_framing")); }
 	int32 NumParts() const;
+	/** Furniture: nothing bumps into it where it stands any more, until the walk collision is built again. */
+	void LetLoose(int32 I) { Unhit(I); }
+	UMaterialInterface* MatteMaterial() { return MaterialFor(TEXT("matte")); }
 	/** Gone until MendBreaks. */
 	void Lose(int32 I);
 

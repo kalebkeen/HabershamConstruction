@@ -30,6 +30,46 @@ void FZombiePaths::SetTolls(const TArray<FToll>& In)
 	for (const FToll& X : Tolls) { TollBox += FBox::BuildAABB(X.Mid + FVector(0, 0, X.High * 0.5), FVector(X.Half + 60.0, X.Half + 60.0, X.High * 0.5 + 120.0)); }
 }
 
+void FZombiePaths::SetBlocks(TArray<FBlock>&& In)
+{
+	Blocks = MoveTemp(In);
+	BlocksIn.Reset();
+	++BlockSerial;
+	for (int32 I = 0; I < Blocks.Num(); ++I)
+	{
+		const double R = Blocks[I].Half.Size() + Radius;
+		for (int32 X = FMath::FloorToInt32((Blocks[I].Mid.X - R) / 400.0); X <= FMath::FloorToInt32((Blocks[I].Mid.X + R) / 400.0); ++X)
+		{
+			for (int32 Y = FMath::FloorToInt32((Blocks[I].Mid.Y - R) / 400.0); Y <= FMath::FloorToInt32((Blocks[I].Mid.Y + R) / 400.0); ++Y) { BlocksIn.FindOrAdd(FIntPoint(X, Y)).Add(I); }
+		}
+	}
+}
+
+/** The costliest one with P in it or no more than Wider from it. */
+int32 FZombiePaths::BlockOver(const FVector& P, double Wider) const
+{
+	const TArray<int32>* Here = BlocksIn.Find(FIntPoint(FMath::FloorToInt32(P.X / 400.0), FMath::FloorToInt32(P.Y / 400.0)));
+	int32 Best = -1;
+	if (Here)
+	{
+		for (const int32 I : *Here)
+		{
+			const FBlock& B = Blocks[I];
+			if (P.Z < B.Mid.Z - 60.0 || P.Z > B.Mid.Z + B.High - 5.0) { continue; }
+			const FVector2D L = FVector2D(P - B.Mid).GetRotated(-B.Yaw);
+			if (FMath::Abs(L.X) < B.Half.X + Wider && FMath::Abs(L.Y) < B.Half.Y + Wider && (Best < 0 || B.Extra > Blocks[Best].Extra)) { Best = I; }
+		}
+	}
+	return Best;
+}
+
+int32 FZombiePaths::InBlock(int32 I)
+{
+	FSpot& S = Spots[I];
+	if (S.InSerial != BlockSerial) { S.InSerial = BlockSerial; S.In = BlockOver(S.At, Radius); }
+	return S.In;
+}
+
 double FZombiePaths::TollBetween(const FVector& A, const FVector& B) const
 {
 	double Out = 0.0;
@@ -115,11 +155,17 @@ int32 FZombiePaths::Nearest(const FVector& Feet)
 		{
 			const FIntPoint S = C + FIntPoint(Dx, Dy);
 			const FVector2D At(S.X * Cell, S.Y * Cell);
-			const double D = FVector2D::Distance(At, FVector2D(Feet));
+			double D = FVector2D::Distance(At, FVector2D(Feet));
 			double Z = 0.0;
 			if (D >= BestD || !Floor(At, Feet.Z + StepUp, Feet.Z - 120.0, Z)) { continue; }
 			const FVector P(At, Z);
 			if (!Clear(P, P)) { continue; }
+			if (Blocks.Num() > 0)      // beside furniture, not in it and not on its other side
+			{
+				if (BlockOver(P, Radius) >= 0) { D += 1000.0; }
+				else { for (const double K : { 0.35, 0.65 }) { if (BlockOver(FMath::Lerp(Feet, P, K), -3.0) >= 0) { D += 1000.0; break; } } }
+				if (D >= BestD) { continue; }
+			}
 			// Not one on the other side of a wall.
 			FHitResult H;
 			if (World->LineTraceSingleByObjectType(H, Feet + FVector(0, 0, 70), P + FVector(0, 0, 70), Built, Query())) { continue; }
@@ -208,7 +254,7 @@ bool FZombiePaths::Step(double BudgetMs)
 			if (N < 0) { continue; }
 			FSpot& S = Spots[N];
 			if (bBackward && A.Z - S.At.Z > StepUp) { continue; }
-			const double Far = FVector::Dist(A, S.At), Cost = Here + Far + TollBetween(A, S.At);
+			const double Far = FVector::Dist(A, S.At), Cost = Here + Far + TollBetween(A, S.At) + TollInto(O.Spot, N);
 			if (Walked + Far > Farthest || (S.Mark == Mark && Cost >= S.Cost - 0.01)) { continue; }
 			S.Mark = Mark;
 			S.Walk = Walked + Far;
@@ -244,7 +290,7 @@ bool FZombiePaths::Straight(int32 A, int32 B)
 		const FIntPoint Next(FMath::RoundToInt32(FMath::Lerp((double)From.X, (double)Goal.X, (double)K / N)), FMath::RoundToInt32(FMath::Lerp((double)From.Y, (double)Goal.Y, (double)K / N)));
 		const int32 D = DirectionOf(Next - Spots[At].Square);
 		const int32 To = D < 0 ? -1 : Links(At)[D];
-		if (To < 0 || TollBetween(Spots[At].At, Spots[To].At) > 0.0) { return false; }
+		if (To < 0 || TollBetween(Spots[At].At, Spots[To].At) > 0.0 || TollInto(At, To) > 0.0) { return false; }
 		At = To;
 	}
 	return At == B;
