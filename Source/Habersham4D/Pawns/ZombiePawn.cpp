@@ -799,12 +799,20 @@ void AHabershamZombie::PoseClimb(const FZombiePaths::FHatch& H, int32 FromSide, 
 	ClimbTo(Through);
 }
 
+/** Room for the others, on top of the way it goes: not into a hole in the floor. */
+FVector AHabershamZombie::RoomFor(const FVector& Dir) const
+{
+	if (!Paths || Apart.IsNearlyZero(0.05)) { return Apart; }
+	return Paths->OverShaft(Feet(), (Dir + Apart * 0.8).GetSafeNormal2D() * 45.0) ? FVector::ZeroVector : Apart;
+}
+
 /** Standing: steps aside for the others. */
 void AHabershamZombie::MakeRoom()
 {
 	if (Apart.IsNearlyZero(0.05)) { return; }
+	const FVector Off = RoomFor(FVector::ZeroVector);
 	GetCharacterMovement()->MaxWalkSpeed = 160.0f;
-	AddMovementInput(Apart, 1.0f);
+	AddMovementInput(Off, 1.0f);
 }
 
 /** Its arms at you: never the same blow twice running. */
@@ -842,7 +850,7 @@ bool AHabershamZombie::Follow(float Dt, double Speed)
 	// One that totters does not keep a straight line where there is room.
 	if (Moves == Totter && To.Size2D() > 260.0) { Dir = Dir.RotateAngleAxis(26.0 * FMath::Sin(UE_DOUBLE_TWO_PI * Anim()->Clock / 4.6), FVector::UpVector); }
 	// Round the others, but not off its way: a doorway is only wide enough for one.
-	AddMovementInput((Dir + Apart * 0.8).GetSafeNormal2D(), 1.0f);
+	AddMovementInput((Dir + RoomFor(Dir) * 0.8).GetSafeNormal2D(), 1.0f);
 
 	// Held by something the squares do not know about.
 	StuckFor += Dt;
@@ -1439,7 +1447,7 @@ void AHabershamZombie::Think(float Dt)
 		else
 		{
 			GetCharacterMovement()->MaxWalkSpeed = FMath::Min(Forward, 240.0);
-			AddMovementInput((GetActorForwardVector() + Apart).GetSafeNormal2D(), 1.0f);
+			if (const FVector On = (GetActorForwardVector() + Apart).GetSafeNormal2D(); !Paths || !Paths->OverShaft(Feet(), On * 45.0)) { AddMovementInput(On, 1.0f); }
 		}
 		if (!bStruck) { Turn(Prey.Feet - Feet(), Dt, 200.0f); }
 		if (!bStruck && At >= S.HitAt)

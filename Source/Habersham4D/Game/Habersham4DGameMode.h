@@ -757,6 +757,7 @@ private:
 	void CameDown(double Speed);
 	bool StandOnMended(const FVector& Feet, FVector& Out) const;
 	void PoseFloors(const TSharedPtr<FJsonObject>& Shot);
+	void PoseFall(const TSharedPtr<FJsonObject>& Shot);
 	void TestFloors();
 
 	// boarding up (GameModeBoards.cpp). All in Unreal's centimeters

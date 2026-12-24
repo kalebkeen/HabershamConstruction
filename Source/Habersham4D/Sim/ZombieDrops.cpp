@@ -28,6 +28,17 @@ void FZombiePaths::ClearShafts()
 	DropTo.Reset();
 }
 
+bool FZombiePaths::OverShaft(const FVector& Here, const FVector& Step) const
+{
+	for (const FShaft& S : Shafts)
+	{
+		if (FMath::Abs(S.Top.Z - Here.Z) > 40.0 || FVector::DistSquared2D(S.Top, Here) > FMath::Square(S.Radius + 80.0)) { continue; }
+		const FVector To = Here + Step;
+		if (FVector::Dist2D(S.Top, To) < S.Radius + 12.0 && FVector::DotProduct(S.Top - Here, Step) > 0.0) { return true; }
+	}
+	return false;
+}
+
 void FZombiePaths::ForgetDrops(const FBox* Near)
 {
 	for (FShaft& S : Shafts) { if (!Near || Near->ComputeSquaredDistanceToPoint(FVector(S.Top.X, S.Top.Y, FMath::Clamp(S.Top.Z, Near->Min.Z, Near->Max.Z))) < FMath::Square(S.Radius + 120.0)) { S.bLooked = false; } }

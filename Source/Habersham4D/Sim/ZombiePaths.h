@@ -36,6 +36,8 @@ public:
 	/** A hole in an upper floor (ZombieDrops.cpp): its middle on top of that floor. A way down, never up. */
 	void AddShaft(const FVector& Top, double Wide);
 	void ClearShafts();
+	/** A step from here this way ends over a hole in this floor. */
+	bool OverShaft(const FVector& Here, const FVector& Step) const;
 	/** A window: a way over its sill, from a place to stand on one side to one on the other. Found out as a search comes near. */
 	struct FHatch
 	{

@@ -13,6 +13,7 @@
 #include "View/ElementsActor.h"
 #include "View/Rubble.h"
 #include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -159,6 +160,23 @@ void AHabersham4DGameMode::PoseFloors(const TSharedPtr<FJsonObject>& Shot)
 	}
 }
 
+/** For the shot list: "fall": [x, y, z, yaw]: a zombie let go with its feet there (data frame), "after": how many seconds later the picture is taken. */
+void AHabersham4DGameMode::PoseFall(const TSharedPtr<FJsonObject>& Shot)
+{
+	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+	if (!Shot->TryGetArrayField(TEXT("fall"), A) || A->Num() < 4) { return; }
+	Shot->TryGetNumberField(TEXT("after"), ShotAfter);
+	ClearCrowd();
+	const FVector At = HabershamCoords::ToUE(FVector((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber()));
+	AHabershamZombie* Z = MakeZombie(At, ZombieModel(1));
+	if (!Z) { return; }
+	Z->SetWay(AHabershamZombie::ArmsOut, false);
+	Z->PlaceAt(At, (*A)[3]->AsNumber());
+	Z->Mood = AHabershamZombie::EMood::Chase;
+	Z->Paths = nullptr;
+	Crowd.Add(Z);
+}
+
 // ---------------------------------------------------------------- test.bat floors
 
 void AHabersham4DGameMode::TestFloors()
@@ -184,7 +202,7 @@ void AHabersham4DGameMode::TestFloors()
 		const FVector From = P + Up * 80.0;
 		return GetWorld()->SweepSingleByObjectType(H, From, From - Up * 1200.0, FQuat::Identity, Built, You, FCollisionQueryParams(TEXT("Falls"), false, Walker)) ? H.Distance / 100.0 : 12.0;
 	};
-	auto Layers = [&](const FVector& P) { return Reg->StillAt(FVector(P.X, P.Y, Top + 1.0), FVector(P.X, P.Y, Top - AHabershamElements::FloorDeep - 3.0)); };
+	auto Sheets = [&](const FVector& P) { return Reg->StillAt(FVector(P.X, P.Y, Top + 1.0), FVector(P.X, P.Y, Top - AHabershamElements::FloorDeep - 3.0)); };
 	auto Ways = [this](const FVector& A, const FVector& B)
 	{
 		const int32 From = ZombiePaths.Nearest(A), To = ZombiePaths.Nearest(B);
@@ -238,7 +256,7 @@ void AHabersham4DGameMode::TestFloors()
 		const FVector O = HabershamCoords::FromUE(Spot), Y = HabershamCoords::FromUE(Stand);
 		Check(bFound, FString::Printf(TEXT("open floor at %.2f %.2f %.2f, you at %.2f %.2f"), O.X, O.Y, O.Z, Y.X, Y.Z));
 		if (!bFound) { SetZombieMode(false); EndTest(false); return; }
-		Whole = Layers(Spot);
+		Whole = Sheets(Spot);
 		Check(Whole.Contains(TEXT("gypcrete")) && Whole.Contains(TEXT("floor_framing")) && Whole.Contains(TEXT("drywall")), FString::Printf(TEXT("it is made of: %s"), *FString::Join(Whole, TEXT(", "))));
 		Check(Falls(Spot) < 0.1, TEXT("and carries you"));
 		Lowest = Ways(Far, Spot - Up * 355.0);
@@ -262,12 +280,12 @@ void AHabersham4DGameMode::TestFloors()
 		Waited = 0;
 		++Blows;
 		const double Deep = Falls(Spot);
-		UE_LOG(LogHabersham, Display, TEXT("    blow %d: %.2f m down, %d layers left, %.1f ms"), Blows, Deep, Layers(Spot).Num(), BreachMs);
+		UE_LOG(LogHabersham, Display, TEXT("    blow %d: %.2f m down, %d layers left, %.1f ms"), Blows, Deep, Sheets(Spot).Num(), BreachMs);
 		if (Blows == 1) { Check(Reg->IsBroken() && Deep < 0.1, TEXT("the first blow tears up the surface and it still carries you")); }
 		if (Deep < 2.0 && Blows < 10) { return; }
 		Check(Blows >= 3 && Blows <= 6 && Deep > 2.5, FString::Printf(TEXT("%d blows with the axe and you fit through (%.2f m down)"), Blows, Deep));
-		const TArray<FString> Left = Layers(Spot);
-		Check(Left.Num() == 0 || !Left.ContainsByPredicate([&](const FString& L) { return L != TEXT("plumbing_rough") && L != TEXT("hvac_rough") && L != TEXT("electrical_rough") && L != TEXT("sprinkler_piping") && L != TEXT("fire_alarm_rough"); }), FString::Printf(TEXT("open through every layer (left: %s)"), *FString::Join(Left, TEXT(", "))));
+		const TArray<FString> Left = Sheets(Spot);
+		Check(Left.Num() == 0 || !Left.ContainsByPredicate([&](const FString& L) { return L != TEXT("plumbing_rough") && L != TEXT("hvac_rough") && L != TEXT("electrical_rough") && L != TEXT("sprinkler_piping") && L != TEXT("fire_alarm_rough") && L != TEXT("exterior_trim"); }), FString::Printf(TEXT("open through every layer (left: %s)"), *FString::Join(Left, TEXT(", "))));
 		TestStep = 3;
 		break;
 	}
@@ -343,7 +361,7 @@ void AHabersham4DGameMode::TestFloors()
 		MendBuildings();
 		Check(FMath::Abs(Feet().Z - Top) < 12.0, FString::Printf(TEXT("mended while you are in the hole: you stand on the floor (%.0f cm off)"), Feet().Z - Top));
 		Check(!Reg->IsBroken() && Reg->NumLost == 0 && Reg->NumCollisionBoxes() == Boxes && Count() == Seen, FString::Printf(TEXT("%d of %d things to bump into, %d of %d there"), Reg->NumCollisionBoxes(), Boxes, Count(), Seen));
-		Check(Falls(Spot) < 0.1 && Layers(Spot).Num() == Whole.Num() && FloorWounds.Num() == 0, FString::Printf(TEXT("the floor is whole again: %s"), *FString::Join(Layers(Spot), TEXT(", "))));
+		Check(Falls(Spot) < 0.1 && Sheets(Spot).Num() == Whole.Num() && FloorWounds.Num() == 0, FString::Printf(TEXT("the floor is whole again: %s"), *FString::Join(Sheets(Spot), TEXT(", "))));
 		const double Way = Ways(Far, Spot - Up * 355.0);
 		Check(Way < 0.0 || Way > 8.0, TEXT("and no way leads down through it"));
 		// The shotgun.
@@ -363,7 +381,7 @@ void AHabersham4DGameMode::TestFloors()
 		if (++Waited < 90) { return; }
 		Waited = 0;
 		++Blows;
-		UE_LOG(LogHabersham, Display, TEXT("    shot %d: %.2f m down"), Blows, Falls(Spot));
+		UE_LOG(LogHabersham, Display, TEXT("    shot %d: %.2f m down, %d shells left in it"), Blows, Falls(Spot), Arsenal->InMagazine(UHabershamWeapons::Shotgun));
 		if (Falls(Spot) < 2.0 && Blows < 6) { return; }
 		Check(Blows >= 2 && Blows <= 3, FString::Printf(TEXT("%d shots from the shotgun and you fit through"), Blows));
 		{
@@ -416,8 +434,58 @@ void AHabersham4DGameMode::TestFloors()
 	}
 	case 10:
 		Check(!Reg->IsBroken() && Reg->NumLost == 0 && Count() == Seen && FloorWounds.Num() == 0 && Falls(Spot) < 0.1, FString::Printf(TEXT("zombie mode off: every floor is whole (%d of %d things)"), Count(), Seen));
+		StartRounds();
+		TestWait = 60;
+		TestStep = 11;
+		break;
+	case 11:     // a crowd round you, and a hole beside you
+	{
+		ClearCrowd();
+		Walker->SetFeetPosition(HabershamCoords::FromUE(Stand));
+		for (int32 K = 0; K < WideOpen; ++K) { HitFloor(Spot, 1); }
+		Game.Number = 7;
+		Game.Phase = ERound::Fight;
+		Game.ToCome = 0;
+		TArray<TPair<int32, double>> F;
+		ZombiePaths.Begin(ZombiePaths.Nearest(Stand), -1, 700.0, 60000);
+		ZombiePaths.Step(1e6);
+		ZombiePaths.Found(F);
+		TArray<FVector> Taken;
+		for (const auto& P : F)
+		{
+			const FVector A = ZombiePaths.SpotAt(P.Key);
+			if (Taken.Num() >= 8 || FMath::Abs(A.Z - Top) > 5.0 || P.Value < 150.0 || Taken.ContainsByPredicate([&](const FVector& O) { return FVector::Dist2D(O, A) < 60.0; })) { continue; }
+			AHabershamZombie* Z = MakeZombie(A, ZombieModel(Taken.Num()));
+			if (!Z) { break; }
+			Z->SetWay(Taken.Num() % 2 ? AHabershamZombie::ArmsOut : AHabershamZombie::Stalker, Taken.Num() % 4 == 1);
+			Z->PlaceAt(A, 0.0);
+			Z->Join(&CrowdField, 230.0f);
+			for (AHabershamZombie* O : Crowd)
+			{
+				Z->GetCapsuleComponent()->IgnoreActorWhenMoving(O, true);
+				O->GetCapsuleComponent()->IgnoreActorWhenMoving(Z, true);
+			}
+			Crowd.Add(Z);
+			Taken.Add(A);
+		}
+		Check(Taken.Num() == 8, FString::Printf(TEXT("%d of them round you, %.0f cm from the rim"), Taken.Num(), FVector::Dist2D(Stand, Spot) - WideAfter[WideOpen]));
+		Waited = 0;
+		TestStep = 12;
+		break;
+	}
+	case 12:
+	{
+		PlayerHealth = 100.0f;
+		SinceBlow = 100.0;
+		if (++Waited < 60 * 20) { return; }
+		int32 Fell = 0, Close = 0;
+		for (const AHabershamZombie* Z : AllZombies()) { Fell += Z->TimesFallen; Close += FMath::Abs(Z->Feet().Z - Top) < 60.0 && FVector::Dist2D(Z->Feet(), Stand) < 200.0 ? 1 : 0; }
+		Check(Top - Feet().Z < 60.0, TEXT("they do not push you in"));
+		Check(Fell <= 2, FString::Printf(TEXT("%d falls among them in 20 s, %d of 8 close to you"), Fell, Close));
+		SetZombieMode(false);
 		EndTest(TestFailures == 0);
 		break;
+	}
 	default:
 		break;
 	}

@@ -190,6 +190,7 @@ private:
 	double Taste = 0.0;                     // goes this much farther (cm) for a window of its own
 	bool PickWindow(int32 At);
 	void StrikeOut();
+	FVector RoomFor(const FVector& Dir) const;
 	bool bBoarded = false, bGrabbed = false;      // planks between you and it; it reached through them last time
 	void Turn(const FVector& Toward, float Dt, float DegPerSec);
 	void FindWay(float Dt);
