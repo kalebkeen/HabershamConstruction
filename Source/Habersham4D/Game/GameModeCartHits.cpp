@@ -117,9 +117,9 @@ void AHabersham4DGameMode::TickCartHits(float Dt)
 		const bool bNose = P0.X * Way > X - CartHits::NoseDepth;
 		if (bNose && Fast >= CartHits::NudgeFrom && HitWithCart(C, Z, Is.TransformVectorNoScale(FVector(Way, CartHits::Aside * FMath::Clamp(P1.Y / Y, -1.0, 1.0), 0.0)).GetSafeNormal(), Now)) { continue; }
 		if (!bIn || Z->IsClimbing()) { continue; }      // one in a window goes its own way over the sill
-		// Alive and in the cart's place: out of it, the short way; from the bumper also along it, round to you.
+		// Alive and in the cart's place: out of it, the short way (before a moving cart: forward); from the bumper also along it, round to you.
 		FVector Off = FVector::ZeroVector;
-		if (bNose || X - FMath::Abs(P1.X) < Y - FMath::Abs(P1.Y)) { Off.X = (P1.X < 0.0 ? -X : X) - P1.X; }
+		if ((bNose && Fast >= CartHits::NudgeFrom) || X - FMath::Abs(P1.X) < Y - FMath::Abs(P1.Y)) { Off.X = (P1.X < 0.0 ? -X : X) - P1.X; }
 		else { Off.Y = (P1.Y < 0.0 ? -Y : Y) - P1.Y; }
 		Off = Off.GetClampedToMaxSize((Fast + CartHits::PushSpeed) * Dt);
 		if (Off.X != 0.0) { Off.Y += (P1.Y > 10.0 ? 1.0 : -1.0) * CartHits::SlideSpeed * Dt; }
