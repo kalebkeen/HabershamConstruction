@@ -264,6 +264,8 @@ public:
 	void EnterCart(int32 Index);
 	void ExitCart();
 	AHabershamCartPawn* Cart(int32 Index) const;
+	/** Zombie mode is on and you are at the wheel (GameModeCartHits.cpp). */
+	bool DrivingForZombies() const;
 
 	/** Plans on the clipboard (GameModePlans.cpp): Tab shows the plan sheets of what was inspected. */
 	struct FPlanSheet { FString Number; FString Printed; FString Set; FString Title; FString File; };   // Set: building, ANC or SITE
@@ -359,6 +361,8 @@ public:
 	FString AmmoText() const;
 	FString ChargeText() const;
 	bool IsScoped() const;
+	double CrossGap() const;
+	bool IsAiming() const;
 
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
 	int32 MirrorActive = -1;
@@ -569,6 +573,18 @@ private:
 	void BuildCarts();
 	void TickCarts(float DeltaSeconds);
 	void SettleCarts();
+	// running zombies over (GameModeCartHits.cpp; its numbers are at the top)
+	void TickCartHits(float DeltaSeconds);
+	bool HitWithCart(AHabershamCartPawn* C, AHabershamZombie* Z, const FVector& Dir, double Now);
+	FVector CartExit(const AHabershamCartPawn* C, const FVector& Usual);
+	AHabershamZombie* PutBeforeCart(AHabershamCartPawn* C, double Ahead, double Right, int32 Model, bool bHunts);
+	void TestCartHits();
+	void TestCartShots();
+	bool bCartHits = false;               // it was driven in zombie mode in the last frame, from CartWas
+	FTransform CartWas;
+	TMap<TWeakObjectPtr<AHabershamZombie>, double> CartNudged;      // when each was last shoved
+	UPROPERTY()
+	TObjectPtr<class USpotLightComponent> CartLamp;      // the cart's headlight: the power is out
 	double CartsT = TNumericLimits<double>::Lowest();   // the date the carts were last set on the ground
 	UPROPERTY()
 	TArray<TObjectPtr<AHabershamCartPawn>> Carts;
@@ -640,6 +656,15 @@ private:
 	void PoseZombie(const TSharedPtr<FJsonObject>& Shot);
 	void TestBodycam();
 	void TestZombies();
+
+	// through the windows (GameModeWindows.cpp)
+	void FindWindows();                   // for the ways: every window there is or will be
+	int32 InWindow(int32 Record, const FVector& Feet) const;
+	void SmashWindow(int32 Record, const FVector& From);
+	int32 WindowsUsed = 0, PanesBroken = 0;
+	bool PoseClimb(const TSharedPtr<FJsonObject>& Shot);
+	void GiveSides(const TArray<AHabershamZombie*>& Alive);
+	void TestWindows();
 
 	// the rounds (GameModeRounds.cpp)
 	UPROPERTY()
@@ -833,6 +858,7 @@ private:
 	void TickWeapons(float DeltaSeconds);
 	void PoseWeapon(const TSharedPtr<FJsonObject>& Shot);
 	void TestWeapons();
+	void TestGuns();
 
 	void TestPlans();
 	void TestPlanNotes();
@@ -844,6 +870,7 @@ private:
 	void TestBugStatus();
 	void TestReload();
 	void TestCarts();
+	void TestCartRoom();
 	void TestSteps();
 	void TestRadios();
 

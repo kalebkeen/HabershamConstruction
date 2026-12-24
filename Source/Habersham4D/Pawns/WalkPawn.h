@@ -60,6 +60,7 @@ public:
 	bool bActive = false;
 	bool bFlying = false;
 	bool bHold = false;             // the plans clipboard is up: stand still and take no keys
+	bool bNoRun = false;            // aiming a gun: Shift does nothing
 	double FlySpeed = 12.0;
 	/** Mouse look sensitivity in radians per unit of Unreal's mouse axis (-looksens=). */
 	double LookSensitivity = 0.043;

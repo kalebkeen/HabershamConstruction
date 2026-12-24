@@ -62,6 +62,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& In, double Speed, int32 
 		}
 	}
 	if (bThrough) { FloorOpened(Hole, Top); }
+	for (const int32 I : B.Lost) { ZombiePaths.Opened(I); }
 	ZombiePaths.Touch(B.Box);
 	FieldWait = 0.0;
 	if (FMath::Abs(Hole.Normal.Z) < 0.5) { WallHoles.Add(Hole); }
