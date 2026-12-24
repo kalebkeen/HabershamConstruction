@@ -548,7 +548,7 @@ void AHabersham4DGameMode::TestCartShots()
 		if (!C || !FindRun(GetWorld(), ZombiePaths, HabershamCoords::ToUE(Walker->FeetPosition()), 1500.0, Stand, Yaw)) { EndTest(false); return; }
 		TestStep = 2;
 		break;
-	case 2:   // run 0 and 1: one of them, seen from behind the cart and from the side; 2: a crowd; 3: backwards; 4: standing among them
+	case 2:   // run 0 and 1: one of them, seen from behind the cart and from the side; 2: a crowd; 3: backwards; 4: standing among them; 5: from the driver's seat
 	{
 		for (AHabershamZombie* O : Crowd) { if (O) { O->Destroy(); } }
 		Crowd.Empty();
@@ -556,6 +556,7 @@ void AHabersham4DGameMode::TestCartShots()
 		C->Yaw = Yaw;
 		if (Driving < 0) { EnterCart(6); }
 		C->bReadKeys = false;
+		C->bDriverView = Run == 5;
 		C->SetDriving(true);
 		bCartHits = false;
 		PlayerHealth = 100.0f;
@@ -606,7 +607,7 @@ void AHabersham4DGameMode::TestCartShots()
 		break;
 	}
 	case 5:
-		if (++Run < 5) { TestStep = 2; return; }
+		if (++Run < 6) { TestStep = 2; return; }
 		EndTest(true);
 		break;
 	default:
