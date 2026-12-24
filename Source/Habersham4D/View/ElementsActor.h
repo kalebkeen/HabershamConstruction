@@ -31,6 +31,10 @@ struct FHabershamHole
 	double Depth = 25.0;                          // it is as wide as this far in, then closes
 	double Down = 0.0;                            // drawn out downward by this much, to the floor
 	FVector Seed = FVector::ZeroVector;
+	// through a floor (GameModeFloors.cpp)
+	double Under = 0.0;                           // as wide as at Depth for this much farther down
+	bool bSkin = false;                           // only the top layers are torn up, it still carries you
+	bool bTops = false;                           // only what lay on cabinets that went
 	/** How far a point is outside the ragged edge; below 0 it is in the hole. */
 	double Edge(const FVector& P, double Bigger) const;
 };
@@ -111,6 +115,8 @@ public:
 	void ClearDamage();
 	bool IsLost(int32 I) const { return Lost.Num() > 0 && Lost[I] != 0; }
 	int32 NumLost = 0;
+	/** A patio door's working leaf is a record of its own ("leaf_of"): door -> leaf and leaf -> door. They are lost together. */
+	TMap<int32, int32> LeafOf, DoorOf;
 
 	/** Moves a record that is not draped or tiled (a door leaf): center, turn about +y and, for a
 	 *  lifting door, tilt about its own x axis, degrees. Queued like SetState; call Flush after. */
@@ -168,8 +174,18 @@ public:
 	/** Furniture: nothing bumps into it where it stands any more, until the walk collision is built again. */
 	void LetLoose(int32 I) { Unhit(I); }
 	UMaterialInterface* MatteMaterial() { return MaterialFor(TEXT("matte")); }
-	/** Gone until MendBreaks. */
-	void Lose(int32 I);
+	/** The upper floor a point (Unreal) lies on or in, broken or not, and the height of its top. Never the ground floor's slab. */
+	bool UpperFloor(const FVector& P, double& OutTop);
+	/** The categories still drawn on a line from A down to B, for the test. */
+	TArray<FString> StillAt(const FVector& A, const FVector& B) const;
+	/** Gone until MendBreaks. bKeepHit: only its picture. */
+	void Lose(int32 I, bool bKeepHit = false);
+	/** How many triangles of pipes, wires and ducts are drawn inside an upper floor within R cm of At (its middle). */
+	int32 PipesIn(const FVector& At, double R) const;
+	/** Reads the next pipe or duct model ahead, one a call, so the first hole does not wait for the disk. */
+	void ReadPipes();
+	/** From the top of an upper floor to the underside of the ceiling below it (cm). */
+	static constexpr double FloorDeep = 52.0;
 
 private:
 	struct FBroken
@@ -179,6 +195,8 @@ private:
 		TArray<uint8> Gone;                     // tiles
 		bool bSheet = false;                    // drawn from its parts
 		bool bOwnHits = false;
+		int32 PipePool = -1;                    // a pipe model with holes in it has a pool to itself
+		TArray<FVector3f> Shape;                // and this is what is left of it: three points a triangle
 	};
 	TMap<int32, FBroken> Broken;
 	TArray<int32> BreakLost;
@@ -194,6 +212,13 @@ private:
 	void Release(const TArray<TPair<int32, int32>>& Parts);
 	bool CutSheet(int32 I, FBroken& B, bool bDraw, bool bHits, double Bigger);
 	int32 CutTiles(int32 I, FBroken& B, const FString& Cat);
+	bool CutTruss(int32 I, FBroken& B);
+	bool CutPipes(int32 I, FBroken& B, const FString& Fixture);
+	FString ModelPath(const FString& Key) const;
+	TArray<int32> FreePipePools;
+	TArray<FString> PipesToRead;
+	bool bPipesListed = false;
+	TArray<int32> FloorPlates;                  // the subfloor sheets of every upper floor
 	void Unhit(int32 I);
 
 	/** The texture of a category and how it lies (JobData/assets/surfaces.json). */

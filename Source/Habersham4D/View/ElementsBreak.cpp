@@ -6,11 +6,13 @@
 #include "View/ElementsActor.h"
 #include "Habersham4D.h"
 #include "Data/HabershamCoords.h"
+#include "View/GlbMeshes.h"
 #include "View/UnitMeshes.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -23,8 +25,11 @@ namespace
 		TEXT("wire_mesh"), TEXT("building_pad"), TEXT("sub_base"), TEXT("vapor_barrier"), TEXT("patio_slab"), TEXT("condenser_pad"), TEXT("stairs"), TEXT("balcony"), TEXT("roofing"), TEXT("roof_decking"), TEXT("roof_underlayment"),
 		TEXT("roof_trusses"), TEXT("draftstops"), TEXT("fascia"), TEXT("gutters"), TEXT("plumbing_rough"), TEXT("hvac_rough"), TEXT("electrical_rough"), TEXT("sprinkler_piping"), TEXT("fire_alarm_rough"), TEXT("struct_slab"),
 		TEXT("struct_footing"), TEXT("struct_roof"), TEXT("struct_roof_deck"), TEXT("deliveries"), TEXT("landscape"), TEXT("mulch") };
+	/** Of those, cut where a hole goes through a floor. */
+	const TSet<FString> Pipes = { TEXT("plumbing_rough"), TEXT("hvac_rough"), TEXT("electrical_rough"), TEXT("sprinkler_piping"), TEXT("fire_alarm_rough") };
 	const TSet<FString> Glassy = { TEXT("windows"), TEXT("blinds"), TEXT("mirrors"), TEXT("shower_doors"), TEXT("patio_doors") };
 	const FLinearColor Lumber(0.52f, 0.36f, 0.19f);
+	constexpr double FloorHalf = AHabershamElements::FloorDeep * 0.5;
 	const FTransform Hidden(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector);
 	const FTransform Below(FQuat::Identity, FVector(0, 0, -60000.0), FVector(0.01));
 
@@ -41,7 +46,8 @@ namespace
 double FHabershamHole::Edge(const FVector& P, double Bigger) const
 {
 	FVector D = P - At;
-	const double Deep = FMath::Abs(FVector::DotProduct(D, Normal));
+	double Deep = FMath::Abs(FVector::DotProduct(D, Normal));
+	if (Under > 0.0 && D.Z < 0.0) { Deep = FMath::Max(0.0, Deep - Under); }
 	D -= Normal * FVector::DotProduct(D, Normal);
 	if (Down > 0.0 && D.Z < 0.0) { D.Z = FMath::Min(0.0, D.Z + Down); }      // a doorway rather than a round hole
 	const double R = Radius * Bigger;
@@ -106,13 +112,20 @@ bool AHabershamElements::CutSheet(int32 I, FBroken& B, bool bDraw, bool bHits, d
 	{
 		const FVector L = Rec.InverseTransformPosition(H.At), D = Rec.InverseTransformVector(FVector(0, 0, -H.Down));
 		const double R = H.Radius * Bigger * 1.25;
-		for (const FVector& P : { L, L + D }) { Near += FVector2D(P[U] - R, P[V] - R); Near += FVector2D(P[U] + R, P[V] + R); }
+		// Down through a floor it also runs along the walls it meets.
+		const bool bAlong = FMath::Abs(H.Normal.Z) > 0.7;
+		const FVector Up = Rec.InverseTransformVector(FVector(0, 0, bAlong ? H.Depth : 0.0)), Low = Rec.InverseTransformVector(FVector(0, 0, bAlong ? -H.Depth - H.Under : 0.0));
+		for (const FVector& P : { L, L + D, L + Up, L + Low }) { Near += FVector2D(P[U] - R, P[V] - R); Near += FVector2D(P[U] + R, P[V] + R); }
 	}
 	const double Step = FMath::Clamp(B.Holes[0].Radius * 0.13, 6.0, 12.0);
 	const TArray<double> GU = LinesOver(Half[U], Near.Min.X, Near.Max.X, Step), GV = LinesOver(Half[V], Near.Min.Y, Near.Max.Y, Step);
 	const int32 NU = GU.Num(), NV = GV.Num();
-	TArray<float> F;
+	// What only tore up the surface leaves the box you stand on as it is.
+	const bool bSkins = B.Holes.ContainsByPredicate([](const FHabershamHole& H) { return H.bSkin; });
+	bHits &= B.Holes.ContainsByPredicate([](const FHabershamHole& H) { return !H.bSkin; });
+	TArray<float> F, Deep;
 	F.SetNumUninitialized(NU * NV);
+	if (bHits && bSkins) { Deep.SetNumUninitialized(NU * NV); }
 	bool bAny = false;
 	for (int32 b = 0; b < NV; ++b)
 	{
@@ -123,8 +136,10 @@ bool AHabershamElements::CutSheet(int32 I, FBroken& B, bool bDraw, bool bHits, d
 			L[V] = GV[b];
 			const FVector P = Rec.TransformPosition(L);
 			double E = 1e9;
-			for (const FHabershamHole& H : B.Holes) { E = FMath::Min(E, H.Edge(P, Bigger)); }
+			double Through = 1e9;
+			for (const FHabershamHole& H : B.Holes) { const double Off = H.Edge(P, Bigger); E = FMath::Min(E, Off); if (!H.bSkin) { Through = FMath::Min(Through, Off); } }
 			F[b * NU + a] = (float)E;
+			if (Deep.Num() > 0) { Deep[b * NU + a] = (float)Through; }
 			bAny |= E < 0.0;
 		}
 	}
@@ -180,9 +195,11 @@ bool AHabershamElements::CutSheet(int32 I, FBroken& B, bool bDraw, bool bHits, d
 	auto At = [&](int32 a, int32 b) { return F[b * NU + a]; };
 	if (bHits)
 	{
+		if (Deep.Num() > 0) { Swap(F, Deep); }
 		Kept.Init(0, CU * CV);
 		for (int32 b = 0; b < CV; ++b) { for (int32 a = 0; a < CU; ++a) { Kept[b * CU + a] = At(a, b) + At(a + 1, b) + At(a, b + 1) + At(a + 1, b + 1) > 0.0f ? 1 : 0; } }
 		FillWith(Hits);
+		if (Deep.Num() > 0) { Swap(F, Deep); }
 	}
 	if (!bDraw) { return true; }
 	Kept.Init(0, CU * CV);
@@ -299,18 +316,197 @@ int32 AHabershamElements::CutTiles(int32 I, FBroken& B, const FString& Cat)
 	return Now;
 }
 
+/** A floor truss: drawn again as its chords and webs, sawn off where the hole is; what is left still carries. */
+bool AHabershamElements::CutTruss(int32 I, FBroken& B)
+{
+	const FTransform Rec(Xforms[I].GetRotation(), Xforms[I].GetLocation());
+	const FVector Half = Xforms[I].GetScale3D() * 50.0;
+	auto Edge = [&](const FVector& L) { double E = 1e9; for (const FHabershamHole& H : B.Holes) { if (!H.bSkin) { E = FMath::Min(E, H.Edge(Rec.TransformPosition(L), 0.96)); } } return E; };
+	/** The parts of a line that are left, 0 to 1. */
+	auto Left = [&](const FVector& A, const FVector& Z, double Tall)
+	{
+		TArray<TPair<double, double>, TInlineAllocator<4>> Out;
+		const int32 N = FMath::Clamp(FMath::CeilToInt32(FVector::Dist(A, Z) / 5.0), 4, 240);
+		double From = -1.0;
+		for (int32 S = 0; S <= N; ++S)
+		{
+			const FVector P = FMath::Lerp(A, Z, (S + 0.5) / N);
+			const bool bIn = S < N && Edge(P) >= 0.0 && (Tall <= 0.0 || (Edge(P + FVector(0, 0, Tall)) >= 0.0 && Edge(P - FVector(0, 0, Tall)) >= 0.0));
+			if (bIn && From < 0.0) { From = (double)S / N; }
+			if (!bIn && From >= 0.0) { Out.Emplace(From, (double)S / N); From = -1.0; }
+		}
+		return Out;
+	};
+	const FVector End(Half.X, 0, 0);
+	const auto Solid = Left(-End, End, Half.Z * 0.9);
+	if (Solid.Num() == 1 && Solid[0].Key <= 0.0 && Solid[0].Value >= 1.0) { return false; }
+	const int32 Pool = PoolFor(HabershamUnitMeshes::Get(TEXT("box"), this), LumberMaterial(), false), Hits = PoolFor(CollisionBoxes->GetStaticMesh(), nullptr, true);
+	auto Stick = [&](const FVector& A, const FVector& Z, double Thick, double Wide)
+	{
+		const FVector D = Z - A;
+		const double Long = D.Size();
+		const FQuat Q = FRotationMatrix::MakeFromXY(D, FVector::RightVector).ToQuat();
+		for (const auto& P : Left(A, Z, 0.0)) { AddPart(B, Pool, FTransform(Q, A + D * (P.Key + P.Value) * 0.5, FVector(Long * (P.Value - P.Key), Wide, Thick) / 100.0) * Rec, Lumber, YawOf(I)); }
+	};
+	constexpr double Chord = 3.8;
+	const double Wide = Half.Y * 2.0, High = Half.Z - Chord * 0.5, In = Half.Z - Chord;
+	Stick(FVector(-Half.X, 0, High), FVector(Half.X, 0, High), Chord, Wide);
+	Stick(FVector(-Half.X, 0, -High), FVector(Half.X, 0, -High), Chord, Wide);
+	for (const double S : { -1.0, 1.0 }) { Stick(FVector(S * (Half.X - 1.9), 0, -In), FVector(S * (Half.X - 1.9), 0, In), Chord, Wide); }
+	const int32 Panels = FMath::Max(1, FMath::RoundToInt32((Half.X * 2.0 - 8.0) / 37.0));
+	for (int32 K = 0; K < Panels; ++K)
+	{
+		const double X0 = -Half.X + 4.0 + (Half.X * 2.0 - 8.0) * K / Panels, X1 = -Half.X + 4.0 + (Half.X * 2.0 - 8.0) * (K + 1) / Panels;
+		Stick(FVector(X0, 0, K % 2 ? In : -In), FVector(X1, 0, K % 2 ? -In : In), Chord, Wide * 0.96);
+	}
+	for (const auto& P : Solid) { AddPart(B, Hits, FTransform(FQuat::Identity, FVector((P.Key + P.Value - 1.0) * Half.X, 0, 0), FVector((P.Value - P.Key) * Half.X * 2.0, Wide, Half.Z * 2.0) / 100.0) * Rec, Lumber, 0.0f); }
+	return true;
+}
+
+/** The file a model was read from (AssetMesh). */
+FString AHabershamElements::ModelPath(const FString& Key) const
+{
+	FString Base = Key, Rest;
+	if (!V2Keys.Contains(Key)) { return FPaths::Combine(FixtureDir, Key + TEXT(".glb")); }
+	Key.Split(TEXT("__"), &Base, &Rest);
+	return FPaths::Combine(FixtureDir, Base + TEXT("_v2") + (Rest.IsEmpty() ? FString() : TEXT("__") + Rest) + TEXT(".glb"));
+}
+
+/** Pipes, wires or ducts, one model for a whole floor of an apartment: drawn again without what is in the holes. False when none of it is. */
+bool AHabershamElements::CutPipes(int32 I, FBroken& B, const FString& Fixture)
+{
+	auto Edge = [&](const FVector& P) { double E = 1e9; for (const FHabershamHole& H : B.Holes) { E = FMath::Min(E, H.Edge(P, 0.97)); } return E; };
+	bool bCut = false;
+	TArray<FVector3f> Shape;
+	UStaticMesh* Mesh = HabershamGlb::Cut(ModelPath(Fixture), this, Xforms[I], Edge, Shape, bCut);
+	if (!bCut) { return false; }
+	B.Shape = MoveTemp(Shape);
+	if (!Mesh)      // nothing left of it
+	{
+		Release(B.Parts);
+		B.Parts.Reset();
+		return true;
+	}
+	UMaterialInterface* Material = Batches[BatchOf[I]]->GetMaterial(0);
+	if (B.PipePool < 0 && FreePipePools.Num() > 0) { B.PipePool = FreePipePools.Pop(EAllowShrinking::No); }
+	if (B.PipePool < 0) { B.PipePool = PoolFor(Mesh, Material, false); }
+	else { BreakPools[B.PipePool]->SetStaticMesh(Mesh); BreakPools[B.PipePool]->SetMaterial(0, Material); }
+	if (B.Parts.Num() == 0) { AddPart(B, B.PipePool, Xforms[I], ColorNow[I], YawOf(I)); }
+	PoolDirty[B.PipePool] = 1;
+	return true;
+}
+
+void AHabershamElements::ReadPipes()
+{
+	if (!bPipesListed)
+	{
+		bPipesListed = true;
+		TSet<FString> Keys;
+		for (int32 I = 0; I < Records.Num(); ++I)
+		{
+			FString Cat, Fixture;
+			if (!Existing[I] && Records[I]->TryGetStringField(TEXT("category"), Cat) && Pipes.Contains(Cat) && Records[I]->TryGetStringField(TEXT("fixture"), Fixture) && !Fixture.IsEmpty()) { Keys.Add(Fixture); }
+		}
+		PipesToRead = Keys.Array();
+		return;
+	}
+	if (PipesToRead.Num() > 0) { HabershamGlb::Warm(ModelPath(PipesToRead.Pop(EAllowShrinking::No))); }
+}
+
+int32 AHabershamElements::PipesIn(const FVector& At, double R) const
+{
+	int32 Count = 0;
+	const FVector D = HabershamCoords::FromUE(At);
+	for (int32 I = 0; I < Records.Num(); ++I)
+	{
+		if (Boxes[I].ComputeSquaredDistanceToPoint(D) > FMath::Square(R / 100.0)) { continue; }
+		FString Cat, Fixture;
+		if (!Records[I]->TryGetStringField(TEXT("category"), Cat) || !Pipes.Contains(Cat)) { continue; }
+		const FBroken* B = Broken.Find(I);
+		if (!VisibleNow[I] && !(B && B->bSheet)) { continue; }
+		Records[I]->TryGetStringField(TEXT("fixture"), Fixture);
+		TArray<FVector3f> Shape;
+		if (B && B->bSheet) { Shape = B->Shape; } else { HabershamGlb::Corners(ModelPath(Fixture), Xforms[I], Shape); }
+		for (int32 T = 0; T + 2 < Shape.Num(); T += 3)
+		{
+			bool bIn = false;
+			for (int32 K = 0; K < 3 && !bIn; ++K)
+			{
+				const FVector P(Shape[T + K]), Q(Shape[T + (K + 1) % 3]);
+				const int32 N = FMath::Clamp(FMath::CeilToInt32(FVector::Dist(P, Q) / 4.0), 1, 500);
+				for (int32 S = 0; S <= N && !bIn; ++S) { const FVector X = FMath::Lerp(P, Q, (double)S / N); bIn = FVector::Dist2D(X, At) < R && FMath::Abs(X.Z - At.Z) < FloorHalf; }
+			}
+			Count += bIn ? 1 : 0;
+		}
+	}
+	return Count;
+}
+
+bool AHabershamElements::UpperFloor(const FVector& P, double& OutTop)
+{
+	if (FloorPlates.Num() == 0)
+	{
+		for (int32 I = 0; I < Records.Num(); ++I)
+		{
+			FString Cat, Fixture, Shape;
+			if (!Records[I]->TryGetStringField(TEXT("category"), Cat) || Cat != TEXT("floor_framing") || Existing[I]) { continue; }
+			Records[I]->TryGetStringField(TEXT("fixture"), Fixture);
+			Records[I]->TryGetStringField(TEXT("shape"), Shape);
+			if (Fixture.IsEmpty() && Shape == TEXT("box") && Xforms[I].GetScale3D().Z < 0.05) { FloorPlates.Add(I); }
+		}
+	}
+	const FVector D = HabershamCoords::FromUE(P);
+	for (const int32 I : FloorPlates)
+	{
+		if (Boxes[I].ComputeSquaredDistanceToPoint(D) > 1.0) { continue; }
+		const FBroken* B = Broken.Find(I);
+		if (!VisibleNow[I] && !(B && B->bSheet)) { continue; }
+		const FVector Half = Xforms[I].GetScale3D() * 50.0, L = FTransform(Xforms[I].GetRotation(), Xforms[I].GetLocation()).InverseTransformPosition(P);
+		if (FMath::Abs(L.X) > Half.X + 8.0 || FMath::Abs(L.Y) > Half.Y + 8.0 || L.Z < -58.0 || L.Z > 12.0) { continue; }
+		OutTop = Xforms[I].GetLocation().Z + Half.Z + 2.0;      // gypcrete and the finish on it
+		return true;
+	}
+	return false;
+}
+
+TArray<FString> AHabershamElements::StillAt(const FVector& A, const FVector& Z) const
+{
+	TArray<FString> Out;
+	const FVector Da = HabershamCoords::FromUE(A), Dz = HabershamCoords::FromUE(Z);
+	FBox Line(ForceInit);
+	Line += Da;
+	Line += Dz;
+	for (int32 I = 0; I < Records.Num(); ++I)
+	{
+		if (!Boxes[I].Intersect(Line) || DrapeSectionOf[I] >= 0) { continue; }
+		const FBroken* B = Broken.Find(I);
+		if (!VisibleNow[I] && !(B && B->bSheet)) { continue; }
+		FString Cat;
+		Records[I]->TryGetStringField(TEXT("category"), Cat);
+		const FTransform Rec(Xforms[I].GetRotation(), Xforms[I].GetLocation());
+		const FVector Half = Xforms[I].GetScale3D() * 50.0, La = Rec.InverseTransformPosition(A), Lz = Rec.InverseTransformPosition(Z);
+		if (!FMath::LineBoxIntersection(FBox(-Half, Half), La, Lz, Lz - La)) { continue; }
+		FVector P = A;
+		P.Z = FMath::Clamp(Rec.GetLocation().Z, FMath::Min(A.Z, Z.Z), FMath::Max(A.Z, Z.Z));
+		if (B && B->Holes.ContainsByPredicate([&](const FHabershamHole& H) { return H.Edge(P, 0.92) < 0.0; })) { continue; }
+		Out.Add(Cat);
+	}
+	return Out;
+}
+
 FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 {
 	FHabershamBreak Out;
 	const double T0 = FPlatformTime::Seconds();
 	const FVector P = HabershamCoords::FromUE(Hole.At);
-	const double Far = (Hole.Radius * 1.25 + FMath::Max(Hole.Depth, Hole.Down)) / 100.0;
+	const double Far = (Hole.Radius * 1.25 + FMath::Max(Hole.Depth + Hole.Under, Hole.Down)) / 100.0;
 	const bool bFloors = FMath::Abs(Hole.Normal.Z) > 0.7;
 	auto Shed = [&](const FVector& At, const FString& Cat, const FLinearColor& C, int32 Count)
 	{
 		for (int32 K = 0; K < Count && Out.Bits.Num() < 240; ++K) { Out.Bits.Add({ At, C, Cat == TEXT("wall_framing") || Cat == TEXT("floor_framing") ? 1 : Cat == TEXT("wall_insulation") || Cat == TEXT("attic_insulation") ? 2 : Glassy.Contains(Cat) ? 3 : 0 }); }
 	};
 	TArray<FVector> Panes;
+	bool bBase = false;      // a cabinet that carried a countertop
 	for (int32 I = 0; I < Records.Num(); ++I)
 	{
 		if (Boxes[I].ComputeSquaredDistanceToPoint(P) > Far * Far || DrapeSectionOf[I] >= 0 || (BatchOf[I] < 0 && !RemakeSlots.Contains(I))) { continue; }
@@ -318,10 +514,28 @@ FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 		if (!VisibleNow[I] && !(Had && Had->bSheet)) { continue; }
 		FString Cat, Fixture, Shape;
 		Records[I]->TryGetStringField(TEXT("category"), Cat);
+		if (Hole.Under > 0.0 && Pipes.Contains(Cat) && !Existing[I])
+		{
+			Records[I]->TryGetStringField(TEXT("fixture"), Fixture);
+			if (Fixture.IsEmpty() || BatchOf[I] < 0) { continue; }
+			FBroken& B = Had ? *Had : Broken.Add(I);
+			B.Holes.Add(Hole);
+			if (!CutPipes(I, B, Fixture))
+			{
+				if (Had) { B.Holes.Pop(); } else { Broken.Remove(I); }
+				continue;
+			}
+			B.bSheet = true;
+			if (!Had) { Lose(I, true); }
+			++Out.Studs;
+			continue;
+		}
 		if (Lasting.Contains(Cat) || Existing[I] || BuildingNames[BuildingId[I]] == TEXT("SITE")) { continue; }
 		if (!bFloors && (FloorSheets.Contains(Cat) || Ceiling[I])) { continue; }
 		Records[I]->TryGetStringField(TEXT("fixture"), Fixture);
 		Records[I]->TryGetStringField(TEXT("shape"), Shape);
+		if (Hole.bSkin && (!FloorSheets.Contains(Cat) || Ceiling[I] || !Fixture.IsEmpty() || Cat == TEXT("attic_insulation"))) { continue; }
+		if (Hole.bTops && Cat != TEXT("countertops") && Cat != TEXT("plumbing_fixtures") && Cat != TEXT("appliances")) { continue; }
 		const FTransform Rec(Xforms[I].GetRotation(), Xforms[I].GetLocation());
 		const FVector Half = Xforms[I].GetScale3D() * 50.0;
 		// The nearest of it to the hole, and its middle.
@@ -329,7 +543,25 @@ FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 		const double Reach = Hole.Edge(Closest, 1.0);
 		const bool bTiled = TileXforms.Contains(I);
 		const bool bSheet = !bTiled && Fixture.IsEmpty() && Shape == TEXT("box") && (WallSheets.Contains(Cat) || FloorSheets.Contains(Cat));
-		if (Reach > (bTiled || bSheet ? Hole.Radius * 0.35 : 0.0) && Hole.Down <= 0.0) { continue; }
+		const bool bTruss = bFloors && !bTiled && !Fixture.IsEmpty() && Cat == TEXT("floor_framing");
+		// Stands on the floor, over the hole: down with it.
+		const bool bStood = Hole.Under > 0.0 && !bTiled && !bSheet && !bTruss && FMath::Abs(Rec.GetLocation().Z - Half.Z - Hole.At.Z - FloorHalf) < 12.0 && !Cat.Contains(TEXT("door"))
+			&& Hole.Edge(FVector(Rec.GetLocation().X, Rec.GetLocation().Y, Hole.At.Z), 1.0) < 0.0 && Half.GetMax() < 175.0;
+		if (Reach > (bTiled || bSheet || bTruss ? Hole.Radius * 0.35 : 0.0) && Hole.Down <= 0.0 && !bStood) { continue; }
+		if (bTruss)
+		{
+			FBroken& B = Had ? *Had : Broken.Add(I);
+			const TArray<TPair<int32, int32>> Old = MoveTemp(B.Parts);
+			B.Holes.Add(Hole);
+			if (!CutTruss(I, B)) { Broken.Remove(I); continue; }
+			B.bSheet = B.bOwnHits = true;
+			Release(Old);
+			if (!Had) { Lose(I); }
+			++Out.Studs;
+			Out.Box += Boxes[I];
+			Shed(Closest, Cat, Lumber, 5);
+			continue;
+		}
 		if (bTiled)
 		{
 			FBroken& B = Had ? *Had : Broken.Add(I);
@@ -354,24 +586,40 @@ FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 			const uint32 Layer = GetTypeHash(Cat) % 4;      // no two layers tear in the same line
 			B.Holes.Last().Seed += FVector(Layer * 61.0, Layer * 17.0, 0);
 			if (!CutSheet(I, B, true, CollideNow.Contains(Cat), Cat == TEXT("wall_insulation") ? 0.92 : 1.0 - 0.02 * Layer)) { Broken.Remove(I); continue; }
-			B.bSheet = B.bOwnHits = true;
+			B.bSheet = true;
+			B.bOwnHits |= !Hole.bSkin;
 			Release(Old);
-			if (!Had) { Lose(I); }
+			if (!Had) { Lose(I, !B.bOwnHits); }
+			else if (B.bOwnHits) { Unhit(I); }
 			++Out.Sheets;
 			Shed(Closest, Cat, ColorNow[I], Cat == TEXT("wall_insulation") ? 4 : FMath::Min(Half.X, FMath::Min(Half.Y, Half.Z)) * 2.0 < 4.0 ? 3 : 6);
 			continue;
 		}
 		const double Middle = Hole.Edge(Rec.GetLocation(), 1.0);
 		const bool bGlass = Glassy.Contains(Cat);
-		const bool bLong = Half.GetMax() > 175.0 && !(bFloors && Cat == TEXT("floor_framing"));
-		if (Middle >= 0.0 && (bLong || Reach > -Hole.Radius * (bGlass ? 0.25 : 0.5))) { continue; }
+		const bool bLong = Half.GetMax() > 175.0;
+		if (!bStood && Middle >= 0.0 && (bLong || Reach > -Hole.Radius * (bGlass ? 0.25 : 0.5))) { continue; }
 		if (Cat == TEXT("floor_framing") && !bFloors) { continue; }
 		Broken.Add(I);
 		Lose(I);
 		if (Cat == TEXT("windows") || Cat == TEXT("patio_doors")) { Panes.Add(Rec.GetLocation()); }
 		++Out.Things;
 		Out.Lost.Add(I);
-		Shed(Rec.GetLocation(), Cat, bGlass ? FLinearColor(0.55f, 0.66f, 0.68f) : ColorNow[I], bGlass ? 14 : 2);
+		Shed(Rec.GetLocation(), Cat, bGlass ? FLinearColor(0.55f, 0.66f, 0.68f) : ColorNow[I], bGlass ? 14 : bStood ? 8 : 2);
+		bBase |= bStood && Cat == TEXT("cabinets");
+	}
+	if (bBase)
+	{
+		FHabershamHole Up = Hole;
+		Up.At.Z += FloorHalf + 92.0;
+		Up.Depth = 16.0;
+		Up.Under = 0.0;
+		Up.bTops = true;
+		const FHabershamBreak More = Break(Up);
+		Out.Sheets += More.Sheets;
+		Out.Things += More.Things;
+		Out.Lost.Append(More.Lost);
+		Out.Bits.Append(More.Bits);
 	}
 	// With a window its blinds.
 	if (Panes.Num() > 0)
@@ -395,12 +643,13 @@ FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 	return Out;
 }
 
-void AHabershamElements::Lose(int32 I)
+void AHabershamElements::Lose(int32 I, bool bKeepHit)
 {
 	if (IsLost(I)) { return; }
+	if (const int32* Leaf = LeafOf.Find(I)) { Lose(*Leaf); }
 	SetLost(I);
 	BreakLost.Add(I);
-	Unhit(I);
+	if (!bKeepHit) { Unhit(I); }
 }
 
 void AHabershamElements::Release(const TArray<TPair<int32, int32>>& Parts)
@@ -425,6 +674,7 @@ void AHabershamElements::MendBreaks()
 	if (!IsBroken()) { return; }
 	for (const auto& B : Broken)
 	{
+		if (B.Value.PipePool >= 0) { FreePipePools.Add(B.Value.PipePool); BreakPools[B.Value.PipePool]->SetStaticMesh(nullptr); }
 		if (B.Value.Gone.Num() == 0) { continue; }
 		const TArray<FTransform>& X = TileXforms[B.Key];
 		if (VisibleNow[B.Key]) { for (int32 K = 0; K < X.Num(); ++K) { if (B.Value.Gone[K]) { Batches[BatchOf[B.Key]]->UpdateInstanceTransform(SlotOf[B.Key] + K, X[K], true, false, true); } } }

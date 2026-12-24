@@ -45,6 +45,40 @@ public:
 	void SetBlocks(TArray<FBlock>&& In);
 	/** The one a square is in, or -1. */
 	int32 BlockAt(int32 Spot) { return Blocks.Num() > 0 ? InBlock(Spot) : -1; }
+	/** A hole in an upper floor (ZombieDrops.cpp): its middle on top of that floor. A way down, never up. */
+	void AddShaft(const FVector& Top, double Wide);
+	void ClearShafts();
+	/** A step from here this way ends over a hole in this floor. */
+	bool OverShaft(const FVector& Here, const FVector& Step) const;
+	/** A window: a way over its sill, from a place to stand on one side to one on the other. Found out as a search comes near. */
+	struct FHatch
+	{
+		int32 Id = -1;                  // the record
+		FVector Mid = FVector::ZeroVector, Normal = FVector::ForwardVector;      // the middle of the sill
+		double Half = 55.0, High = 200.0;
+		int32 Spot[2] = { -1, -1 };     // where one stands before it: on the side Normal points to, and on the other
+		FVector Ends[2];
+		bool bShut = false, bTried = false;
+		double HeldUntil = -1.0;        // one at a time goes through
+		TWeakObjectPtr<const UObject> By;
+		bool IsWay() const { return Spot[0] >= 0 && Spot[1] >= 0; }
+	};
+	static constexpr double HighestSill = 135.0;
+	void SetHatches(TArray<FHatch>&& In);
+	/** Whether there is glass in it now. */
+	TFunction<bool(int32)> IsShut;
+	void Opened(int32 Id);
+	const TArray<FHatch>& AllHatches() const { return Hatches; }
+	/** The window to go through when the next point of a way is To, and which side Here is on; -1 when it is only a step. */
+	int32 HatchTo(const FVector& Here, const FVector& To, int32& OutSide) const;
+	/** The windows that one can stand before within Far of Here, as index and side. */
+	void HatchesNear(const FVector& Here, double Far, TArray<TPair<int32, int32>>& Out) const;
+	/** What going through costs: as cm of walking, and what is nailed over it. */
+	double HatchCost(int32 I, bool bWithBoards) const;
+	/** Held for a moment by Who; false while another holds it. */
+	bool Hold(int32 I, const UObject* Who, double Now);
+	/** Find out about those near here at once. */
+	void TryHatches(const FVector& Near);
 	int32 NumSpots() const { return Spots.Num(); }
 	FVector SpotAt(int32 I) const { return Spots[I].At; }
 
@@ -82,6 +116,8 @@ public:
 	double CostTo(int32 Spot) const;
 	/** A straight walk from one spot to another crosses only connected squares. */
 	bool Straight(int32 A, int32 B);
+	/** The step from A to B is a jump down a hole, over this point. */
+	bool DropBetween(int32 A, int32 B, FVector& OutThrough) const;
 	/** The squares one step away (-1 where there is no way). */
 	const int32* Links(int32 Spot);
 	/** Something the squares do not show stands between these two: leave that step out from now on. */
@@ -113,16 +149,31 @@ private:
 	bool Clear(const FVector& A, const FVector& B) const;
 	int32 SpotFor(const FIntPoint& Square, double Z);
 	TArray<FVector> Straighten(const TArray<int32>& Squares);
+	struct FShaft { FVector Top = FVector::ZeroVector, Through = FVector::ZeroVector; double Radius = 0.0; bool bLooked = false; };
+	struct FDrop { int32 Low = -1, Shaft = -1; double Cost = 0.0; };
+	TArray<FShaft> Shafts;
+	TMap<int32, FDrop> DropFrom;            // from a spot on the rim
+	TMultiMap<int32, int32> DropTo;         // to a spot below, from which rims
+	void ForgetDrops(const FBox* Near);
+	void LookDown();
+	void LookDown(int32 Index);
+	void StepDrops(int32 Spot);
 	double Guess(int32 Spot) const;
 
 	TWeakObjectPtr<UWorld> World;
 	TArray<TWeakObjectPtr<const UPrimitiveComponent>> Ignored;
 	TArray<FToll> Tolls;
 	FBox TollBox = FBox(ForceInit);
+	TArray<FHatch> Hatches;
+	TMap<FIntPoint, TArray<int32, TInlineAllocator<4>>> HatchesIn;     // by meters
+	TArray<int32> HatchWays;                                          // those that can be gone through
+	TMultiMap<int32, int32> HatchAt;                                  // from a spot
+	void TryHatch(int32 I);
 	double TollBetween(const FVector& A, const FVector& B) const;
 	TArray<FBlock> Blocks;
 	TMap<FIntPoint, TArray<int32>> BlocksIn;      // by squares of 4 m
 	uint32 BlockSerial = 1;
+	bool bPastBlocks = false;
 	int32 InBlock(int32 Spot);
 	int32 BlockOver(const FVector& P, double Wider) const;
 	/** What it costs to step into one. */

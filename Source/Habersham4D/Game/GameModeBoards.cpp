@@ -91,9 +91,12 @@ bool AHabersham4DGameMode::FindOpening(const FVector& Eye, const FVector& Dir, F
 	for (int32 I = 0; I < Doors.Num(); ++I)
 	{
 		const FDoor& D = Doors[I];
-		const FVector At = HabershamCoords::ToUE(D.ClosedAt);
+		// Planks over a patio door go over both leaves.
+		const FVector At = HabershamCoords::ToUE(D.Frame >= 0 ? Reg->CenterOf(D.Frame) : D.ClosedAt);
 		if (FVector::DistSquared(At, Eye) > FMath::Square(600.0) || !(Reg->IsVisibleRecord(D.Record) || Reg->WentWhole(D.Record))) { continue; }
-		const FVector Size = Reg->SizeOf(D.Record), Side = AlongX(D.ClosedRot);
+		FVector Size = Reg->SizeOf(D.Record);
+		if (D.Frame >= 0) { Size = Reg->SizeOf(D.Frame); Size.X = FMath::Max(Size.X, Size.Z); }
+		const FVector Side = AlongX(D.ClosedRot);
 		FOpening O;
 		O.Mid = At - FVector(0, 0, Size.Y * 50.0);
 		O.Out = FVector(Side.Y, -Side.X, 0.0);
@@ -487,7 +490,7 @@ void AHabersham4DGameMode::SeedLumber()
 {
 	Windows.Reset();
 	TSet<int32> Opens;
-	for (const FDoor& D : Doors) { Opens.Add(D.Record); }
+	for (const FDoor& D : Doors) { Opens.Add(D.Record); if (D.Frame >= 0) { Opens.Add(D.Frame); } }
 	for (int32 I = 0; I < Reg->Num(); ++I)
 	{
 		FString C;
@@ -749,6 +752,8 @@ void AHabersham4DGameMode::TestBoards()
 		Check(Way.Door >= 0, FString::Printf(TEXT("a doorway that is the only way in (%s, faces %s)"), *HabershamCoords::FromUE(Way.Mid).ToCompactString(), *HabershamCoords::DirFromUE(Way.Out).ToCompactString()));
 		Check(Other.Door >= 0 && Around < 15.0, FString::Printf(TEXT("and a wall beside it that a second way can be cut through (%.1f m)"), Around));
 		if (Way.Door < 0 || Other.Door < 0) { SetZombieMode(false); EndTest(false); return; }
+		// A stack that happens to lie by this doorway would be picked up and counted.
+		for (FPickup& P : Pickups) { if (P.IsLumber() && FVector::Dist(P.At, Way.Mid) < 400.0) { P.bTaken = true; } }
 		Planks = 8;
 		bZombiePlacing = false;
 		Stand(In, Way.Mid + FVector(0, 0, 105));
@@ -834,6 +839,7 @@ void AHabersham4DGameMode::TestBoards()
 		break;
 	case 9:
 		AimAt(Zombie->Feet() + FVector(0, 0, 115));
+		Zombie->Health = 1000.0f;      // one shot of the revolver would kill it
 		Took = Zombie->Health;
 		TestTap(EKeys::LeftMouseButton);
 		TestWait = 12;

@@ -376,9 +376,14 @@ bool AHabersham4DGameMode::FloorFor(const FMovable& M, FVector& At, double Yaw) 
 		const FVector2D L = K == 4 ? FVector2D::ZeroVector : FVector2D((K & 1 ? 1.0 : -1.0) * (M.Half.X - 5.0), (K & 2 ? 1.0 : -1.0) * (M.Half.Y - 5.0)).GetRotated(Yaw);
 		const FVector P(At.X + L.X, At.Y + L.Y, Was);
 		FHitResult H;
-		if (!GetWorld()->LineTraceSingleByObjectType(H, P + FVector(0, 0, 25), P - FVector(0, 0, 25), Standing, Q)) { return false; }
-		if (H.bStartPenetrating) { continue; }
-		if (FMath::Abs(H.ImpactPoint.Z - Was) > OnFloor) { return false; }
+		const bool bHit = GetWorld()->LineTraceSingleByObjectType(H, P + FVector(0, 0, 25), P - FVector(0, 0, 25), Standing, Q);
+		if (bHit && H.bStartPenetrating) { continue; }
+		if (!bHit || FMath::Abs(H.ImpactPoint.Z - Was) > OnFloor)
+		{
+			// Over a hole that was knocked through the floor it may go, and falls (DropMovable); over a stair or an edge not.
+			if ((!bHit || H.ImpactPoint.Z < Was) && FloorWounds.ContainsByPredicate([&](const FFloorWound& W) { return FMath::Abs(W.At.Z - Was) < 20.0 && FVector::Dist2D(W.At, P) < W.Radius + 15.0; })) { continue; }
+			return false;
+		}
 		Top = FMath::Max(Top, H.ImpactPoint.Z);
 	}
 	if (Top > -1e8) { At.Z = Top + M.Lift; }
@@ -467,13 +472,15 @@ int32 AHabersham4DGameMode::LeafMeets(int32 Door) const
 	if (Movables.Num() == 0 || !Doors.IsValidIndex(Door) || Doors[Door].bGarage) { return -1; }
 	const FDoor& D = Doors[Door];
 	const FVector Size = Reg->SizeOf(D.Record) * 100.0;
-	const FVector Hinge = HabershamCoords::ToUE(D.Hinge);
+	const FVector Hinge = HabershamCoords::ToUE(D.Hinge), Closed = HabershamCoords::ToUE(D.ClosedAt);
 	const bool bOpens = D.Target < 0.5;
 	for (double K = 0.0; K < 1.01; K += 0.1)
 	{
 		if (bOpens ? K < D.Open + 0.05 : K > D.Open - 0.05) { continue; }
-		const double Yaw = HabershamCoords::YawToUE(FMath::Lerp(D.ClosedRot, D.OpenRot, K));
-		const FVector Mid = FVector(Hinge.X, Hinge.Y, HabershamCoords::ToUE(D.ClosedAt).Z - Size.Y * 0.5) + FVector(AxisOf(Yaw), 0.0) * Size.X * 0.5;
+		// One drawn closed (the patio's, the riser rooms') turns about pins on its outer face, as in PoseDoor.
+		const double Yaw = HabershamCoords::YawToUE(D.bDrawnClosed ? D.ClosedRot + D.SwingDeg * K : FMath::Lerp(D.ClosedRot, D.OpenRot, K));
+		const FVector2D On = D.bDrawnClosed ? FVector2D(Closed - Hinge).GetRotated(Yaw - HabershamCoords::YawToUE(D.ClosedRot)) : AxisOf(Yaw) * Size.X * 0.5;
+		const FVector Mid(Hinge.X + On.X, Hinge.Y + On.Y, Closed.Z - Size.Y * 0.5);
 		// Closed, it lies in the wall.
 		const int32 M = MovableOver(Mid, Yaw, FVector2D(Size.X * 0.5 - 3.0, 1.5), Size.Y);
 		if (M >= 0) { return M; }
@@ -632,6 +639,7 @@ void AHabersham4DGameMode::PushMovable(float Dt)
 	if (M.At.Equals(Was, 0.001) && M.Yaw == WasYaw) { return; }
 	HeldOff.Z = M.At.Z - Now.Z;
 	DrawMovable(M);
+	if (FloorWounds.Num() > 0 && DropMovable(MovableHeld)) { return; }
 	NoiseLeft = FMath::Max(NoiseLeft, 0.3);      // they hear it
 	Scraped += FVector::Dist2D(Was, M.At) + FMath::Abs(M.Yaw - WasYaw) * 0.6;
 	if (Scraped > 34.0) { Scraped = 0.0; Arsenal->Say(TEXT("SW_HitHard"), 0.22f, FMath::FRandRange(0.45f, 0.55f)); }
@@ -659,7 +667,19 @@ void AHabersham4DGameMode::TickFurniture(float Dt, bool bGoes)
 				M.Shake = 1.0f;
 				bLanded = true;
 				Arsenal->Say(TEXT("SW_Splinter"), 0.8f, 0.6f);
-				if (M.Holds <= 0.0f) { BreakMovable(I, FVector::UpVector); continue; }
+				// Whoever is under it. In a wall down there, or on another piece, it does not stay whole.
+				for (AHabershamZombie* Z : AllZombies())
+				{
+					if (Z->IsDead() || FMath::Abs(Z->Feet().Z - M.At.Z) > 60.0 || OffMovable(M, Z->Feet()) > 10.0) { continue; }
+					FZombieBlow B;
+					B.How = FZombieBlow::Club;
+					B.Amount = 5000.0f;
+					B.From = M.At + FVector(0, 0, 300);
+					B.At = Z->GetActorLocation();
+					B.Dir = FVector::DownVector;
+					ZombieHurtBy(Z, B);
+				}
+				if (M.Holds <= 0.01f || TouchingAt(M, M.At, M.Yaw).Num() > 0) { BreakMovable(I, FVector::UpVector); continue; }
 			}
 		}
 		DrawMovable(M);
@@ -720,6 +740,7 @@ void AHabersham4DGameMode::HitMovable(int32 Id, const FVector& Dir, float Share)
 	if (I == MovableHeld) { HeldOff += Moved; }
 	else if (!Moved.IsNearlyZero()) { MoveThingsOff(M); }
 	DrawMovable(M);
+	if (FloorWounds.Num() > 0 && !Moved.IsNearlyZero() && DropMovable(I)) { return; }
 	FurnitureChanged();
 }
 
@@ -728,6 +749,7 @@ void AHabersham4DGameMode::BreakMovable(int32 Index, const FVector& Dir)
 	if (Index == MovableHeld) { LetGoMovable(); }
 	FMovable& M = Movables[Index];
 	if (M.bGone) { return; }
+	MoveThingsOff(M);
 	M.bGone = bFurnitureMoved = true;
 	M.bFalling = false;
 	ParkMovable(M);
@@ -767,6 +789,51 @@ void AHabersham4DGameMode::BlowAtMovable(int32 Index, int32 Kind, const FVector&
 	if (M.Holds < 0.01f) { BreakMovable(Index, Dir); } else { bFurnitureMoved = true; FurnitureChanged(); }
 }
 
+/** Looks under it. With nothing below it falls; on a corner or two it breaks up at the edge; on more it stays, over the hole. True when it is no longer there. */
+bool AHabersham4DGameMode::DropMovable(int32 Index)
+{
+	FMovable& M = Movables[Index];
+	if (M.bGone || M.bFalling) { return true; }
+	FCollisionQueryParams P(TEXT("FurnitureFall"), false, Walker);
+	P.AddIgnoredComponent(MovableBlock.Get());
+	P.AddIgnoredComponent(HeldBlock.Get());
+	const FQuat Q = FRotator(0.0, M.Yaw, 0.0).Quaternion();
+	int32 Held = 0;
+	double Below = -1e9;
+	for (int32 K = 0; K < 5; ++K)
+	{
+		const FVector C = M.At + Q.RotateVector(K == 4 ? FVector::ZeroVector : FVector((K & 1 ? 0.8 : -0.8) * M.Half.X, (K & 2 ? 0.8 : -0.8) * M.Half.Y, 0.0));
+		FHitResult H;
+		if (!GetWorld()->LineTraceSingleByObjectType(H, C + FVector(0, 0, 20), C - FVector(0, 0, 2500), Standing, P)) { continue; }
+		if (H.ImpactPoint.Z > M.At.Z - 12.0) { ++Held; } else { Below = FMath::Max(Below, H.ImpactPoint.Z); }
+	}
+	if (Held > 2) { return false; }
+	if (Held > 0 || Below < -1e8) { BreakMovable(Index, FVector::DownVector); return true; }
+	if (Index == MovableHeld) { LetGoMovable(); }
+	MoveThingsOff(M);
+	M.bFalling = bFurnitureMoved = true;
+	M.Falls = 0.0;
+	M.FallTo = Below;
+	FurnitureChanged();
+	return true;
+}
+
+/** For a zombie that wants in at a window: the Id of what stands close behind or before the sill, or -1. */
+int32 AHabersham4DGameMode::MovableInWindow(const FZombiePaths::FHatch& H) const
+{
+	static_assert(FirstMovable > AHabershamZombie::FirstBoards && FirstMovable < AHabershamZombie::FirstPane);
+	if (!H.IsWay()) { return -1; }
+	for (const FVector& End : H.Ends)
+	{
+		const double Far = FVector::Dist2D(End, H.Mid);
+		const FVector Out = (End - H.Mid).GetSafeNormal2D();
+		const FVector Mid(H.Mid.X + Out.X * Far * 0.5, H.Mid.Y + Out.Y * Far * 0.5, End.Z);
+		const int32 M = MovableOver(Mid, FMath::RadiansToDegrees(FMath::Atan2(Out.Y, Out.X)), FVector2D(Far * 0.5 + 16.0, 18.0), 100.0);
+		if (M >= 0) { return Movables[M].Id; }
+	}
+	return -1;
+}
+
 /** A hole was knocked: what a charge reaches is gone, and what stands over nothing falls. */
 void AHabersham4DGameMode::FurnitureNear(const FHabershamHole& Hole, const FBox& Box)
 {
@@ -782,28 +849,14 @@ void AHabersham4DGameMode::FurnitureNear(const FHabershamHole& Hole, const FBox&
 			M.bGone = bAny = true;
 			continue;
 		}
+		// The floor went from under an appliance that nobody had moved yet.
+		if (!M.bLoose && !Hole.bSkin && Hole.Normal.Z > 0.7 && FMath::Abs(M.At.Z - Hole.At.Z) < 60.0 && OffMovable(M, Hole.At) < Hole.Radius) { Loosen(I); }
 		if (!M.bLoose) { continue; }
 		const FQuat Q = FRotator(0.0, M.Yaw, 0.0).Quaternion();
 		const FVector L = Q.UnrotateVector(Hole.At - M.At);
 		const FVector Near = M.At + Q.RotateVector(FVector(FMath::Clamp(L.X, -M.Half.X, M.Half.X), FMath::Clamp(L.Y, -M.Half.Y, M.Half.Y), FMath::Clamp(L.Z, 0.0, M.High)));
 		if (Hole.Radius > 100.0 && FVector::Dist(Near, Hole.At) < Hole.Radius * 0.8) { BreakMovable(I, Hole.Normal); continue; }
-		if (!Box.ExpandBy(FVector(M.Half.Size(), M.Half.Size(), 40.0)).IsInside(M.At)) { continue; }
-		FCollisionQueryParams P(TEXT("FurnitureFall"), false, Walker);
-		P.AddIgnoredComponent(MovableBlock.Get());
-		P.AddIgnoredComponent(HeldBlock.Get());
-		int32 Held = 0;
-		double Below = -1e9;
-		for (int32 K = 0; K < 5; ++K)
-		{
-			const FVector C = M.At + Q.RotateVector(K == 4 ? FVector::ZeroVector : FVector((K & 1 ? 0.8 : -0.8) * M.Half.X, (K & 2 ? 0.8 : -0.8) * M.Half.Y, 0.0));
-			FHitResult H;
-			if (!GetWorld()->LineTraceSingleByObjectType(H, C + FVector(0, 0, 20), C - FVector(0, 0, 2500), Standing, P)) { continue; }
-			if (H.ImpactPoint.Z > M.At.Z - 12.0) { ++Held; } else { Below = FMath::Max(Below, H.ImpactPoint.Z); }
-		}
-		if (Held > 2 || Below < -1e8) { continue; }
-		if (I == MovableHeld) { LetGoMovable(); }
-		M.bFalling = bFurnitureMoved = bAny = true;
-		M.FallTo = Below;
+		if (Box.ExpandBy(FVector(M.Half.Size(), M.Half.Size(), 40.0)).IsInside(M.At)) { DropMovable(I); }
 	}
 	if (bAny) { FurnitureChanged(); }
 }
@@ -1156,11 +1209,102 @@ void AHabersham4DGameMode::TestFurniture()
 	}
 	case 16:
 		AimAt(Movables[It].At + FVector(0, 0, 45));
-		if (Movables[It].bGone || Waited >= 5) { Check(Movables[It].bGone, FString::Printf(TEXT("the axe breaks up a nightstand in %d blows"), Waited)); TestStep = 17; return; }
+		if (Movables[It].bGone || Waited >= 5) { Check(Movables[It].bGone, FString::Printf(TEXT("the axe breaks up a nightstand in %d blows"), Waited)); TestStep = 30; return; }
 		TestTap(EKeys::LeftMouseButton);
 		++Waited;
 		TestWait = 80;
 		break;
+	case 30:    // the floor under one of them
+	{
+		MendBuildings();
+		It = Nearest(TEXT("nightstand"), Feet());
+		const FMovable& M = Movables[It];
+		Was = M.At;
+		Stand(M.At + FVector(AxisOf(M.Yaw + 90.0), 0.0) * (M.Half.Y + 110.0) + FVector(0, 0, 2), Mid(It));
+		for (int32 K = 0; K < 5; ++K) { HitFloor(Was - FVector(0, 0, 1), 1); }
+		Check(M.bFalling || M.bGone, TEXT("a hole under a nightstand: it does not stay in the air"));
+		TestWait = 150;
+		TestStep = 31;
+		break;
+	}
+	case 31:
+	{
+		const FMovable& M = Movables[It];
+		FVector F = M.At;
+		Check(!M.bFalling && (M.bGone || (Was.Z - M.At.Z > 200.0 && FloorFor(M, F, M.Yaw) && TouchingAt(M, M.At, M.Yaw).Num() == 0)), M.bGone ? TEXT("it went to pieces") : *FString::Printf(TEXT("it lies %.0f cm lower, on a floor and clear of the walls"), Was.Z - M.At.Z));
+		// Another one pushed to where it was.
+		const int32 Next = Nearest(TEXT("coffee_table"), Was);
+		int32 Went = 0;
+		for (int32 K = 0; K < 16 && Went == 0; ++K)
+		{
+			const FVector D = FRotator(0.0, K * 22.5, 0.0).Vector();
+			FMovable Test = Movables[Next];
+			Test.At = FVector(Was.X, Was.Y, Was.Z) + D * 130.0;
+			Test.Yaw = K * 22.5 + 90.0;
+			if (TouchingAt(Test, Test.At, Test.Yaw).Num() > 0 || !FloorFor(Test, Test.At, Test.Yaw)) { continue; }
+			Put(Next, Test.At, Test.Yaw);
+			for (int32 N = 0; N < 40 && Went == 0; ++N)
+			{
+				if (SlideMovable(Movables[Next], -D * 5.0, false).IsNearlyZero()) { break; }
+				if (DropMovable(Next)) { Went = 1; }
+			}
+			Went = Went ? Went : 2;
+		}
+		Check(Went > 0, Went == 1 ? TEXT("a coffee table pushed over the hole goes down or breaks at its edge") : TEXT("a coffee table pushed at the hole lies over it on both sides"));
+		TestWait = 150;
+		TestStep = 32;
+		break;
+	}
+	case 32:    // behind a window, and before the leaf of a patio door
+	{
+		for (const FMovable& M : Movables) { if (M.bFalling) { Check(false, TEXT("something is still falling")); break; } }
+		MendBuildings();
+		int32 W = -1;
+		for (int32 I = 0; I < ZombiePaths.AllHatches().Num() && W < 0; ++I)
+		{
+			const FVector P = ZombiePaths.AllHatches()[I].Mid;
+			if (FVector::Dist2D(P, Feet()) > 2500.0) { continue; }
+			ZombiePaths.TryHatches(P);
+			if (ZombiePaths.AllHatches()[I].IsWay()) { W = I; }
+		}
+		Check(W >= 0, TEXT("a window that can be climbed through"));
+		if (W >= 0)
+		{
+			const FZombiePaths::FHatch H = ZombiePaths.AllHatches()[W];
+			const int32 Chair = Nearest(TEXT("armchair"), H.Mid);
+			SmashWindow(H.Id, H.Ends[0]);
+			for (int32 I = 0; I < Movables.Num(); ++I) { if (Movables[I].bLoose && I != Chair && FVector::Dist2D(Movables[I].At, H.Mid) < 260.0) { BreakMovable(I, FVector::UpVector); } }
+			Check(InWindow(H.Id, H.Ends[0]) == -1, TEXT("broken and with nothing before it: the way in is free"));
+			const FVector Dir = (H.Ends[1] - H.Ends[0]).GetSafeNormal2D();
+			Put(Chair, H.Ends[1], FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)));
+			Check(InWindow(H.Id, H.Ends[0]) == Movables[Chair].Id, TEXT("an armchair behind it: they go at that before they climb in"));
+			int32 Blows = 0;
+			while (Blows < 60 && InWindow(H.Id, H.Ends[0]) >= 0) { HitMovable(Movables[Chair].Id, Dir, BoardBlow(1)); ++Blows; }
+			Check(Blows > 0 && Blows < 60, FString::Printf(TEXT("%d blows until there is room to come down"), Blows));
+		}
+		int32 Leaf = -1;
+		for (int32 I = 0; I < Doors.Num(); ++I) { if (Doors[I].Frame >= 0 && Reg->IsVisibleRecord(Doors[I].Record) && (Leaf < 0 || FVector::DistSquared(HabershamCoords::ToUE(Doors[I].ClosedAt), Feet()) < FVector::DistSquared(HabershamCoords::ToUE(Doors[Leaf].ClosedAt), Feet()))) { Leaf = I; } }
+		Check(Leaf >= 0, TEXT("a patio door"));
+		if (Leaf >= 0)
+		{
+			FDoor& D = Doors[Leaf];
+			D.Open = D.Target = 1.0;
+			PoseDoor(D);
+			const FVector Opened = HabershamCoords::ToUE(Reg->CenterOf(D.Record)) - FVector(0, 0, Reg->SizeOf(D.Record).Y * 50.0);
+			D.Open = D.Target = 0.0;
+			PoseDoor(D);
+			Reg->Flush();
+			bDoorCollisionDirty = true;
+			Check(LeafMeets(Leaf) < 0, TEXT("nothing before it: it opens"));
+			const int32 Stand2 = Nearest(TEXT("nightstand"), Opened);
+			Put(Stand2, Opened, 0.0);
+			UseDoor(Leaf);
+			Check(LeafMeets(Leaf) == Stand2 && D.Target == 0.0, TEXT("a nightstand where its leaf swings: it stays shut"));
+		}
+		TestWait = 10;
+		TestStep = 17;
+		break;
+	}
 	case 17:    // braced: with you against it, it does not give way, only wears out
 	{
 		MendBuildings();

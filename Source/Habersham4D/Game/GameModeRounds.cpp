@@ -404,6 +404,7 @@ void AHabersham4DGameMode::TickRounds(float Dt, bool bGoes)
 		Z->Apart = Off.GetClampedToMaxSize(1.0);
 		bLost |= Z->Lost > LostFor;
 	}
+	GiveSides(Alive);
 	if (Game.Phase != ERound::Fight) { return; }
 	SpawnWait -= Dt;
 	if (SpawnWait <= 0.0 && (bLost || (Game.ToCome > 0 && Alive.Num() < MaxAlive)))
