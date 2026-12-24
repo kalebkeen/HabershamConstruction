@@ -6,11 +6,13 @@
 #include "View/ElementsActor.h"
 #include "Habersham4D.h"
 #include "Data/HabershamCoords.h"
+#include "View/GlbMeshes.h"
 #include "View/UnitMeshes.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -23,6 +25,8 @@ namespace
 		TEXT("wire_mesh"), TEXT("building_pad"), TEXT("sub_base"), TEXT("vapor_barrier"), TEXT("patio_slab"), TEXT("condenser_pad"), TEXT("stairs"), TEXT("balcony"), TEXT("roofing"), TEXT("roof_decking"), TEXT("roof_underlayment"),
 		TEXT("roof_trusses"), TEXT("draftstops"), TEXT("fascia"), TEXT("gutters"), TEXT("plumbing_rough"), TEXT("hvac_rough"), TEXT("electrical_rough"), TEXT("sprinkler_piping"), TEXT("fire_alarm_rough"), TEXT("struct_slab"),
 		TEXT("struct_footing"), TEXT("struct_roof"), TEXT("struct_roof_deck"), TEXT("deliveries"), TEXT("landscape"), TEXT("mulch") };
+	/** Of those, cut where a hole goes through a floor. */
+	const TSet<FString> Pipes = { TEXT("plumbing_rough"), TEXT("hvac_rough"), TEXT("electrical_rough"), TEXT("sprinkler_piping"), TEXT("fire_alarm_rough") };
 	const TSet<FString> Glassy = { TEXT("windows"), TEXT("blinds"), TEXT("mirrors"), TEXT("shower_doors"), TEXT("patio_doors") };
 	const FLinearColor Lumber(0.52f, 0.36f, 0.19f);
 	constexpr double FloorHalf = AHabershamElements::FloorDeep * 0.5;
@@ -359,6 +363,68 @@ bool AHabershamElements::CutTruss(int32 I, FBroken& B)
 	return true;
 }
 
+/** The file a model was read from (AssetMesh). */
+FString AHabershamElements::ModelPath(const FString& Key) const
+{
+	FString Base = Key, Rest;
+	if (!V2Keys.Contains(Key)) { return FPaths::Combine(FixtureDir, Key + TEXT(".glb")); }
+	Key.Split(TEXT("__"), &Base, &Rest);
+	return FPaths::Combine(FixtureDir, Base + TEXT("_v2") + (Rest.IsEmpty() ? FString() : TEXT("__") + Rest) + TEXT(".glb"));
+}
+
+/** Pipes, wires or ducts, one model for a whole floor of an apartment: drawn again without what is in the holes. False when none of it is. */
+bool AHabershamElements::CutPipes(int32 I, FBroken& B, const FString& Fixture)
+{
+	auto Edge = [&](const FVector& P) { double E = 1e9; for (const FHabershamHole& H : B.Holes) { E = FMath::Min(E, H.Edge(P, 0.97)); } return E; };
+	bool bCut = false;
+	TArray<FVector3f> Shape;
+	UStaticMesh* Mesh = HabershamGlb::Cut(ModelPath(Fixture), this, Xforms[I], Edge, Shape, bCut);
+	if (!bCut) { return false; }
+	B.Shape = MoveTemp(Shape);
+	if (!Mesh)      // nothing left of it
+	{
+		Release(B.Parts);
+		B.Parts.Reset();
+		return true;
+	}
+	UMaterialInterface* Material = Batches[BatchOf[I]]->GetMaterial(0);
+	if (B.PipePool < 0 && FreePipePools.Num() > 0) { B.PipePool = FreePipePools.Pop(EAllowShrinking::No); }
+	if (B.PipePool < 0) { B.PipePool = PoolFor(Mesh, Material, false); }
+	else { BreakPools[B.PipePool]->SetStaticMesh(Mesh); BreakPools[B.PipePool]->SetMaterial(0, Material); }
+	if (B.Parts.Num() == 0) { AddPart(B, B.PipePool, Xforms[I], ColorNow[I], YawOf(I)); }
+	PoolDirty[B.PipePool] = 1;
+	return true;
+}
+
+int32 AHabershamElements::PipesIn(const FVector& At, double R) const
+{
+	int32 Count = 0;
+	const FVector D = HabershamCoords::FromUE(At);
+	for (int32 I = 0; I < Records.Num(); ++I)
+	{
+		if (Boxes[I].ComputeSquaredDistanceToPoint(D) > FMath::Square(R / 100.0)) { continue; }
+		FString Cat, Fixture;
+		if (!Records[I]->TryGetStringField(TEXT("category"), Cat) || !Pipes.Contains(Cat)) { continue; }
+		const FBroken* B = Broken.Find(I);
+		if (!VisibleNow[I] && !(B && B->bSheet)) { continue; }
+		Records[I]->TryGetStringField(TEXT("fixture"), Fixture);
+		TArray<FVector3f> Shape;
+		if (B && B->bSheet) { Shape = B->Shape; } else { HabershamGlb::Corners(ModelPath(Fixture), Xforms[I], Shape); }
+		for (int32 T = 0; T + 2 < Shape.Num(); T += 3)
+		{
+			bool bIn = false;
+			for (int32 K = 0; K < 3 && !bIn; ++K)
+			{
+				const FVector P(Shape[T + K]), Q(Shape[T + (K + 1) % 3]);
+				const int32 N = FMath::Clamp(FMath::CeilToInt32(FVector::Dist(P, Q) / 4.0), 1, 500);
+				for (int32 S = 0; S <= N && !bIn; ++S) { const FVector X = FMath::Lerp(P, Q, (double)S / N); bIn = FVector::Dist2D(X, At) < R && FMath::Abs(X.Z - At.Z) < FloorHalf; }
+			}
+			Count += bIn ? 1 : 0;
+		}
+	}
+	return Count;
+}
+
 bool AHabershamElements::UpperFloor(const FVector& P, double& OutTop)
 {
 	if (FloorPlates.Num() == 0)
@@ -431,6 +497,22 @@ FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 		if (!VisibleNow[I] && !(Had && Had->bSheet)) { continue; }
 		FString Cat, Fixture, Shape;
 		Records[I]->TryGetStringField(TEXT("category"), Cat);
+		if (Hole.Under > 0.0 && Pipes.Contains(Cat) && !Existing[I])
+		{
+			Records[I]->TryGetStringField(TEXT("fixture"), Fixture);
+			if (Fixture.IsEmpty() || BatchOf[I] < 0) { continue; }
+			FBroken& B = Had ? *Had : Broken.Add(I);
+			B.Holes.Add(Hole);
+			if (!CutPipes(I, B, Fixture))
+			{
+				if (Had) { B.Holes.Pop(); } else { Broken.Remove(I); }
+				continue;
+			}
+			B.bSheet = true;
+			if (!Had) { Lose(I, true); }
+			++Out.Studs;
+			continue;
+		}
 		if (Lasting.Contains(Cat) || Existing[I] || BuildingNames[BuildingId[I]] == TEXT("SITE")) { continue; }
 		if (!bFloors && (FloorSheets.Contains(Cat) || Ceiling[I])) { continue; }
 		Records[I]->TryGetStringField(TEXT("fixture"), Fixture);
@@ -575,6 +657,7 @@ void AHabershamElements::MendBreaks()
 	if (!IsBroken()) { return; }
 	for (const auto& B : Broken)
 	{
+		if (B.Value.PipePool >= 0) { FreePipePools.Add(B.Value.PipePool); BreakPools[B.Value.PipePool]->SetStaticMesh(nullptr); }
 		if (B.Value.Gone.Num() == 0) { continue; }
 		const TArray<FTransform>& X = TileXforms[B.Key];
 		if (VisibleNow[B.Key]) { for (int32 K = 0; K < X.Num(); ++K) { if (B.Value.Gone[K]) { Batches[BatchOf[B.Key]]->UpdateInstanceTransform(SlotOf[B.Key] + K, X[K], true, false, true); } } }

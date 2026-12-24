@@ -17,6 +17,13 @@ namespace HabershamGlb
 	 *  becomes LOD 1, drawn once the model is smaller on screen than FarScreenSize. */
 	UStaticMesh* Load(const FString& Path, UObject* Outer);
 
+	/** The same model with holes cut through it, for one record placed at X (pipes and ducts over a hole in a floor).
+	 *  Edge: how far a point (world, cm) is outside the holes, below 0 inside. OutCorners: what is left, three world points a
+	 *  triangle. bOutCut: whether anything went; without that, or with nothing left, it returns null. */
+	UStaticMesh* Cut(const FString& Path, UObject* Outer, const FTransform& X, TFunctionRef<double(const FVector&)> Edge, TArray<FVector3f>& OutCorners, bool& bOutCut);
+	/** The whole model of a record placed at X, three world points a triangle. */
+	void Corners(const FString& Path, const FTransform& X, TArray<FVector3f>& Out);
+
 	/** Screen size (share of the view) below which the far version is drawn: about 15 m for a shrub, 80 m for a tree. */
 	constexpr float FarScreenSize = 0.02f;
 }

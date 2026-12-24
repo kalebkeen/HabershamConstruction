@@ -218,3 +218,120 @@ UStaticMesh* HabershamGlb::Load(const FString& Path, UObject* Outer)
 	}
 	return SM;
 }
+
+// ---------------------------------------------------------------- cut through
+
+namespace
+{
+	struct FCorner { FVector3f At, Normal; FVector4f Color; FVector2f Rough; };
+	struct FTri { FCorner C[3]; };
+
+	/** A model's triangles, read once. */
+	const TArray<FTri>& TrisOf(const FString& Path)
+	{
+		static TMap<FString, TArray<FTri>> Known;
+		if (const TArray<FTri>* Had = Known.Find(Path)) { return *Had; }
+		TArray<FTri>& Out = Known.Add(Path);
+		FMeshDescription MD;
+		if (Fill(Path, MD) == 0) { return Out; }
+		FStaticMeshAttributes Attr(MD);
+		const auto Pos = Attr.GetVertexPositions();
+		const auto Normals = Attr.GetVertexInstanceNormals();
+		const auto Colors = Attr.GetVertexInstanceColors();
+		const auto UVs = Attr.GetVertexInstanceUVs();
+		for (const FTriangleID T : MD.Triangles().GetElementIDs())
+		{
+			const auto V = MD.GetTriangleVertexInstances(T);
+			FTri& N = Out.AddDefaulted_GetRef();
+			for (int32 K = 0; K < 3; ++K) { N.C[K] = { Pos[MD.GetVertexInstanceVertex(V[K])], Normals[V[K]], Colors[V[K]], UVs.Get(V[K], 0) }; }
+		}
+		return Out;
+	}
+
+	FCorner Between(const FCorner& A, const FCorner& B)
+	{
+		return { (A.At + B.At) * 0.5f, (A.Normal + B.Normal).GetSafeNormal(), (A.Color + B.Color) * 0.5f, (A.Rough + B.Rough) * 0.5f };
+	}
+}
+
+void HabershamGlb::Corners(const FString& Path, const FTransform& X, TArray<FVector3f>& Out)
+{
+	for (const FTri& T : TrisOf(Path)) { for (const FCorner& C : T.C) { Out.Add(FVector3f(X.TransformPosition(FVector(C.At)))); } }
+}
+
+UStaticMesh* HabershamGlb::Cut(const FString& Path, UObject* Outer, const FTransform& X, TFunctionRef<double(const FVector&)> Edge, TArray<FVector3f>& OutCorners, bool& bOutCut)
+{
+	constexpr double Fine = 7.0;          // cm: how small the pieces along the cut are
+	constexpr double Ragged = 25.0;       // the edge of a hole wanders this much
+	constexpr double Inside = 45.0;       // one looks into the cut end this far: the inner side is drawn there
+	bOutCut = false;
+	OutCorners.Reset();
+	TArray<FTri> Todo = TrisOf(Path), Left;
+	while (Todo.Num() > 0)
+	{
+		const FTri T = Todo.Pop(EAllowShrinking::No);
+		FVector W[3];
+		for (int32 K = 0; K < 3; ++K) { W[K] = X.TransformPosition(FVector(T.C[K].At)); }
+		const FVector Mid = (W[0] + W[1] + W[2]) / 3.0;
+		const double Wide = FMath::Sqrt(FMath::Max3(FVector::DistSquared(W[0], Mid), FVector::DistSquared(W[1], Mid), FVector::DistSquared(W[2], Mid)));
+		const double Off = Edge(Mid);
+		int32 Long = 0;
+		for (int32 K = 1; K < 3; ++K) { if (FVector::DistSquared(W[K], W[(K + 1) % 3]) > FVector::DistSquared(W[Long], W[(Long + 1) % 3])) { Long = K; } }
+		const bool bSmall = FVector::Dist(W[Long], W[(Long + 1) % 3]) < Fine;
+		if (!bSmall && FMath::Abs(Off) < Wide * 1.7 + Ragged)      // may be partly in it
+		{
+			const FCorner& A = T.C[Long];
+			const FCorner& B = T.C[(Long + 1) % 3];
+			const FCorner& C = T.C[(Long + 2) % 3];
+			const FCorner M = Between(A, B);
+			Todo.Add({ { A, M, C } });
+			Todo.Add({ { M, B, C } });
+			continue;
+		}
+		if (Off < 0.0) { bOutCut = true; continue; }
+		Left.Add(T);
+		for (const FVector& P : W) { OutCorners.Add(FVector3f(P)); }
+		if (Off > Inside) { continue; }
+		FTri Back = { { T.C[0], T.C[2], T.C[1] } };
+		for (FCorner& C : Back.C) { C.Normal = -C.Normal; C.Color = FVector4f(C.Color.X * 0.5f, C.Color.Y * 0.5f, C.Color.Z * 0.5f, C.Color.W); }
+		Left.Add(Back);
+	}
+	if (!bOutCut || Left.Num() == 0) { return nullptr; }
+	FMeshDescription MD;
+	FStaticMeshAttributes Attr(MD);
+	Attr.Register();
+	auto Pos = Attr.GetVertexPositions();
+	auto Normals = Attr.GetVertexInstanceNormals();
+	auto Tangents = Attr.GetVertexInstanceTangents();
+	auto Signs = Attr.GetVertexInstanceBinormalSigns();
+	auto Colors = Attr.GetVertexInstanceColors();
+	auto UVs = Attr.GetVertexInstanceUVs();
+	UVs.SetNumChannels(1);
+	const FPolygonGroupID PG = MD.CreatePolygonGroup();
+	Attr.GetPolygonGroupMaterialSlotNames()[PG] = FName(TEXT("Mat"));
+	for (const FTri& T : Left)
+	{
+		TArray<FVertexInstanceID, TFixedAllocator<3>> Tri;
+		for (const FCorner& C : T.C)
+		{
+			const FVertexID V = MD.CreateVertex();
+			Pos[V] = C.At;
+			const FVertexInstanceID VI = MD.CreateVertexInstance(V);
+			Normals[VI] = C.Normal;
+			Tangents[VI] = FMath::Abs(C.Normal.Z) < 0.9f ? FVector3f::CrossProduct(FVector3f::UpVector, C.Normal).GetSafeNormal() : FVector3f::ForwardVector;
+			Signs[VI] = 1.f;
+			Colors[VI] = C.Color;
+			UVs.Set(VI, 0, C.Rough);
+			Tri.Add(VI);
+		}
+		MD.CreateTriangle(PG, Tri);
+	}
+	UStaticMesh* SM = NewObject<UStaticMesh>(Outer);
+	SM->GetStaticMaterials().Add(FStaticMaterial(nullptr, FName(TEXT("Mat"))));
+	SM->GetStaticMaterials().Last().UVChannelData = FMeshUVChannelInfo(1.f);
+	UStaticMesh::FBuildMeshDescriptionsParams Params;
+	Params.bBuildSimpleCollision = false;
+	Params.bFastBuild = true;
+	SM->BuildFromMeshDescriptions({ &MD }, Params);
+	return SM;
+}

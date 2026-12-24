@@ -177,6 +177,8 @@ public:
 	TArray<FString> StillAt(const FVector& A, const FVector& B) const;
 	/** Gone until MendBreaks. bKeepHit: only its picture. */
 	void Lose(int32 I, bool bKeepHit = false);
+	/** How many triangles of pipes, wires and ducts are drawn inside an upper floor within R cm of At (its middle). */
+	int32 PipesIn(const FVector& At, double R) const;
 	/** From the top of an upper floor to the underside of the ceiling below it (cm). */
 	static constexpr double FloorDeep = 52.0;
 
@@ -188,6 +190,8 @@ private:
 		TArray<uint8> Gone;                     // tiles
 		bool bSheet = false;                    // drawn from its parts
 		bool bOwnHits = false;
+		int32 PipePool = -1;                    // a pipe model with holes in it has a pool to itself
+		TArray<FVector3f> Shape;                // and this is what is left of it: three points a triangle
 	};
 	TMap<int32, FBroken> Broken;
 	TArray<int32> BreakLost;
@@ -204,6 +208,9 @@ private:
 	bool CutSheet(int32 I, FBroken& B, bool bDraw, bool bHits, double Bigger);
 	int32 CutTiles(int32 I, FBroken& B, const FString& Cat);
 	bool CutTruss(int32 I, FBroken& B);
+	bool CutPipes(int32 I, FBroken& B, const FString& Fixture);
+	FString ModelPath(const FString& Key) const;
+	TArray<int32> FreePipePools;
 	TArray<int32> FloorPlates;                  // the subfloor sheets of every upper floor
 	void Unhit(int32 I);
 

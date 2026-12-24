@@ -184,6 +184,7 @@ void AHabersham4DGameMode::TestFloors()
 	static FVector Spot, Stand, Far;
 	static int32 Waited = 0, Blows = 0, Boxes = 0, Seen = 0, Had = 0;
 	static double Top = 0.0, Lowest = 0.0;
+	static int32 Pipes = 0, PipesFar = 0;
 	static bool bFell = false, bLay = false;
 	static TArray<FString> Whole;
 	const FVector Up(0, 0, 1);
@@ -259,6 +260,9 @@ void AHabersham4DGameMode::TestFloors()
 		Whole = Sheets(Spot);
 		Check(Whole.Contains(TEXT("gypcrete")) && Whole.Contains(TEXT("floor_framing")) && Whole.Contains(TEXT("drywall")), FString::Printf(TEXT("it is made of: %s"), *FString::Join(Whole, TEXT(", "))));
 		Check(Falls(Spot) < 0.1, TEXT("and carries you"));
+		Pipes = Reg->PipesIn(Spot - Up * AHabershamElements::FloorDeep * 0.5, 20.0);
+		PipesFar = Reg->PipesIn(Spot - Up * AHabershamElements::FloorDeep * 0.5, 400.0);
+		Check(Pipes > 0, FString::Printf(TEXT("pipes, wires or ducts run through it (%d triangles, %d within 4 m)"), Pipes, PipesFar));
 		Lowest = Ways(Far, Spot - Up * 355.0);
 		UE_LOG(LogHabersham, Display, TEXT("    %.1f m of walking from there to the room below"), Lowest);
 		Walker->SetFeetPosition(HabershamCoords::FromUE(Stand));
@@ -286,6 +290,8 @@ void AHabersham4DGameMode::TestFloors()
 		Check(Blows >= 3 && Blows <= 6 && Deep > 2.5, FString::Printf(TEXT("%d blows with the axe and you fit through (%.2f m down)"), Blows, Deep));
 		const TArray<FString> Left = Sheets(Spot);
 		Check(Left.Num() == 0 || !Left.ContainsByPredicate([&](const FString& L) { return L != TEXT("plumbing_rough") && L != TEXT("hvac_rough") && L != TEXT("electrical_rough") && L != TEXT("sprinkler_piping") && L != TEXT("fire_alarm_rough") && L != TEXT("exterior_trim"); }), FString::Printf(TEXT("open through every layer (left: %s)"), *FString::Join(Left, TEXT(", "))));
+		const FVector Mid = Spot - Up * AHabershamElements::FloorDeep * 0.5;
+		Check(Reg->PipesIn(Mid, 20.0) == 0 && Reg->PipesIn(Mid, 400.0) > 0, FString::Printf(TEXT("no pipe, wire or duct crosses the hole (%d triangles), round it they are still there"), Reg->PipesIn(Mid, 20.0)));
 		TestStep = 3;
 		break;
 	}
@@ -362,6 +368,7 @@ void AHabersham4DGameMode::TestFloors()
 		Check(FMath::Abs(Feet().Z - Top) < 12.0, FString::Printf(TEXT("mended while you are in the hole: you stand on the floor (%.0f cm off)"), Feet().Z - Top));
 		Check(!Reg->IsBroken() && Reg->NumLost == 0 && Reg->NumCollisionBoxes() == Boxes && Count() == Seen, FString::Printf(TEXT("%d of %d things to bump into, %d of %d there"), Reg->NumCollisionBoxes(), Boxes, Count(), Seen));
 		Check(Falls(Spot) < 0.1 && Sheets(Spot).Num() == Whole.Num() && FloorWounds.Num() == 0, FString::Printf(TEXT("the floor is whole again: %s"), *FString::Join(Sheets(Spot), TEXT(", "))));
+		Check(Reg->PipesIn(Spot - Up * AHabershamElements::FloorDeep * 0.5, 20.0) == Pipes && Reg->PipesIn(Spot - Up * AHabershamElements::FloorDeep * 0.5, 400.0) == PipesFar, TEXT("and so are the pipes"));
 		const double Way = Ways(Far, Spot - Up * 355.0);
 		Check(Way < 0.0 || Way > 8.0, TEXT("and no way leads down through it"));
 		// The shotgun.
@@ -410,6 +417,7 @@ void AHabersham4DGameMode::TestFloors()
 		Explode(Spot, Up);
 		Check(Falls(Spot) > 2.5 && Falls(Spot + (Stand - Spot).GetSafeNormal2D() * 45.0) > 2.0, FString::Printf(TEXT("a charge opens a wide hole at once: %.2f m down (%.1f ms)"), Falls(Spot), BreachMs));
 		Check(FVector::Dist2D(Feet(), Spot) < 420.0 && PlayerHealth < 100.0f, TEXT("and hurts you that close"));
+		Check(Reg->PipesIn(Spot - Up * AHabershamElements::FloorDeep * 0.5, 75.0) == 0, TEXT("no pipe crosses that one either"));
 		if (Bowl >= 0)
 		{
 			const FVector P = HabershamCoords::ToUE(Reg->CenterOf(Bowl));
@@ -433,7 +441,7 @@ void AHabersham4DGameMode::TestFloors()
 		break;
 	}
 	case 10:
-		Check(!Reg->IsBroken() && Reg->NumLost == 0 && Count() == Seen && FloorWounds.Num() == 0 && Falls(Spot) < 0.1, FString::Printf(TEXT("zombie mode off: every floor is whole (%d of %d things)"), Count(), Seen));
+		Check(!Reg->IsBroken() && Reg->NumLost == 0 && Count() == Seen && FloorWounds.Num() == 0 && Falls(Spot) < 0.1 && Reg->PipesIn(Spot - Up * AHabershamElements::FloorDeep * 0.5, 400.0) == PipesFar, FString::Printf(TEXT("zombie mode off: every floor is whole (%d of %d things)"), Count(), Seen));
 		StartRounds();
 		TestWait = 60;
 		TestStep = 11;
