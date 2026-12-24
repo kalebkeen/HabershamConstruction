@@ -651,7 +651,7 @@ FString AHabersham4DGameMode::AmmoText() const
 /** From the middle of the view to where a shot may go, as a share of half its width; below 0 for no crosshair. */
 double AHabersham4DGameMode::CrossGap() const
 {
-	if (!Arsenal || !Arsenal->IsReady() || Arsenal->Aimed() > 0.5f || Walker->bHold || DeadFor >= 0.0) { return -1.0; }
+	if (!Arsenal || !Arsenal->IsReady() || Arsenal->Aimed() > 0.5f || Walker->bHold || DeadFor >= 0.0 || DrivingForZombies()) { return -1.0; }
 	return FMath::Tan(FMath::DegreesToRadians((double)Arsenal->SpreadNow())) / FMath::Tan(FMath::DegreesToRadians(FMath::Max(Walker->BodycamFov, 10.0) * 0.5));
 }
 

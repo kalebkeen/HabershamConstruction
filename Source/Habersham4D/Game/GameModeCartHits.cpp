@@ -35,7 +35,7 @@ namespace CartHits
 	constexpr double KeepOnKill = 0.78;     // share of its speed the cart keeps for each one it kills
 	constexpr double KeepOnNudge = 0.60;    // and for each it shoves
 	constexpr double Drag = 70.0;           // slowed by this (cm/s each second) for each one in the way of a slow cart; the gas gives 220
-	constexpr double Throw = 1.0;           // the body flies off at this share of the cart's speed ...
+	constexpr double Throw = 1.25;          // the body flies off at this share of the cart's speed ...
 	constexpr double ThrowMore = 60.0;      // ... plus this
 	constexpr double Aside = 0.35;          // how much one hit by a corner goes off to that side
 	constexpr float LimbShare = 0.25f;      // how often an arm or a leg comes off, at top speed

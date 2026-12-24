@@ -348,7 +348,8 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 	if (Here.bInside != bMoonOut) { bMoonOut = Here.bInside; bLightDirty = true; }      // no moonlight indoors
 	// White walls close by throw so much back that a room would look lit.
 	InsideK = FMath::FInterpTo(InsideK, Here.bInside ? 0.16f : 1.0f, Dt, 2.5f);
-	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK); }
+	// At the wheel that light is right behind the windshield, which would glow with it; there the headlight does the work.
+	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK * (DrivingForZombies() && Cart(Driving)->bDriverView ? 0.2f : 1.0f)); }
 	if (Bodycam) { Bodycam->RoomK = InsideK; }
 	const bool bGoes = (bOnFoot || DrivingForZombies()) && !bPlansOpen && !bNoteOpen && !Walker->bHold;
 	if (Zombie) { Zombie->CustomTimeDilation = bGoes ? 1.0f : 0.0f; }
