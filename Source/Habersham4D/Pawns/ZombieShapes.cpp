@@ -64,17 +64,12 @@ void FZombieShapes::Update(USkeletalMeshComponent* Mesh)
 {
 	const USkeletalMesh* Model = Mesh ? Mesh->GetSkeletalMeshAsset() : nullptr;
 	if (!Model) { return; }
-	if (Of.Get() != Model) { Of = Model; Belly = Crotch = -1.0f; }
 	const FRest& Rest = RestOf(Model);
 	if (!Rest.bUsable || !Mesh->WasRecentlyRendered()) { return; }
 	FZombieJoints J;
 	if (!Joints([Mesh](FName Bone, FVector& At) { At = Mesh->GetSocketTransform(Bone, RTS_Component).GetTranslation(); return true; }, J)) { return; }
-	auto Set = [Mesh](FName Shape, float To, float& Last)
-	{
-		if (Last >= 0.0f && FMath::Abs(To - Last) <= 0.01f) { return; }
-		Mesh->SetMorphTarget(Shape, To);
-		Last = To;
-	};
-	Set(BellyName, BellyFlat(J.Bend() - Rest.Bend), Belly);
-	Set(CrotchName, CrotchLift(J.Spread()), Crotch);
+	// Against what the mesh has now: putting on a model or starting its animation again clears them.
+	auto Set = [Mesh](FName Shape, float To) { if (FMath::Abs(To - Mesh->GetMorphTarget(Shape)) > 0.01f) { Mesh->SetMorphTarget(Shape, To); } };
+	Set(BellyName, BellyFlat(J.Bend() - Rest.Bend));
+	Set(CrotchName, CrotchLift(J.Spread()));
 }

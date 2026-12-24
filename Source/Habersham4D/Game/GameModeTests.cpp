@@ -21,6 +21,7 @@
 #include "Pawns/WalkPawn.h"
 #include "Game/HabershamPlayerController.h"
 #include "Pawns/CartPawn.h"
+#include "Engine/OverlapResult.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/Texture2D.h"
@@ -169,6 +170,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("header")) { TestHeader(); }
 	else if (TestName == TEXT("day")) { TestDay(); }
 	else if (TestName == TEXT("doors")) { TestDoors(); }
+	else if (TestName == TEXT("patio")) { TestPatioDoors(); }
 	else if (TestName == TEXT("walk")) { TestWalk(); }
 	else if (TestName == TEXT("lights")) { TestLights(); }
 	else if (TestName == TEXT("weather")) { TestWeather(); }
@@ -180,6 +182,9 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("bugstatus")) { TestBugStatus(); }
 	else if (TestName == TEXT("reload")) { TestReload(); }
 	else if (TestName == TEXT("carts")) { TestCarts(); }
+	else if (TestName == TEXT("cartroom")) { TestCartRoom(); }
+	else if (TestName == TEXT("carthits")) { TestCartHits(); }
+	else if (TestName == TEXT("cartshots")) { TestCartShots(); }
 	else if (TestName == TEXT("steps")) { TestSteps(); }
 	else if (TestName == TEXT("radios")) { TestRadios(); }
 	else if (TestName == TEXT("plans")) { TestPlans(); }
@@ -188,10 +193,13 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("zombies") || TestName == TEXT("zombiedoors")) { TestZombies(); }
 	else if (TestName == TEXT("weapons")) { TestWeapons(); }
 	else if (TestName == TEXT("shapes")) { TestShapes(); }
+	else if (TestName == TEXT("guns")) { TestGuns(); }
 	else if (TestName == TEXT("rounds")) { TestRounds(); }
 	else if (TestName == TEXT("crowd")) { TestCrowd(); }
 	else if (TestName == TEXT("breach")) { TestBreach(); }
 	else if (TestName == TEXT("boards")) { TestBoards(); }
+	else if (TestName == TEXT("floors")) { TestFloors(); }
+	else if (TestName == TEXT("windows")) { TestWindows(); }
 	else if (TestName == TEXT("voices")) { TestVoices(); }
 	else if (!TestName.IsEmpty())
 	{
@@ -838,7 +846,41 @@ void AHabersham4DGameMode::TickShotList()
 		bool bZ = false;
 		S->TryGetBoolField(TEXT("zombies"), bZ);
 		SetZombieMode(false);
-		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseBoards(S); }
+		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseFloors(S); PoseBoards(S); }
+		// "cart": one of the golf carts. "cart_view": "seat" or "chase" is the view while driving it; else "cart_eye" and
+		// "cart_look" are points [ahead, right, up] of it in cm. "cart_move": [ahead, right] moves it out of its stall first.
+		double CartNo = 0.0;
+		if (S->TryGetNumberField(TEXT("cart"), CartNo) && Cart((int32)CartNo))
+		{
+			AHabershamCartPawn* Ca = Cart((int32)CartNo);
+			auto Rel = [&S, Ca](const TCHAR* Key)
+			{
+				const FVector P = Vec3(S, Key);
+				return Ca->GetActorLocation() + FRotator(0.0, Ca->Yaw, 0.0).RotateVector(P);
+			};
+			if (S->TryGetArrayField(TEXT("cart_move"), A))
+			{
+				Ca->SetActorLocation(Ca->GetActorLocation() + FRotator(0.0, Ca->Yaw, 0.0).RotateVector(FVector((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), 0.0)));
+				Ca->Settle();
+			}
+			double Turn = 0.0, Rolled = 0.0;   // "cart_steer": front wheels, degrees to the right; "cart_roll": all wheels
+			S->TryGetNumberField(TEXT("cart_steer"), Turn);
+			S->TryGetNumberField(TEXT("cart_roll"), Rolled);
+			Ca->PoseWheels(Turn, Rolled);
+			const FString View = TestStr(S, TEXT("cart_view"));
+			if (!View.IsEmpty())
+			{
+				Ca->bDriverView = View == TEXT("seat");
+				EnterCart((int32)CartNo);
+			}
+			else
+			{
+				const FVector From = HabershamCoords::FromUE(Rel(TEXT("cart_eye")));
+				const FVector D = HabershamCoords::FromUE(Rel(TEXT("cart_look"))) - From;
+				Walker->StartFly(From, D.GetSafeNormal(), false);
+				Walker->TurnTo(FMath::RadiansToDegrees(FMath::Atan2(-D.X, -D.Z)), FMath::RadiansToDegrees(FMath::Atan2(D.Y, FMath::Sqrt(D.X * D.X + D.Z * D.Z))));
+			}
+		}
 		ToastText.Empty();
 		ShotPhase = 2;
 		break;
@@ -846,7 +888,7 @@ void AHabersham4DGameMode::TickShotList()
 	case 2:   // let Lumen and the sky settle and the shaders compile, then shoot
 		if (ShotAfter > 0.0 && ShotFramesWaited >= 90) { ShotAfter -= GetWorld()->GetDeltaSeconds(); break; }
 		if (++ShotFramesWaited < 90 || (GShaderCompilingManager && GShaderCompilingManager->IsCompiling() && ShotFramesWaited < 3000)) { break; }
-		if (bZombies && ShotAfter < 0.0 && ShotIndex != ShotDied) { ShotDied = ShotIndex; PoseDeaths(S); PoseBoom(S); if (ShotAfter > 0.0) { break; } }
+		if (bZombies && ShotAfter < 0.0 && ShotIndex != ShotDied) { ShotDied = ShotIndex; PoseDeaths(S); PoseBoom(S); PoseFall(S); if (ShotAfter > 0.0) { break; } }
 		if (bZombies) { UE_LOG(LogHabersham, Display, TEXT("shot %s: %s"), *Name, *ZombieLine()); }
 		IFileManager::Get().Delete(*Png, false, true, true);
 		FScreenshotRequest::RequestScreenshot(Png, true, false);
@@ -1282,12 +1324,91 @@ void AHabersham4DGameMode::TestReload()
 	EndTest(TestFailures == 0);
 }
 
+/** Where the cart fits: every stall and the way out of it, then the whole site, against the size of the drawn cart before it. */
+void AHabersham4DGameMode::TestCartRoom()
+{
+	if (TestStep++ == 0)
+	{
+		T = T1;
+		Refresh();
+		EnterWalk(0, false);
+		TestWait = 5;
+		return;
+	}
+	using FCart = AHabershamCartPawn;
+	const auto Hits = [this](const FVector& At, double Yaw, double L, double W, double H, FString* What) -> bool
+	{
+		const double Lift = FCart::MaxStep + 5.0;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(CartRoom), false);
+		TArray<FOverlapResult> O;
+		if (!GetWorld()->OverlapMultiByChannel(O, At + FVector(0, 0, Lift + (H - Lift) / 2.0), FRotator(0.0, Yaw, 0.0).Quaternion(), ECC_Pawn, FCollisionShape::MakeBox(FVector(L, W, H - Lift) / 2.0), Q)) { return false; }
+		bool bBlock = false;
+		for (const FOverlapResult& R : O) { if (R.bBlockingHit) { bBlock = true; if (What && R.GetComponent()) { *What = R.GetComponent()->GetName(); } } }
+		return bBlock;
+	};
+	int32 Worse = 0;
+	for (int32 K = 0; K < NumCarts(); ++K)
+	{
+		const FCart* C = Cart(K);
+		int32 Old = -1, New = -1;
+		FString What;
+		const FVector F = FRotator(0.0, C->Yaw, 0.0).Vector();
+		for (int32 D = 0; D <= 60; ++D)   // straight back 6 m, every 10 cm
+		{
+			FVector P = C->GetActorLocation() - F * (D * 10.0);
+			P.Z = FMath::Max(P.Z - 40.0, C->PavedZ(P));
+			if (Old < 0 && Hits(P + F * ((FCart::Length - FCart::DrawnLength) / 2.0), C->Yaw, FCart::DrawnLength, FCart::DrawnWidth, FCart::DrawnHeight, nullptr)) { Old = D * 10; }
+			if (New < 0 && Hits(P, C->Yaw, FCart::Length, FCart::Width, FCart::Height, &What)) { New = D * 10; }
+		}
+		Worse += New >= 0 && Old < 0 ? 1 : 0;
+		UE_LOG(LogHabersham, Display, TEXT("  stall %d: old size touches at %d cm, new size at %d cm %s (-1: never)"), K, Old, New, *What);
+	}
+	Check(Worse == 0, FString::Printf(TEXT("stalls the old size could leave and the new one cannot: %d"), Worse));
+	// The site, every 1.5 m, facing two ways: places the old height fits and the new one does not, at the new length and width.
+	const FBox Site = Reg->Bounds();
+	int32 Free = 0, Low = 0, Side = 0;
+	for (double X = Site.Min.X; X < Site.Max.X; X += 1.5)
+	{
+		for (double Z = Site.Min.Z; Z < Site.Max.Z; Z += 1.5)
+		{
+			if (!Ground->Inside(X, Z)) { continue; }
+			FVector P = HabershamCoords::ToUE(X, 0.0, Z);
+			P.Z = Cart(0)->PavedZ(HabershamCoords::ToUE(X, Ground->HeightAt(X, Z), Z));
+			for (const double Yaw : { 0.0, 90.0 })
+			{
+				// Only what hangs between the two roof heights matters here, so that thin layer is asked about first.
+				++Free;
+				FCollisionQueryParams Q(SCENE_QUERY_STAT(CartRoom), false);
+				if (!GetWorld()->OverlapBlockingTestByChannel(P + FVector(0, 0, (FCart::DrawnHeight + FCart::Height) / 2.0), FRotator(0.0, Yaw, 0.0).Quaternion(), ECC_Pawn,
+					FCollisionShape::MakeBox(FVector(FCart::Length, FCart::Width, FCart::Height - FCart::DrawnHeight) / 2.0), Q)) { continue; }
+				if (Hits(P, Yaw, FCart::DrawnLength, FCart::DrawnWidth, FCart::DrawnHeight, nullptr)) { continue; }
+				FString What;
+				if (!Hits(P, Yaw, FCart::Length, FCart::Width, FCart::Height, &What)) { continue; }
+				if (Hits(P, Yaw, FCart::Length, FCart::Width, FCart::DrawnHeight, nullptr)) { ++Side; continue; }
+				if (++Low <= 60) { UE_LOG(LogHabersham, Display, TEXT("  too low for the new roof: %.1f, %.1f facing %.0f, %s, %s"), X, Z, Yaw, *What, *Reg->GetName()); }
+			}
+		}
+	}
+	UE_LOG(LogHabersham, Display, TEXT("  site: %d spots searched; %d lost to the 9 cm of length and 2 cm of width, %d to the height"), Free, Side, Low);
+	Check(Free > 1000, TEXT("the site was searched"));
+	EndTest(TestFailures == 0);
+}
+
+// The lowest point of a cart: its tires, or the whole model when they are part of it.
+static double CartLow(const AHabershamCartPawn* C)
+{
+	double Z = C->Body->Bounds.GetBox().Min.Z;
+	for (const UStaticMeshComponent* W : C->Wheels) { if (W->GetStaticMesh()) { Z = FMath::Min(Z, W->Bounds.GetBox().Min.Z); } }
+	return Z;
+}
+
 void AHabersham4DGameMode::TestCarts()
 {
 	// A cart in each of the 12 stalls; get in, back out, turn, brake, get out; a wall stops it.
 	static FVector Start;
 	static double StartYaw = 0.0, WallD = 0.0;
 	static FVector WallN, WallC;
+	static double Roll0 = 0.0, Roll2 = 0.0;
 	AHabershamCartPawn* C = Cart(6);   // building 12's first bay
 	switch (TestStep++)
 	{
@@ -1301,7 +1422,7 @@ void AHabersham4DGameMode::TestCarts()
 			for (int32 K = 0; K < NumCarts(); ++K)
 			{
 				const FVector L = Cart(K)->GetActorLocation();
-				Worst = FMath::Max(Worst, FMath::Abs(Cart(K)->FindComponentByClass<UStaticMeshComponent>()->Bounds.GetBox().Min.Z - Cart(K)->PavedZ(L)));
+				Worst = FMath::Max(Worst, FMath::Abs(CartLow(Cart(K)) - Cart(K)->PavedZ(L)));
 			}
 			Check(Worst < 6.0, FString::Printf(TEXT("from the air, tires on the paving: within %.1f cm"), Worst));
 		}
@@ -1320,7 +1441,7 @@ void AHabersham4DGameMode::TestCarts()
 			FHitResult Under;
 			FCollisionQueryParams Q(SCENE_QUERY_STAT(CartTest), false, Cart(K));
 			const bool bFloor = GetWorld()->LineTraceSingleByChannel(Under, L + FVector(0, 0, 90.0), L - FVector(0, 0, 400.0), ECC_Pawn, Q);
-			const double Bottom = Cart(K)->FindComponentByClass<UStaticMeshComponent>()->Bounds.GetBox().Min.Z;
+			const double Bottom = CartLow(Cart(K));
 			WorstTire = FMath::Max(WorstTire, bFloor ? FMath::Abs(Bottom - FMath::Max(Under.ImpactPoint.Z, Cart(K)->PavedZ(L))) : 999.0);
 		}
 		Check(WorstTire < 6.0, FString::Printf(TEXT("tires on the floor: within %.1f cm"), WorstTire));
@@ -1335,11 +1456,21 @@ void AHabersham4DGameMode::TestCarts()
 		C->Throttle = -1.0;
 		Start = C->GetActorLocation();
 		StartYaw = C->Yaw;
+		Roll0 = C->WheelTurn(2);
 		TestWait = 90;
 		break;
 	}
 	case 2:
 	{
+		// Wheels: rolled back by the distance over the tire's radius, still straight; the parked carts' wheels did not move.
+		{
+			const double Want = -FMath::RadiansToDegrees(FVector::Dist2D(C->GetActorLocation(), Start) / AHabershamCartPawn::TireRadius), Got = C->WheelTurn(2) - Roll0;
+			Check(C->Wheels[0]->GetStaticMesh() && C->SteerWheel->GetStaticMesh(), TEXT("the wheels and the steering wheel are separate parts"));
+			Check(Got < -30.0 && FMath::Abs(Got - Want) < FMath::Abs(Want) * 0.03 + 5.0, FString::Printf(TEXT("the wheels roll backward in reverse: %.0f degrees, %.0f for the distance"), Got, Want));
+			Check(FMath::Abs(C->WheelSteer(0)) < 0.1 && FMath::Abs(C->WheelSteer(1)) < 0.1, TEXT("front wheels straight without steering"));
+			Check(Cart(5)->WheelTurn(0) == 0.0 && !Cart(5)->IsActorTickEnabled() && C->IsActorTickEnabled(), TEXT("a parked cart's wheels stand still and it does nothing per frame"));
+			Roll2 = C->WheelTurn(2);
+		}
 		const double Moved = FVector::Dist2D(C->GetActorLocation(), Start);
 		Check(Moved > 100.0, FString::Printf(TEXT("backs out of the stall: %.0f cm"), Moved));
 		Check(FMath::Abs(C->GetActorLocation().Z - Start.Z) < 100.0, FString::Printf(TEXT("stays on the ground: %.0f cm up or down"), C->GetActorLocation().Z - Start.Z));
@@ -1350,14 +1481,24 @@ void AHabersham4DGameMode::TestCarts()
 	}
 	case 3:
 		Check(FMath::Abs(FRotator::NormalizeAxis(C->Yaw - StartYaw)) > 20.0, FString::Printf(TEXT("steers: turned %.0f degrees"), FRotator::NormalizeAxis(C->Yaw - StartYaw)));
+		Check(C->WheelTurn(2) > Roll2 + 30.0, FString::Printf(TEXT("the wheels roll forward: %.0f degrees"), C->WheelTurn(2) - Roll2));
+		Check(C->WheelSteer(0) > 10.0 && C->WheelSteer(1) > C->WheelSteer(0) && C->WheelSteer(1) < 38.0 && C->WheelSteer(2) == 0.0 && C->WheelSteer(3) == 0.0,
+			FString::Printf(TEXT("the front wheels turn right, the inner one more: %.1f and %.1f degrees"), C->WheelSteer(0), C->WheelSteer(1)));
+		Check(FMath::Abs(FRotator::NormalizeAxis(C->Wheels[0]->GetRelativeRotation().Yaw + 90.0)) > 5.0 || FMath::Abs(C->Wheels[0]->GetRelativeRotation().Pitch) > 5.0, TEXT("and the drawn wheels turn with it"));
 		C->Throttle = 0.0;
 		C->Steering = 0.0;
 		C->bBrake = true;
-		TestWait = 60;
+		TestWait = 120;
 		break;
 	case 4:
 	{
 		Check(FMath::Abs(C->Speed) < 1.0, FString::Printf(TEXT("Space stops it: %.1f cm/s"), C->Speed));
+		Check(FMath::Abs(C->WheelSteer(0)) < 0.1 && FMath::Abs(C->WheelSteer(1)) < 0.1, TEXT("the front wheels straighten when the key is let go"));
+		{
+			const double Was = C->WheelTurn(2);
+			C->Tick(0.1f);
+			Check(FMath::Abs(C->WheelTurn(2) - Was) < 0.01, TEXT("the wheels stop when the cart does"));
+		}
 		const FVector Parked = C->GetActorLocation();
 		ExitCart();
 		Check(Driving == -1 && Controller() && Controller()->GetPawn() == Walker && Walker->bActive && !Walker->bFlying, TEXT("E gets out, walking"));
@@ -1408,7 +1549,35 @@ void AHabersham4DGameMode::TestCarts()
 		Check(Front > -10.0, FString::Printf(TEXT("a wall stops it: nose %.0f cm in front of the wall"), Front));
 		Check(Front < 300.0, FString::Printf(TEXT("and it drove up to it: %.0f cm left"), Front));
 		ExitCart();
+		// Zombie mode with a cart: turning it on gets you out, the cart can still be driven, and it stays where it is left.
+		C->SetActorLocation(Start);
+		C->Yaw = StartYaw;
+		C->Settle();
+		EnterCart(6);
+		Check(Driving == 6, TEXT("in the cart before zombie mode"));
+		SetZombieMode(true);
+		Check(bZombies && Driving == -1 && Controller() && Controller()->GetPawn() == Walker && !Walker->bFlying, TEXT("zombie mode gets you out, on foot"));
+		TestWait = 30;
+		break;
+	}
+	case 6:
+		EnterCart(6);
+		Check(Driving == 6 && Controller() && Controller()->GetPawn() == C, TEXT("E gets in with zombies about"));
+		C->bReadKeys = false;
+		C->Throttle = -1.0;
+		Start = C->GetActorLocation();
+		TestWait = 90;
+		break;
+	case 7:
+	{
+		Check(FVector::Dist2D(C->GetActorLocation(), Start) > 100.0, FString::Printf(TEXT("drives in zombie mode: %.0f cm"), FVector::Dist2D(C->GetActorLocation(), Start)));
+		ExitCart();
+		Check(Driving == -1 && Controller() && Controller()->GetPawn() == Walker, TEXT("and gets out again"));
 		C->bReadKeys = true;
+		SetZombieMode(false);
+		// The view from the seat: the driver's eyes are inside the cart, under its roof.
+		const FBox B = C->Body->Bounds.GetBox();
+		Check(B.Max.Z - C->GetActorLocation().Z > 160.0, FString::Printf(TEXT("the roof is above the driver's eyes: %.0f cm"), B.Max.Z - C->GetActorLocation().Z));
 		EndTest(TestFailures == 0);
 		break;
 	}

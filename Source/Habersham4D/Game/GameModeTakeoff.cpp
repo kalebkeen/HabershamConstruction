@@ -97,6 +97,7 @@ void AHabersham4DGameMode::ComputeTakeoff()
 		const TSharedPtr<FJsonObject>& R = Reg->Records[I];
 		if (TakeoffScope <= 1 && TakeoffStr(R, TEXT("building")) != TakeoffBuilding) { continue; }
 		if (TakeoffScope == 0 && TakeoffStr(R, TEXT("unit")) != TakeoffUnit) { continue; }
+		if (Reg->DoorOf.Contains(I)) { continue; }     // the leaf of a patio door is not a door more
 		if (Reg->Existing[I]) { continue; }   // streets and ground already there are not part of the job
 		if (bTakeoffBuiltOnly && !Engine.IsBuiltAt(I, T, Opts.Mode)) { continue; }
 		const FString Cat = TakeoffStr(R, TEXT("category"));

@@ -49,7 +49,14 @@ AHabershamWalkPawn::AHabershamWalkPawn()
 	M->NavAgentProps.bCanJump = false;
 	M->PerchRadiusThreshold = 5.0f;
 	M->bMaintainHorizontalGroundVelocity = true;
+	GetCapsuleComponent()->CanCharacterStepUpOn = ECB_No;      // one that jumps down after you does not stand on your head
 	SetActorEnableCollision(false);
+}
+
+void AHabershamWalkPawn::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	if (OnCameDown) { OnCameDown(-GetCharacterMovement()->Velocity.Z); }
 }
 
 void AHabershamWalkPawn::SwitchLight()
@@ -283,8 +290,9 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 		}
 	}
 	UCharacterMovementComponent* M = GetCharacterMovement();
-	M->MaxWalkSpeed = (bShift ? RunSpeed : WalkSpeed) * 100.0;
-	TickStride(bShift);
+	const bool bRun = bShift && !bNoRun;
+	M->MaxWalkSpeed = (bRun ? RunSpeed : WalkSpeed) * 100.0;
+	TickStride(bRun);
 	const FVector Dir = Right * In.X + Back * In.Y;
 	if (Dir.Size() > 0.001)
 	{

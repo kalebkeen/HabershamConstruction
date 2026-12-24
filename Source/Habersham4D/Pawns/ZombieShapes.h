@@ -24,7 +24,7 @@ struct FZombieJoints
 struct HABERSHAM4D_API FZombieShapes
 {
 	/** Every frame, once the mesh has a pose. Does nothing while it is out of sight. */
-	void Update(USkeletalMeshComponent* Mesh);
+	static void Update(USkeletalMeshComponent* Mesh);
 
 	/** 0 to 1. Arch: Bend() less that of the rest pose. */
 	static float BellyFlat(double Arch) { return (float)FMath::Clamp((Arch - 8.0) / 52.0, 0.0, 1.0); }
@@ -33,8 +33,4 @@ struct HABERSHAM4D_API FZombieShapes
 	static bool Joints(TFunctionRef<bool(FName, FVector&)> At, FZombieJoints& Out);
 	/** Those of the model's rest pose. */
 	static bool RestJoints(const USkeletalMesh* Model, FZombieJoints& Out);
-
-private:
-	TWeakObjectPtr<const USkeletalMesh> Of;
-	float Belly = -1.0f, Crotch = -1.0f;    // as last set; below 0: not yet
 };

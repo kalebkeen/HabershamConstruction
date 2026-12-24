@@ -2,7 +2,9 @@
 // its swing: the leaf's local +x runs from the hinge to the free edge, and its frame (host_id)
 // stands in the opening. Closing turns the leaf about the hinge into the frame. Garage doors are
 // drawn closed and lift under the ceiling. A leaf with "swing_deg" (the sprinkler riser room doors) is
-// drawn closed too, its local -z to the outside, and turns that many degrees to stand open outside.
+// drawn closed too, its local -z to the outside, and turns that many degrees to stand open outside. The working leaf of a patio
+// door is one of those (below 0: its local +z is outside): a record of its own beside the one with the frame and the fixed leaf
+// (Pipeline/patio_leaves.py). FixedGlass stops everyone at the latter.
 #include "Game/Habersham4DGameMode.h"
 #include "Habersham4D.h"
 #include "Data/HabershamCoords.h"
@@ -15,7 +17,7 @@
 
 namespace
 {
-	const TSet<FString> Leaves = { TEXT("interior_doors"), TEXT("ext_unit_doors"), TEXT("patio_doors") };
+	const TSet<FString> Leaves = { TEXT("interior_doors"), TEXT("ext_unit_doors") };
 	constexpr double SwingSeconds = 0.8;
 	constexpr double LiftSeconds = 3.0;
 
@@ -89,9 +91,17 @@ void AHabersham4DGameMode::BuildDoors()
 			D.Open = D.Target = 0.0;
 			// The hinge pins are on the outside face, so the open leaf stands clear of the trim.
 			const double R = FMath::DegreesToRadians(D.ClosedRot);
-			D.Hinge = D.ClosedAt - AxisX(D.ClosedRot) * Size.X * 0.5 - FVector(FMath::Sin(R), 0.0, FMath::Cos(R)) * Size.Z * 0.5;
+			D.Hinge = D.ClosedAt - AxisX(D.ClosedRot) * Size.X * 0.5 - FVector(FMath::Sin(R), 0.0, FMath::Cos(R)) * FMath::Sign(Swing) * Size.Z * 0.5;
 			const int32* Around = FrameOf.Find(Field(Reg->Records[I], TEXT("id")));
 			D.Opening = Reg->Boxes[Around ? *Around : I];
+			if (const int32* Door = Reg->DoorOf.Find(I))
+			{
+				// Its half of the opening, as deep as the frame.
+				D.Frame = *Door;
+				const FVector N(FMath::Sin(R), 0.0, FMath::Cos(R)), F = Reg->SizeOf(D.Frame);
+				const double Deep = FMath::Abs(FVector::DotProduct(Reg->CenterOf(D.Frame) - D.ClosedAt, N)) + FMath::Min(F.X, F.Z) * 0.5;
+				D.Opening = Reg->Boxes[I] + Reg->Boxes[I].ShiftBy(N * Deep) + Reg->Boxes[I].ShiftBy(-N * Deep);
+			}
 			Doors.Add(D);
 			continue;
 		}
@@ -132,6 +142,50 @@ void AHabersham4DGameMode::BuildDoors()
 	FString Arg;
 	if (FParse::Value(FCommandLine::Get(), TEXT("doors="), Arg) && Arg == TEXT("closed")) { SetAllDoors(false); }
 	UE_LOG(LogHabersham, Log, TEXT("Doors: %d can open and close, %d stay as drawn"), Doors.Num(), DoorsFixed);
+}
+
+void AHabersham4DGameMode::BuildFixedGlass()
+{
+	if (!FixedGlass)
+	{
+		FixedGlass = NewObject<UInstancedStaticMeshComponent>(Reg, TEXT("FixedGlass"));
+		FixedGlass->SetupAttachment(Reg->GetRootComponent());
+		FixedGlass->SetMobility(EComponentMobility::Movable);
+		FixedGlass->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		FixedGlass->SetHiddenInGame(true);
+		FixedGlass->SetCastShadow(false);
+		FixedGlass->SetCollisionProfileName(TEXT("BlockAll"));
+		FixedGlass->RegisterComponent();
+	}
+	TArray<FTransform> X;
+	GlassRecords.Reset();
+	for (const FDoor& D : Doors)
+	{
+		if (D.Frame < 0 || !Reg->IsVisibleRecord(D.Frame)) { continue; }
+		// Along the wall from the middle of the closed leaf: the frame's two ends, less the leaf.
+		const FVector Along = AxisX(D.ClosedRot), F = Reg->SizeOf(D.Frame), Leaf = Reg->SizeOf(D.Record);
+		const double Mid = FVector::DotProduct(Reg->CenterOf(D.Frame) - D.ClosedAt, Along), Half = FMath::Max(F.X, F.Z) * 0.5;
+		const FVector2D Parts[] = { FVector2D(Leaf.X * 0.5, Mid + Half), FVector2D(Mid - Half, -Leaf.X * 0.5) };
+		for (const FVector2D& P : Parts)
+		{
+			if (P.Y - P.X < 0.01) { continue; }
+			X.Add(FTransform(FRotator(0.0, HabershamCoords::YawToUE(D.ClosedRot), 0.0), HabershamCoords::ToUE(D.ClosedAt + Along * (P.X + P.Y) * 0.5), HabershamCoords::SizeToScale(FVector(P.Y - P.X, Leaf.Y, Leaf.Z))));
+			GlassRecords.Add(D.Frame);
+		}
+	}
+	FixedGlass->ClearInstances();
+	FixedGlass->AddInstances(X, false, true);
+}
+
+/** Of doors that were broken out it is gone too. */
+void AHabersham4DGameMode::DropFixedGlass()
+{
+	for (int32 K = 0; FixedGlass && K < GlassRecords.Num(); ++K)
+	{
+		if (GlassRecords[K] < 0 || Reg->IsVisibleRecord(GlassRecords[K])) { continue; }
+		GlassRecords[K] = -1;
+		FixedGlass->UpdateInstanceTransform(K, FTransform(FQuat::Identity, FVector(0, 0, -60000.0), FVector(0.01)), true, false, true);
+	}
 }
 
 void AHabersham4DGameMode::PoseDoor(FDoor& D)

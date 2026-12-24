@@ -2,7 +2,6 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
-#include "Pawns/ZombieShapes.h"
 #include "Sim/ZombiePaths.h"
 #include "ZombiePawn.generated.h"
 
@@ -21,6 +20,7 @@ struct FZombiePrey
 	bool bThere = false;        // on foot and alive
 	FVector Feet = FVector::ZeroVector;
 	FVector Eye = FVector::ZeroVector;
+	FVector Going = FVector::ZeroVector;      // cm/s
 	double Speed = 0.0;         // cm/s: running is heard farther than walking
 	double Loud = 0.0;          // a shot just now: heard this far (cm)
 	int32 Spot = -1;            // the square you stand on (one of a crowd is told, one alone looks)
@@ -29,7 +29,7 @@ struct FZombiePrey
 /** What a shot or a blow does to one. */
 struct FZombieBlow
 {
-	enum EHow : uint8 { Bullet, Buckshot, Heavy, Club, Blade };      // Heavy: the sniper rifle
+	enum EHow : uint8 { Bullet, Buckshot, Heavy, Club, Blade, Cart };      // Heavy: the sniper rifle
 	float Amount = 0.0f;
 	FVector From = FVector::ZeroVector;
 	FVector At = FVector::ZeroVector;       // where it went in; zero: the chest
@@ -38,6 +38,7 @@ struct FZombieBlow
 	bool bHeavy = false;                    // always makes it stagger
 	int32 Limb = -1;                        // AHabershamZombie::ELimb
 	int32 Side = 1;                         // clubs: which way they swing
+	double Throw = 0.0;                     // carts: a body flies off this fast (cm/s)
 };
 
 /**
@@ -58,7 +59,7 @@ public:
 	/** How it dies: chosen by what killed it. The end of each is left to the physics. */
 	enum EDeath : int32 { Snap, Thrown, Spun, Pitch, Knocked, Kneel, Slow, Fall, Limp, NumDeaths };
 	static const TCHAR* DeathName(int32 D);
-	enum class EMood : uint8 { Idle, Wander, Notice, Chase, Attack, Break, Stagger, Dead };
+	enum class EMood : uint8 { Idle, Wander, Notice, Chase, Attack, Break, Stagger, Dead, Climb };
 
 	static constexpr double WanderSpeed = 60.0;
 	static constexpr double ChaseSpeed = 240.0;    // faster than your walk (150), slower than your run (340)
@@ -71,6 +72,10 @@ public:
 
 	AHabershamZombie();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void Landed(const FHitResult& Hit) override;
+	/** Hit the ground hard after a fall through a floor. */
+	TFunction<void(AHabershamZombie*)> OnThud;
+	int32 TimesFallen = 0;
 
 	/** The body, the animations and the sounds. False without a model or the animation packs. */
 	bool Dress(const FString& MeshPath);
@@ -135,6 +140,21 @@ public:
 	static constexpr int32 FirstBoards = 100000;
 	static constexpr double GrabReach = 100.0;
 	TFunction<void(int32)> OnBoards;
+	/** And from here on glass in a window (the record): it takes PaneBlows. */
+	static constexpr int32 FirstPane = 200000;
+	static constexpr int32 PaneBlows = 2;
+	/** What is still in a window (a record) for one who stands at these feet: planks, glass, or -1 when it is open. */
+	TFunction<int32(int32, const FVector&)> InWindow;
+	/** It struck the glass; true: that broke it. */
+	TFunction<void(int32, bool)> OnPane;
+	TFunction<void()> OnClimb;
+	bool IsClimbing() const { return Mood == EMood::Climb; }
+	/** For pictures: halfway (0 to 1) over the sill of a window, from this side. */
+	void PoseClimb(const FZombiePaths::FHatch& H, int32 FromSide, double Through);
+	int32 Climbs = 0;
+	/** Others stand where it would: it comes at you from this side instead (yaw as seen from you). */
+	bool bRound = false;
+	double Round = 0.0;
 
 	/** Shared by all of them: only so many moan at once, the nearest. */
 	USoundConcurrency* Together = nullptr;
@@ -158,7 +178,19 @@ private:
 	double Pace() const;
 	const FStrike& StrikeNow() const { return Moves == Crawler && CrawlStrike.Seq ? CrawlStrike : StrikeList[FMath::Max(Strike, 0)]; }
 	bool Follow(float Dt, double Speed);
+	// through a window
+	void AtWindow(int32 Index, int32 FromSide, float Dt, double Speed);
+	void StartClimb(const FZombiePaths::FHatch& H, int32 FromSide);
+	void ClimbTo(double Through);
+	void EndClimb();
+	int32 Blocking() const;
+	int32 Window = -1, WindowIndex = -1;    // the record it is at, and its place in Paths
+	FVector ClimbFrom = FVector::ZeroVector, ClimbEnd = FVector::ZeroVector, Sill = FVector::ZeroVector;
+	double ClimbFor = 2.0;
+	double Taste = 0.0;                     // goes this much farther (cm) for a window of its own
+	bool PickWindow(int32 At);
 	void StrikeOut();
+	FVector RoomFor(const FVector& Dir) const;
 	bool bBoarded = false, bGrabbed = false;      // planks between you and it; it reached through them last time
 	void Turn(const FVector& Toward, float Dt, float DegPerSec);
 	void FindWay(float Dt);
@@ -177,7 +209,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<USoundAttenuation> Far;
 	UHabershamSequenceAnim* Anim() const;
-	FZombieShapes Shapes;                   // belly and trousers put right in the poses that need it
 	UAnimSequence* Load(const TCHAR* Path);
 	USoundBase* LoadSound(const TCHAR* Path);
 	UAnimSequence* IdleSeq = nullptr;
@@ -187,6 +218,8 @@ private:
 	UAnimSequence* Walks[4] = {};           // three slow ones and a quicker one
 	UAnimSequence* Crawls[2] = {};
 	TArray<FFall> FallsBack, FallsAhead;
+	FFall GetsUp;                           // from the floor to its feet
+	bool bInAir = false;
 	FStrike CrawlStrike;
 	int32 Moves = -1;                       // EWay, or the plain walk and run
 	bool bRuns = true, bLeft = false;       // left: the other way round
@@ -211,7 +244,7 @@ private:
 	int32 Death = -1;
 	FVector Shove = FVector::ZeroVector;    // the way the blow went
 	double LimpIn = 0.0, SinceLimp = -1.0;
-	double Spin = 0.0, Slowing = 0.0;
+	double Spin = 0.0, Slowing = 0.0, Hurled = 0.0;
 	TMap<FName, FVector> BoneWas, BoneSpeed;
 	struct FWound { FName Bone; FVector At, Along; float Left = 0.0f; double Beat = 0.0; };
 	TArray<FWound> Wounds;                  // still bleeding
