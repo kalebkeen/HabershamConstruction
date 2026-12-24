@@ -361,6 +361,7 @@ public:
 	bool IsScoped() const;
 	double CrossGap() const;
 	bool IsAiming() const;
+	float ScopeShade() const;
 
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
 	int32 MirrorActive = -1;

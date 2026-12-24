@@ -10,6 +10,7 @@
 #include "Pawns/ZombiePawn.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "InputCoreTypes.h"
@@ -18,6 +19,7 @@ void AHabersham4DGameMode::TestGuns()
 {
 	using W = UHabershamWeapons;
 	static int32 Had = 0, Kind = 0;
+	static UBoxComponent* Wall = nullptr;
 	static double At = 0.0, From = 0.0, Most = 0.0, Worst = 0.0, WorstTurn = 0.0;
 	static double Hand = 0.0, Shook = 0.0, ShotOff = 0.0, WasAimed = 0.0;
 	static int32 ShotsSeen = 0;
@@ -230,9 +232,29 @@ void AHabersham4DGameMode::TestGuns()
 				Check(First >= W::Spec(K).Damage - 0.1f && (K == W::Shotgun ? Second == 0.0f : Second > 0.0f && Second < First * 3.1f), FString::Printf(TEXT("%s: %.0f to the first, %.0f to the one behind"), W::Spec(K).Name, First, Second));
 			}
 		}
+		Away();
+		Wall = NewObject<UBoxComponent>(this);
+		Wall->SetBoxExtent(FVector(5.0, 100.0, 100.0));
+		Wall->SetCollisionProfileName(TEXT("BlockAll"));
+		Wall->RegisterComponent();
+		Kind = W::Revolver;
+		Go(17);
+		break;
+	case 17:   // face to face with a wall
+	{
+		const FTransform Eye = Walker->Camera->GetComponentTransform();
+		if (Had != -Kind) { Had = -Kind; Arsenal->Take(Kind); TestKey(EKeys::RightMouseButton, Kind != W::Sniper); Wall->SetWorldLocation(Stand - FVector(0, 0, 5000)); Go(17); return; }
+		if (At < 1.5) { return; }
+		if (At < 2.0) { Most = Arsenal->DrawnTo(); Worst = Bodycam->HeldScale(); Wall->SetWorldLocationAndRotation(Eye.TransformPosition(FVector(35.0, 0.0, 0.0)), Eye.GetRotation()); return; }
+		if (At < 2.3) { return; }
+		Check(Worst == UHabershamBodycam::PlainHeld && Arsenal->DrawnTo() < 30.0 && Arsenal->DrawnTo() > 5.0, FString::Printf(TEXT("%s: %.0f cm of it in the open, and with a wall 30 cm off it ends at %.0f"), W::Spec(Kind).Name, Most, Arsenal->DrawnTo()));
+		if (++Kind < W::Num) { return; }
+		TestKey(EKeys::RightMouseButton, false);
+		Wall->DestroyComponent();
 		SetZombieMode(false);
 		EndTest(TestFailures == 0);
 		break;
+	}
 	default:
 		break;
 	}

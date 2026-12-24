@@ -297,3 +297,9 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 		SetFeetPosition(FeetPosition() + FVector(0.0, 70.0, 0.0));
 	}
 }
+
+void AHabershamWalkPawn::CalcCamera(float Dt, FMinimalViewInfo& Out)
+{
+	Super::CalcCamera(Dt, Out);
+	if (NearClip > 0.0f) { Out.PerspectiveNearClipPlane = NearClip; }
+}

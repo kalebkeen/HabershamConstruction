@@ -30,6 +30,11 @@ int32 SHabershamZombieOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& 
 	}
 	const FVector2f Full(Geometry.GetLocalSize());
 	auto Box = [&](const FVector2f& At, const FVector2f& Size, const FLinearColor& C, const FSlateBrush* B) { FSlateDrawElement::MakeBox(Out, Layer, Geometry.ToPaintGeometry(Size, FSlateLayoutTransform(At)), B, ESlateDrawEffect::None, C); };
+	if (const float Shade = GM->ScopeShade(); Shade > 0.0f)       // else the lens fills the picture, and there is nothing in it yet
+	{
+		++Layer;
+		Box(FVector2f(0, 0), Full, FLinearColor(0, 0, 0, Shade), &Plain);
+	}
 	if (GM->IsScoped())
 	{
 		if (!ScopeTexture)      // black with a round hole

@@ -627,6 +627,43 @@ void UHabershamWeapons::PlaceArms()
 	Cam->ArmsMesh()->SetRelativeTransform(T);
 }
 
+double UHabershamWeapons::DrawnTo() const
+{
+	const AHabershamWalkPawn* W = Walker();
+	if (!W || Now == None || !Body->GetStaticMesh()) { return 0.0; }
+	const FBox B = Body->GetStaticMesh()->GetBoundingBox();
+	double Far = 0.0;
+	for (int32 K = 0; K < 8; ++K)
+	{
+		const FVector P(K & 1 ? B.Max.X : B.Min.X, K & 2 ? B.Max.Y : B.Min.Y, K & 4 ? B.Max.Z : B.Min.Z);
+		Far = FMath::Max(Far, W->Camera->GetComponentTransform().InverseTransformPosition(Body->GetComponentTransform().TransformPosition(P)).X);
+	}
+	return Far * Cam->HeldScale();
+}
+
+/** A long gun reaches farther than the wall you stand against, which then hides its front and the sights: it is drawn nearer the eye, no smaller to look at. */
+void UHabershamWeapons::KeepOffWalls()
+{
+	const AHabershamWalkPawn* W = Walker();
+	double Part = 1.0;
+	if (Now >= Revolver && Body->IsVisible() && Body->GetStaticMesh())
+	{
+		const FVector Eye = W->Camera->GetComponentLocation(), Ahead = W->Camera->GetForwardVector();
+		const FBox B = Body->GetStaticMesh()->GetBoundingBox();
+		FCollisionObjectQueryParams Hard(ECC_WorldStatic);
+		Hard.AddObjectTypesToQuery(ECC_Destructible);      // nailed up planks
+		const FCollisionQueryParams Q(TEXT("Gun"), false, W);
+		for (int32 K = 0; K < 9; ++K)       // the corners, and the middle of its front
+		{
+			const FVector P(K & 1 || K == 8 ? B.Max.X : B.Min.X, K == 8 ? B.GetCenter().Y : K & 2 ? B.Max.Y : B.Min.Y, K == 8 ? B.GetCenter().Z : K & 4 ? B.Max.Z : B.Min.Z);
+			const FVector To = (Body->GetComponentTransform().TransformPosition(P) - Eye) * UHabershamBodycam::PlainHeld;
+			FHitResult H;
+			if (FVector::DotProduct(To, Ahead) > 5.0 && GetWorld()->SweepSingleByObjectType(H, Eye, Eye + To, FQuat::Identity, Hard, FCollisionShape::MakeSphere(3.0f), Q)) { Part = FMath::Min(Part, (double)H.Time * 0.95); }
+		}
+	}
+	Cam->SetHeldScale(UHabershamBodycam::PlainHeld * FMath::Max(Part, 0.25));
+}
+
 void UHabershamWeapons::Pose(int32 Kind, float AimAt, float Moment)
 {
 	bPosed = true;
@@ -675,7 +712,7 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 		if (FlashLight->IsVisible()) { FlashLight->SetVisibility(false); Flash->SetVisibility(false); }
 		return;
 	}
-	if (bPosed) { if (Now >= Revolver) { PlaceArms(); } Assemble(); return; }
+	if (bPosed) { if (Now >= Revolver) { PlaceArms(); } Assemble(); KeepOffWalls(); return; }
 	Over = Wait > 0.0f && Wait < Dt ? Dt - Wait : 0.0f;
 	Wait = FMath::Max(0.0f, Wait - Dt);
 	Kicked *= FMath::Exp(-11.0f * Dt);
@@ -737,6 +774,7 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	}
 	PlaceArms();
 	Assemble();
+	KeepOffWalls();
 }
 
 /** The view jumps with a shot and comes back down. What you pull it down by yourself it does not come back by again. */

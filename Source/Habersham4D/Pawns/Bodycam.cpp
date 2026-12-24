@@ -156,7 +156,8 @@ void UHabershamBodycam::SetOn(bool bInOn, APostProcessVolume* Post)
 	F->SetLightFunctionMaterial(bOn ? Beam.Get() : nullptr);
 	F->SetRelativeLocationAndRotation(bOn ? FVector(15.0, -6.0, -8.0) : Plain->GetRelativeLocation(), bOn ? FRotator(-7.0, 1.0, 0.0) : Plain->GetRelativeRotation());
 	W->Camera->SetEnableFirstPersonScale(bOn);
-	W->Camera->SetFirstPersonScale(bOn ? 0.45f : 1.0f);
+	SetHeldScale(PlainHeld);
+	if (!bOn) { W->Camera->SetFirstPersonScale(1.0f); }
 	W->BodycamFov = bOn ? StillFov : 0.0;
 	Fov = StillFov;
 	Lean = 0.0;
@@ -167,6 +168,15 @@ void UHabershamBodycam::SetOn(bool bInOn, APostProcessVolume* Post)
 		if (const APlayerController* PC = Cast<APlayerController>(W->GetController())) { if (PC->PlayerCameraManager) { PC->PlayerCameraManager->StopAllCameraShakes(true); } }
 		W->ResetCamera();
 	}
+}
+
+void UHabershamBodycam::SetHeldScale(double Scale)
+{
+	Held = Scale;
+	AHabershamWalkPawn* W = Walker();
+	if (!W) { return; }
+	W->Camera->SetFirstPersonScale((float)Held);
+	W->NearClip = Held < PlainHeld ? (float)(GNearClippingPlane * Held / PlainHeld) : 0.0f;      // so that no more of it is cut off at the eye
 }
 
 void UHabershamBodycam::SetTorch(bool bIn)

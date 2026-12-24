@@ -50,6 +50,10 @@ public:
 	float Steady = 0.0f;                        // aiming: 1 holds the camera still and close on where you look
 	FRotator Nudge = FRotator::ZeroRotator;     // the body turning with a swing, on top of where you look
 	FTransform Drawn;                           // where the camera was in the last picture: the mouse may have turned the body since
+	/** How large what you hold is drawn, toward the eye. It looks the same at any size, but a smaller one ends before a wall close by. */
+	void SetHeldScale(double Scale);
+	double HeldScale() const { return Held; }
+	static constexpr double PlainHeld = 0.45;
 	double PlainFov() const { return Fov; }
 
 	static constexpr double StillFov = 87.0;    // degrees, horizontal
@@ -96,6 +100,7 @@ private:
 	bool bLoaded = false;
 	bool bOn = false;
 	bool bTorch = true;
+	double Held = PlainHeld;
 	bool bFresh = false;            // just switched on or moved elsewhere: no trailing in from there
 	FVector Eye = FVector::ZeroVector;
 	FQuat View = FQuat::Identity;

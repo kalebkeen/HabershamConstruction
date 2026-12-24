@@ -50,6 +50,8 @@ public:
 	double VerticalFov() const;
 	/** Zombie mode's bodycam (Pawns/Bodycam.h): moves the camera itself while it is on. Horizontal field of view, or 0. */
 	double BodycamFov = 0.0;
+	float NearClip = 0.0f;          // cm, 0: the engine's own
+	virtual void CalcCamera(float Dt, struct FMinimalViewInfo& Out) override;
 	double EyeAboveCenter() const;          // cm
 	/** Puts the camera back on the head, looking where the walker looks. */
 	void ResetCamera();

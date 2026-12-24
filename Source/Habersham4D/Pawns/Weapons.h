@@ -127,6 +127,10 @@ public:
 	void SightLine(FVector& OutAt, FVector& OutDir) const;
 	bool NeedsCycle(int32 Kind) const { return bUnpumped[Kind]; }
 	bool IsScoped() const { return Now == Sniper && AimK > 0.85f; }
+	/** 0 to 1: how black the picture is as the eye comes to the scope, before you see through it. */
+	float ScopeShade() const { return Now == Sniper && !IsScoped() ? FMath::SmoothStep(0.45f, 0.70f, AimK) : 0.0f; }
+	/** How far ahead of the eye the gun ends as it is drawn, cm. */
+	double DrawnTo() const;
 	int32 SwungTo() const { return Now == Axe && Style == HabershamAxe::Overhead ? 0 : SwingSide > 0 ? 1 : -1; }
 	/** What the blow that just came through met: the axe stops in a wall and drags through a body. */
 	void Met(HabershamAxe::EMet What);
@@ -143,6 +147,7 @@ private:
 	void Show(int32 Kind);
 	void Fire();
 	void PlaceArms();
+	void KeepOffWalls();
 	void TickKick(float Dt);
 	void Begin(EWork Next);
 	void DoWork(float Dt);

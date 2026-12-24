@@ -737,6 +737,8 @@ void AHabersham4DGameMode::TestBoards()
 		Check(Way.Door >= 0, FString::Printf(TEXT("a doorway that is the only way in (%s, faces %s)"), *HabershamCoords::FromUE(Way.Mid).ToCompactString(), *HabershamCoords::DirFromUE(Way.Out).ToCompactString()));
 		Check(Other.Door >= 0 && Around < 15.0, FString::Printf(TEXT("and a wall beside it that a second way can be cut through (%.1f m)"), Around));
 		if (Way.Door < 0 || Other.Door < 0) { SetZombieMode(false); EndTest(false); return; }
+		// Stacks lie beside doors by chance, and one within reach of where this stands would be picked up while it counts.
+		for (FPickup& P : Pickups) { if (P.IsLumber() && !P.bTaken) { P.bTaken = true; HidePickup(P); } }
 		Planks = 8;
 		bZombiePlacing = false;
 		Stand(In, Way.Mid + FVector(0, 0, 105));
