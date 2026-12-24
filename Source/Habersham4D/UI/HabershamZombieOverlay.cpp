@@ -19,7 +19,7 @@ void SHabershamZombieOverlay::Construct(const FArguments& Args)
 int32 SHabershamZombieOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
 {
 	const AHabersham4DGameMode* GM = Mode.Get();
-	if (!GM || !GM->bZombies || !GM->OnFootForZombies()) { return Layer; }
+	if (!GM || !GM->bZombies || (!GM->OnFootForZombies() && !GM->DrivingForZombies())) { return Layer; }
 	if (!bLooked)
 	{
 		bLooked = true;
@@ -55,6 +55,16 @@ int32 SHabershamZombieOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& 
 		Box(FVector2f(Left + Side - 1.0f, 0), FVector2f(Left + 2.0f, Side), FLinearColor::Black, &Plain);
 		Box(FVector2f(Left, Full.Y * 0.5f - 0.75f), FVector2f(Side, 1.5f), FLinearColor(0, 0, 0, 0.85f), &Plain);
 		Box(FVector2f(Full.X * 0.5f - 0.75f, 0), FVector2f(1.5f, Side), FLinearColor(0, 0, 0, 0.85f), &Plain);
+	}
+	if (const double Gap = GM->CrossGap(); Gap >= 0.0)      // four short lines, as far apart as the shots may go
+	{
+		++Layer;
+		const FVector2f Mid = Full * 0.5f;
+		const float From = FMath::Max(4.0f, (float)(Gap * Full.X * 0.5));
+		for (const FVector2f& D : { FVector2f(1, 0), FVector2f(-1, 0), FVector2f(0, 1), FVector2f(0, -1) })
+		{
+			FSlateDrawElement::MakeLines(Out, Layer, Geometry.ToPaintGeometry(), TArray<FVector2f>{ Mid + D * From, Mid + D * (From + 9.0f) }, ESlateDrawEffect::None, FLinearColor(1.0f, 1.0f, 1.0f, 0.55f), true, 1.5f);
+		}
 	}
 	if (GM->HitShown > 0.0f)
 	{

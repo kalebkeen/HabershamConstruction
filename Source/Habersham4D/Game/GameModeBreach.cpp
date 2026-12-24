@@ -50,6 +50,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& Hole, double Speed, int3
 	}
 	bDoorCollisionDirty = true;
 	DropFixedGlass();
+	for (const int32 I : B.Lost) { ZombiePaths.Opened(I); }
 	ZombiePaths.Touch(B.Box);
 	FieldWait = 0.0;
 	if (FMath::Abs(Hole.Normal.Z) < 0.5) { WallHoles.Add(Hole); }

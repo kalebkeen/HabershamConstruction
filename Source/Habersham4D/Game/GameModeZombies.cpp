@@ -8,8 +8,10 @@
 #include "Data/HabershamCoords.h"
 #include "Game/HabershamPlayerController.h"
 #include "Pawns/Bodycam.h"
+#include "Pawns/CartPawn.h"
 #include "Pawns/OrbitPawn.h"
 #include "Pawns/WalkPawn.h"
+#include "Pawns/Weapons.h"
 #include "Pawns/ZombiePawn.h"
 #include "Sim/SiteGround.h"
 #include "Sim/ZombiePaths.h"
@@ -154,7 +156,9 @@ void AHabersham4DGameMode::StandForZombies()
 void AHabersham4DGameMode::ResetZombieWays()
 {
 	ZombiePaths.Reset();
-	if (bZombies) { SeedPickups(); }
+	if (!bZombies) { return; }
+	FindWindows();
+	SeedPickups();
 }
 
 /** The closed door between two points (Unreal), or -1. */
@@ -196,6 +200,13 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 	Z->OnHit = [this]() { ZombieBlow(); };
 	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return AheadOf(A, B); };
 	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D)) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
+	Z->InWindow = [this](int32 Record, const FVector& Feet) { return InWindow(Record, Feet); };
+	Z->OnPane = [this, Z](int32 Record, bool bBreaks)
+	{
+		if (bBreaks) { SmashWindow(Record, Z->Feet()); }
+		else if (Arsenal && Arsenal->IsLoaded()) { Arsenal->Say(TEXT("SW_HitHard"), (float)FMath::GetMappedRangeValueClamped(FVector2D(200.0, 2200.0), FVector2D(0.7, 0.06), FVector::Dist(Z->GetActorLocation(), Walker->Camera->GetComponentLocation())), FMath::FRandRange(1.35f, 1.55f)); }
+	};
+	Z->OnClimb = [this]() { ++WindowsUsed; };
 	Z->OnBoards = [this](int32 Id) { HitBoards(Id, BoardBlow(Game.Number)); };
 	return Z;
 }
@@ -273,6 +284,7 @@ void AHabersham4DGameMode::PoseZombie(const TSharedPtr<FJsonObject>& Shot)
 	Zombie->PlaceAt(At, (You - At).Rotation().Yaw);
 	FString Does = TEXT("run");
 	Shot->TryGetStringField(TEXT("zombie_does"), Does);
+	if (Does == TEXT("climb") && PoseClimb(Shot)) { return; }
 	if (Does != TEXT("live")) { Zombie->Pose(Does, (*A)[2]->AsNumber()); return; }
 	Zombie->Paths = &ZombiePaths;       // comes at you while the picture settles
 	Zombie->Mood = AHabershamZombie::EMood::Chase;
@@ -298,6 +310,7 @@ void AHabersham4DGameMode::ZombieBlow()
 
 void AHabersham4DGameMode::TickZombies(float Dt)
 {
+	TickCartHits(Dt);
 	if (!bZombies) { return; }
 	const bool bOnFoot = OnFootForZombies();
 	if (Bodycam && Bodycam->IsOn() != bOnFoot)
@@ -306,13 +319,14 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 		Walker->Flashlight->SetVisibility(bOnFoot);
 		bLightDirty = true;
 	}
-	// It waits while you fly, drive, look through a camera, read the plans or write a note.
+	// It waits while you fly, look through a camera, read the plans or write a note.
 	if (Here.bInside != bMoonOut) { bMoonOut = Here.bInside; bLightDirty = true; }      // no moonlight indoors
 	// White walls close by throw so much back that a room would look lit.
 	InsideK = FMath::FInterpTo(InsideK, Here.bInside ? 0.16f : 1.0f, Dt, 2.5f);
-	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK); }
+	// At the wheel that light is right behind the windshield, which would glow with it; there the headlight does the work.
+	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK * (DrivingForZombies() && Cart(Driving)->bDriverView ? 0.2f : 1.0f)); }
 	if (Bodycam) { Bodycam->RoomK = InsideK; }
-	const bool bGoes = bOnFoot && !bPlansOpen && !bNoteOpen && !Walker->bHold;
+	const bool bGoes = (bOnFoot || DrivingForZombies()) && !bPlansOpen && !bNoteOpen && !Walker->bHold;
 	if (Zombie) { Zombie->CustomTimeDilation = bGoes ? 1.0f : 0.0f; }
 	if (InRounds())
 	{
@@ -362,7 +376,8 @@ void AHabersham4DGameMode::TellZombies(const TArray<AHabershamZombie*>& Who)
 	P.bThere = DeadFor < 0.0 && Game.Phase != ERound::Over;
 	P.Feet = HabershamCoords::ToUE(Walker->FeetPosition());
 	P.Eye = HabershamCoords::ToUE(Walker->EyePosition());
-	P.Speed = Walker->GetVelocity().Size2D();
+	P.Going = DrivingForZombies() ? Cart(Driving)->GetActorForwardVector() * Cart(Driving)->Speed : Walker->GetVelocity();
+	P.Speed = P.Going.Size2D();
 	P.Loud = NoiseLeft > 0.0 ? 8000.0 : 0.0;
 	P.Spot = PreySpot;
 	for (AHabershamZombie* Z : Who) { if (Z) { Z->Prey = P; } }
@@ -540,6 +555,7 @@ void AHabersham4DGameMode::TestZombies()
 			Reg->Flush();
 			bDoorCollisionDirty = true;
 			DoorsShut = Doors.Num();
+			ZombiePaths.SetHatches({});   // the windows would be the shorter way in: test.bat windows is about those
 		}
 		const FVector At = ZombiePaths.SpotAt(From);
 		ZombiePaths.Reset();       // the search of a real chase starts with nothing known
@@ -577,6 +593,7 @@ void AHabersham4DGameMode::TestZombies()
 			int32 Broken = 0;
 			for (const FDoor& D : Doors) { Broken += D.Target > 0.5 ? 1 : 0; }
 			Check(Broken > 0 && Broken < 6, FString::Printf(TEXT("it broke %d of %d closed doors"), Broken, DoorsShut));
+			FindWindows();
 		}
 		UE_LOG(LogHabersham, Display, TEXT("    path finding: %.2f ms a frame, worst %.1f"), Total / Waited, Worst);
 		++Case;

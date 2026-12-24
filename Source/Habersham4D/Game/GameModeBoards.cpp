@@ -825,6 +825,7 @@ void AHabersham4DGameMode::TestBoards()
 		break;
 	case 9:
 		AimAt(Zombie->Feet() + FVector(0, 0, 115));
+		Zombie->Health = 1000.0f;      // one shot of the revolver would kill it
 		Took = Zombie->Health;
 		TestTap(EKeys::LeftMouseButton);
 		TestWait = 12;
