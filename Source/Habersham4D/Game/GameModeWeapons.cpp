@@ -570,7 +570,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 	if (!bZombies || !Arsenal || !Arsenal->IsLoaded()) { return; }
 	const AHabershamPlayerController* PC = Controller();
 	const bool bGoes = OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold && DeadFor < 0.0 && Game.Phase != ERound::Over;
-	if (OnFootForZombies() && !bPlansOpen && !bNoteOpen && !Walker->bHold) { TickCharges(Dt); }
+	if ((OnFootForZombies() || DrivingForZombies()) && !bPlansOpen && !bNoteOpen && !Walker->bHold) { TickCharges(Dt); }
 	if (bGoes) { WalkOver(); }
 	PickupAimed = bGoes ? FindPickup() : -1;
 	TickBoards(Dt, bGoes);
@@ -629,6 +629,7 @@ void AHabersham4DGameMode::TickWeapons(float Dt)
 
 FString AHabersham4DGameMode::WeaponText() const
 {
+	if (DrivingForZombies()) { return TEXT("Golf cart"); }
 	if (!Arsenal || !Arsenal->IsLoaded()) { return FString(); }
 	const int32 K = Arsenal->Held();
 	if (K == UHabershamWeapons::None) { return TEXT("Flashlight"); }
@@ -639,6 +640,7 @@ FString AHabersham4DGameMode::WeaponText() const
 
 FString AHabersham4DGameMode::AmmoText() const
 {
+	if (DrivingForZombies()) { return FString::Printf(TEXT("%d mph"), FMath::RoundToInt32(FMath::Abs(Cart(Driving)->Speed) / 44.7)); }
 	const int32 K = Arsenal && Arsenal->IsLoaded() ? Arsenal->Held() : UHabershamWeapons::None;
 	if (K == UHabershamWeapons::None || !UHabershamWeapons::Spec(K).bGun) { return FString(); }
 	if (Arsenal->IsReloading()) { return HabershamGunWork::ByOnes(K) ? FString::Printf(TEXT("reloading  %d / %d"), Arsenal->InMagazine(K), Arsenal->Spare(K)) : TEXT("reloading"); }
@@ -649,7 +651,7 @@ FString AHabersham4DGameMode::AmmoText() const
 /** From the middle of the view to where a shot may go, as a share of half its width; below 0 for no crosshair. */
 double AHabersham4DGameMode::CrossGap() const
 {
-	if (!Arsenal || !Arsenal->IsReady() || Arsenal->Aimed() > 0.5f || Walker->bHold || DeadFor >= 0.0) { return -1.0; }
+	if (!Arsenal || !Arsenal->IsReady() || Arsenal->Aimed() > 0.5f || Walker->bHold || DeadFor >= 0.0 || DrivingForZombies()) { return -1.0; }
 	return FMath::Tan(FMath::DegreesToRadians((double)Arsenal->SpreadNow())) / FMath::Tan(FMath::DegreesToRadians(FMath::Max(Walker->BodycamFov, 10.0) * 0.5));
 }
 

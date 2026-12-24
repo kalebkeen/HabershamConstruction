@@ -8,6 +8,7 @@
 #include "Data/HabershamCoords.h"
 #include "Game/HabershamPlayerController.h"
 #include "Pawns/Bodycam.h"
+#include "Pawns/CartPawn.h"
 #include "Pawns/OrbitPawn.h"
 #include "Pawns/WalkPawn.h"
 #include "Pawns/Weapons.h"
@@ -334,6 +335,7 @@ void AHabersham4DGameMode::ZombieBlow()
 
 void AHabersham4DGameMode::TickZombies(float Dt)
 {
+	TickCartHits(Dt);
 	if (!bZombies) { return; }
 	const bool bOnFoot = OnFootForZombies();
 	if (Bodycam && Bodycam->IsOn() != bOnFoot)
@@ -342,13 +344,14 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 		Walker->Flashlight->SetVisibility(bOnFoot);
 		bLightDirty = true;
 	}
-	// It waits while you fly, drive, look through a camera, read the plans or write a note.
+	// It waits while you fly, look through a camera, read the plans or write a note.
 	if (Here.bInside != bMoonOut) { bMoonOut = Here.bInside; bLightDirty = true; }      // no moonlight indoors
 	// White walls close by throw so much back that a room would look lit.
 	InsideK = FMath::FInterpTo(InsideK, Here.bInside ? 0.16f : 1.0f, Dt, 2.5f);
-	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK); }
+	// At the wheel that light is right behind the windshield, which would glow with it; there the headlight does the work.
+	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK * (DrivingForZombies() && Cart(Driving)->bDriverView ? 0.2f : 1.0f)); }
 	if (Bodycam) { Bodycam->RoomK = InsideK; }
-	const bool bGoes = bOnFoot && !bPlansOpen && !bNoteOpen && !Walker->bHold;
+	const bool bGoes = (bOnFoot || DrivingForZombies()) && !bPlansOpen && !bNoteOpen && !Walker->bHold;
 	if (Zombie) { Zombie->CustomTimeDilation = bGoes ? 1.0f : 0.0f; }
 	if (InRounds())
 	{
@@ -398,7 +401,7 @@ void AHabersham4DGameMode::TellZombies(const TArray<AHabershamZombie*>& Who)
 	P.bThere = DeadFor < 0.0 && Game.Phase != ERound::Over;
 	P.Feet = HabershamCoords::ToUE(Walker->FeetPosition());
 	P.Eye = HabershamCoords::ToUE(Walker->EyePosition());
-	P.Going = Walker->GetVelocity();
+	P.Going = DrivingForZombies() ? Cart(Driving)->GetActorForwardVector() * Cart(Driving)->Speed : Walker->GetVelocity();
 	P.Speed = P.Going.Size2D();
 	P.Loud = NoiseLeft > 0.0 ? 8000.0 : 0.0;
 	P.Spot = PreySpot;

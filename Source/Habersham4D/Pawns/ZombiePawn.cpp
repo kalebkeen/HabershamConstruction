@@ -962,6 +962,7 @@ bool AHabershamZombie::Hurt(const FZombieBlow& In)
 		const double Runs = FVector::DotProduct(GetVelocity(), GetActorForwardVector());
 		int32 How = Fall;
 		if (Moves == Crawler || bToCrawl) { How = Limp; }
+		else if (B.How == FZombieBlow::Cart) { How = Thrown; }
 		else if (Mood == EMood::Climb) { How = B.Limb == Head ? Snap : B.How == FZombieBlow::Buckshot && Dist < 750.0 ? Thrown : Limp; }      // hangs over the sill, or drops off it
 		else if (B.How == FZombieBlow::Club) { How = Knocked; }
 		else if (B.How == FZombieBlow::Blade) { How = Kneel; }
@@ -1158,6 +1159,7 @@ void AHabershamZombie::Die(int32 How, const FZombieBlow& B)
 	UHabershamSequenceAnim* A = Anim();
 	const bool bFromFront = FVector::DotProduct(Shove, GetActorForwardVector()) < 0.0;
 	Spin = Slowing = 0.0;
+	Hurled = B.Throw;
 	LimpIn = 0.0;
 	if (A)
 	{
@@ -1297,6 +1299,7 @@ void AHabershamZombie::GoLimp()
 		case Limp: V = V * 0.5 + Shove * 90.0 + Up * 40.0; break;
 		default: break;
 		}
+		if (Hurled > 0.0) { V = Shove * Hurled * (0.85 + 0.25 * High) + Up * (60.0 + Hurled * (High < 0.6 ? 0.36 : 0.26)) + Across * Lean * High; }      // a cart: as fast as it went, legs up
 		B->SetLinearVelocity(V.GetClampedToMaxSize(900.0), false);
 	}
 	M->WakeAllRigidBodies();
