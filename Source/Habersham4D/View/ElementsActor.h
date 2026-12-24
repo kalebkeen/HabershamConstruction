@@ -31,6 +31,10 @@ struct FHabershamHole
 	double Depth = 25.0;                          // it is as wide as this far in, then closes
 	double Down = 0.0;                            // drawn out downward by this much, to the floor
 	FVector Seed = FVector::ZeroVector;
+	// through a floor (GameModeFloors.cpp)
+	double Under = 0.0;                           // as wide as at Depth for this much farther down
+	bool bSkin = false;                           // only the top layers are torn up, it still carries you
+	bool bTops = false;                           // only what lay on cabinets that went
 	/** How far a point is outside the ragged edge; below 0 it is in the hole. */
 	double Edge(const FVector& P, double Bigger) const;
 };
@@ -167,8 +171,14 @@ public:
 	bool WentWhole(int32 I) const { return IsLost(I) && BreakLost.Contains(I); }
 	UMaterialInterface* LumberMaterial() { return MaterialFor(TEXT("floor_framing")); }
 	int32 NumParts() const;
-	/** Gone until MendBreaks. */
-	void Lose(int32 I);
+	/** The upper floor a point (Unreal) lies on or in, broken or not, and the height of its top. Never the ground floor's slab. */
+	bool UpperFloor(const FVector& P, double& OutTop);
+	/** The categories still drawn on a line from A down to B, for the test. */
+	TArray<FString> StillAt(const FVector& A, const FVector& B) const;
+	/** Gone until MendBreaks. bKeepHit: only its picture. */
+	void Lose(int32 I, bool bKeepHit = false);
+	/** From the top of an upper floor to the underside of the ceiling below it (cm). */
+	static constexpr double FloorDeep = 52.0;
 
 private:
 	struct FBroken
@@ -193,6 +203,8 @@ private:
 	void Release(const TArray<TPair<int32, int32>>& Parts);
 	bool CutSheet(int32 I, FBroken& B, bool bDraw, bool bHits, double Bigger);
 	int32 CutTiles(int32 I, FBroken& B, const FString& Cat);
+	bool CutTruss(int32 I, FBroken& B);
+	TArray<int32> FloorPlates;                  // the subfloor sheets of every upper floor
 	void Unhit(int32 I);
 
 	/** The texture of a category and how it lies (JobData/assets/surfaces.json). */

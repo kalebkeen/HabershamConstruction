@@ -197,6 +197,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("crowd")) { TestCrowd(); }
 	else if (TestName == TEXT("breach")) { TestBreach(); }
 	else if (TestName == TEXT("boards")) { TestBoards(); }
+	else if (TestName == TEXT("floors")) { TestFloors(); }
 	else if (TestName == TEXT("windows")) { TestWindows(); }
 	else if (TestName == TEXT("voices")) { TestVoices(); }
 	else if (!TestName.IsEmpty())
@@ -844,7 +845,7 @@ void AHabersham4DGameMode::TickShotList()
 		bool bZ = false;
 		S->TryGetBoolField(TEXT("zombies"), bZ);
 		SetZombieMode(false);
-		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseBoards(S); }
+		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseFloors(S); PoseBoards(S); }
 		// "cart": one of the golf carts. "cart_view": "seat" or "chase" is the view while driving it; else "cart_eye" and
 		// "cart_look" are points [ahead, right, up] of it in cm. "cart_move": [ahead, right] moves it out of its stall first.
 		double CartNo = 0.0;

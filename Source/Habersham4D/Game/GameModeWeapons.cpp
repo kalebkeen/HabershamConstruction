@@ -510,6 +510,11 @@ void AHabersham4DGameMode::WeaponBlow(int32 Kind)
 		if (Kind == UHabershamWeapons::Axe && Chop(H.ImpactPoint, H.ImpactNormal)) { return; }
 		if (Kind != UHabershamWeapons::Axe) { Arsenal->Say(TEXT("SW_HitHard"), 0.7f, FMath::FRandRange(0.9f, 1.1f)); }
 	}
+	else if (Kind == UHabershamWeapons::Axe && AimsAtFloor(From, D, S.Reach, nullptr, At))      // into a hole that is still small
+	{
+		Arsenal->Met(HabershamAxe::EMet::Wall);
+		Chop(At, FVector::UpVector);
+	}
 }
 
 /** The oldest of what came off them goes when there is too much. */

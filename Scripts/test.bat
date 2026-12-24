@@ -11,7 +11,7 @@ call "%~dp0env.bat"
 set LOGS=%~dp0..\Saved\Logs
 if not exist "%LOGS%" mkdir "%LOGS%"
 set TESTS=%*
-if "%TESTS%"=="" set TESTS=smoke freecam grades header day doors patio walk lights weather mirrors colors takeoff cameras bugnote bugstatus reload carts carthits steps radios plans plannotes bodycam zombies zombiedoors weapons guns rounds crowd breach boards windows voices
+if "%TESTS%"=="" set TESTS=smoke freecam grades header day doors patio walk lights weather mirrors colors takeoff cameras bugnote bugstatus reload carts carthits steps radios plans plannotes bodycam zombies zombiedoors weapons guns rounds crowd breach boards floors windows voices
 set FAILED=0
 set SUMMARY=
 for %%T in (%TESTS%) do (

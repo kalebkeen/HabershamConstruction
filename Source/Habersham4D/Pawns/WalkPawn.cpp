@@ -49,7 +49,14 @@ AHabershamWalkPawn::AHabershamWalkPawn()
 	M->NavAgentProps.bCanJump = false;
 	M->PerchRadiusThreshold = 5.0f;
 	M->bMaintainHorizontalGroundVelocity = true;
+	GetCapsuleComponent()->CanCharacterStepUpOn = ECB_No;      // one that jumps down after you does not stand on your head
 	SetActorEnableCollision(false);
+}
+
+void AHabershamWalkPawn::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	if (OnCameDown) { OnCameDown(-GetCharacterMovement()->Velocity.Z); }
 }
 
 void AHabershamWalkPawn::SwitchLight()
