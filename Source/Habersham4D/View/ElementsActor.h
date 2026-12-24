@@ -179,6 +179,8 @@ public:
 	void Lose(int32 I, bool bKeepHit = false);
 	/** How many triangles of pipes, wires and ducts are drawn inside an upper floor within R cm of At (its middle). */
 	int32 PipesIn(const FVector& At, double R) const;
+	/** Reads the next pipe or duct model ahead, one a call, so the first hole does not wait for the disk. */
+	void ReadPipes();
 	/** From the top of an upper floor to the underside of the ceiling below it (cm). */
 	static constexpr double FloorDeep = 52.0;
 
@@ -211,6 +213,8 @@ private:
 	bool CutPipes(int32 I, FBroken& B, const FString& Fixture);
 	FString ModelPath(const FString& Key) const;
 	TArray<int32> FreePipePools;
+	TArray<FString> PipesToRead;
+	bool bPipesListed = false;
 	TArray<int32> FloorPlates;                  // the subfloor sheets of every upper floor
 	void Unhit(int32 I);
 

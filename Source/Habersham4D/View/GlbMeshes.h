@@ -21,6 +21,8 @@ namespace HabershamGlb
 	 *  Edge: how far a point (world, cm) is outside the holes, below 0 inside. OutCorners: what is left, three world points a
 	 *  triangle. bOutCut: whether anything went; without that, or with nothing left, it returns null. */
 	UStaticMesh* Cut(const FString& Path, UObject* Outer, const FTransform& X, TFunctionRef<double(const FVector&)> Edge, TArray<FVector3f>& OutCorners, bool& bOutCut);
+	/** Reads the triangles that Cut needs ahead of time. */
+	void Warm(const FString& Path);
 	/** The whole model of a record placed at X, three world points a triangle. */
 	void Corners(const FString& Path, const FTransform& X, TArray<FVector3f>& Out);
 

@@ -396,6 +396,23 @@ bool AHabershamElements::CutPipes(int32 I, FBroken& B, const FString& Fixture)
 	return true;
 }
 
+void AHabershamElements::ReadPipes()
+{
+	if (!bPipesListed)
+	{
+		bPipesListed = true;
+		TSet<FString> Keys;
+		for (int32 I = 0; I < Records.Num(); ++I)
+		{
+			FString Cat, Fixture;
+			if (!Existing[I] && Records[I]->TryGetStringField(TEXT("category"), Cat) && Pipes.Contains(Cat) && Records[I]->TryGetStringField(TEXT("fixture"), Fixture) && !Fixture.IsEmpty()) { Keys.Add(Fixture); }
+		}
+		PipesToRead = Keys.Array();
+		return;
+	}
+	if (PipesToRead.Num() > 0) { HabershamGlb::Warm(ModelPath(PipesToRead.Pop(EAllowShrinking::No))); }
+}
+
 int32 AHabershamElements::PipesIn(const FVector& At, double R) const
 {
 	int32 Count = 0;

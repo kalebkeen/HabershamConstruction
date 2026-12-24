@@ -319,6 +319,7 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 {
 	TickCartHits(Dt);
 	if (!bZombies) { return; }
+	Reg->ReadPipes();
 	const bool bOnFoot = OnFootForZombies();
 	if (Bodycam && Bodycam->IsOn() != bOnFoot)
 	{

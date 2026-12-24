@@ -254,6 +254,8 @@ namespace
 	}
 }
 
+void HabershamGlb::Warm(const FString& Path) { TrisOf(Path); }
+
 void HabershamGlb::Corners(const FString& Path, const FTransform& X, TArray<FVector3f>& Out)
 {
 	for (const FTri& T : TrisOf(Path)) { for (const FCorner& C : T.C) { Out.Add(FVector3f(X.TransformPosition(FVector(C.At)))); } }
@@ -262,14 +264,16 @@ void HabershamGlb::Corners(const FString& Path, const FTransform& X, TArray<FVec
 UStaticMesh* HabershamGlb::Cut(const FString& Path, UObject* Outer, const FTransform& X, TFunctionRef<double(const FVector&)> Edge, TArray<FVector3f>& OutCorners, bool& bOutCut)
 {
 	constexpr double Fine = 7.0;          // cm: how small the pieces along the cut are
+	constexpr double Coarse = 16.0;       // below this the corners tell whether the edge of a hole runs through a piece
 	constexpr double Ragged = 25.0;       // the edge of a hole wanders this much
 	constexpr double Inside = 45.0;       // one looks into the cut end this far: the inner side is drawn there
 	bOutCut = false;
 	OutCorners.Reset();
-	TArray<FTri> Todo = TrisOf(Path), Left;
-	while (Todo.Num() > 0)
+	TArray<FTri> Left;
+	// Keeps what is outside the holes; false when something of it went. What stayed whole is not left in pieces:
+	// thousands of them would take most of a second to build.
+	TFunction<bool(const FTri&)> Keep = [&](const FTri& T)
 	{
-		const FTri T = Todo.Pop(EAllowShrinking::No);
 		FVector W[3];
 		for (int32 K = 0; K < 3; ++K) { W[K] = X.TransformPosition(FVector(T.C[K].At)); }
 		const FVector Mid = (W[0] + W[1] + W[2]) / 3.0;
@@ -277,26 +281,45 @@ UStaticMesh* HabershamGlb::Cut(const FString& Path, UObject* Outer, const FTrans
 		const double Off = Edge(Mid);
 		int32 Long = 0;
 		for (int32 K = 1; K < 3; ++K) { if (FVector::DistSquared(W[K], W[(K + 1) % 3]) > FVector::DistSquared(W[Long], W[(Long + 1) % 3])) { Long = K; } }
-		const bool bSmall = FVector::Dist(W[Long], W[(Long + 1) % 3]) < Fine;
-		if (!bSmall && FMath::Abs(Off) < Wide * 1.7 + Ragged)      // may be partly in it
+		const double Size = FVector::Dist(W[Long], W[(Long + 1) % 3]);
+		bool bSplit = false;
+		if (Size >= Coarse) { bSplit = FMath::Abs(Off) < Wide * 1.7 + Ragged; }
+		else if (Size >= Fine) { for (const FVector& P : W) { bSplit |= (Edge(P) < 0.0) != (Off < 0.0); } }
+		if (!bSplit)
 		{
-			const FCorner& A = T.C[Long];
-			const FCorner& B = T.C[(Long + 1) % 3];
-			const FCorner& C = T.C[(Long + 2) % 3];
-			const FCorner M = Between(A, B);
-			Todo.Add({ { A, M, C } });
-			Todo.Add({ { M, B, C } });
-			continue;
+			if (Off < 0.0) { return false; }
+			Left.Add(T);
+			return true;
 		}
-		if (Off < 0.0) { bOutCut = true; continue; }
+		const int32 Had = Left.Num();
+		const FCorner& A = T.C[Long];
+		const FCorner& B = T.C[(Long + 1) % 3];
+		const FCorner& C = T.C[(Long + 2) % 3];
+		const FCorner M = Between(A, B);
+		const bool bOne = Keep({ { A, M, C } }), bTwo = Keep({ { M, B, C } });
+		if (!bOne || !bTwo) { return false; }
+		Left.SetNum(Had, EAllowShrinking::No);
 		Left.Add(T);
-		for (const FVector& P : W) { OutCorners.Add(FVector3f(P)); }
-		if (Off > Inside) { continue; }
+		return true;
+	};
+	for (const FTri& T : TrisOf(Path)) { if (!Keep(T)) { bOutCut = true; } }
+	if (!bOutCut) { return nullptr; }
+	for (int32 N = 0, Num = Left.Num(); N < Num; ++N)
+	{
+		const FTri T = Left[N];
+		double Near = 1e9;
+		for (const FCorner& C : T.C)
+		{
+			const FVector P = X.TransformPosition(FVector(C.At));
+			OutCorners.Add(FVector3f(P));
+			Near = FMath::Min(Near, Edge(P));
+		}
+		if (Near > Inside) { continue; }
 		FTri Back = { { T.C[0], T.C[2], T.C[1] } };
 		for (FCorner& C : Back.C) { C.Normal = -C.Normal; C.Color = FVector4f(C.Color.X * 0.5f, C.Color.Y * 0.5f, C.Color.Z * 0.5f, C.Color.W); }
 		Left.Add(Back);
 	}
-	if (!bOutCut || Left.Num() == 0) { return nullptr; }
+	if (Left.Num() == 0) { return nullptr; }
 	FMeshDescription MD;
 	FStaticMeshAttributes Attr(MD);
 	Attr.Register();
@@ -332,6 +355,7 @@ UStaticMesh* HabershamGlb::Cut(const FString& Path, UObject* Outer, const FTrans
 	UStaticMesh::FBuildMeshDescriptionsParams Params;
 	Params.bBuildSimpleCollision = false;
 	Params.bFastBuild = true;
+	Params.bCommitMeshDescription = false;
 	SM->BuildFromMeshDescriptions({ &MD }, Params);
 	return SM;
 }
