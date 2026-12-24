@@ -12,7 +12,10 @@ the casing, 5/4x2 wood stool extending 1-1/2 in. past the casing, 1x4 apron, woo
 Alabaster).
 Patio doors: fiberglass French doors, 1 raised panel, 3/4 glass with simulated divided lites (A5.5 d2/d6/d10,
 elevations 1/A5.5), painted the building's door color outside and white inside (G1.1), satin nickel lever and single cylinder deadbolt (note 2.2), ADA aluminum threshold (C1/D1).
-The left leaf is the fixed one (assumed: the plans do not say which).
+One leaf is fixed (A5.5: "French style, w/ one side inoperable"); the floor plans show which, unit by unit (../patio_doors.csv,
+read by ../read_patio_doors.py), and that the other opens outward. So each shape makes four models: <shape>__openr and __openl, the
+frame with its fixed leaf (the right or the left one works, seen from outside), and <shape>__leafr and __leafl, the working leaf in a
+box of its own. Where the leaf sits goes to ../patio_leaf_boxes.json; run ../patio_leaves.py after this script.
 
 Each model replaces one hg- shape: it is fitted to where that shape's frame, glass and trim stood.
 blender -b -P windows.py [-- hg-name ...]
@@ -217,20 +220,37 @@ def french_leaf(x0, x1, y0, y1, z0, z1, door, active):
 
 
 def patio(fixture, size, bld):
+    return sum(patio_part(fixture, size, bld, hand, part) for hand in ('right', 'left') for part in ('open', 'leaf'))
+
+
+LEAVES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'patio_leaf_boxes.json')
+BOXES = json.load(open(LEAVES)) if os.path.exists(LEAVES) else {}
+
+
+def patio_part(fixture, size, bld, hand, part):
+    """part 'open': the frame, its trim and the fixed leaf. 'leaf': the working one, x from the hinge to the free edge."""
     reset(); out = color('patio_b' + bld, hexrgb(DOORS[bld]), .45); s = survey(fixture, size)
     x0, x1 = s['fx']; y0, y1 = s['fy']; zi, zo = s['fz']; D = zo - zi
     jamb = 1.0; head = 1.0
+    ix0, ix1 = x0 + jamb + .12, x1 - jamb - .12; mid = (ix0 + ix1) / 2
+    lz0, lz1 = zi + (D - 1.75) / 2, zi + (D - 1.75) / 2 + 1.75
+    ends = dict(left=(ix0, mid - .06), right=(mid + .06, ix1)); ly0, ly1 = y0 + .9, y1 - head - .12
+    name = fixture + '__' + part + hand[0]; what = 'patio_door_%dx%d_b%s_%s_%s' % (round(x1 - x0), round(y1 - y0), bld, part, hand)
+    if part == 'leaf':
+        a, b = ends[hand]
+        french_leaf(a, b, ly0, ly1, lz0, lz1, out, 'left' if hand == 'right' else 'right')      # hardware at the meeting stiles
+        box(mid - .5, y0 + 1, lz1, mid + .5, y1 - head, lz1 + .3, out, 0, name='astragal')      # on the leaf that opens outward
+        c, d = np.array([(a + b) / 2, (ly0 + ly1) / 2, (lz0 + lz1) / 2]), np.array([b - a, ly1 - ly0, lz1 - lz0])
+        BOXES.setdefault(fixture, {})[hand] = dict(size=list(size), thin=s['thin'], out=s['out'], center=[round(float(v), 4) for v in c], box=[round(float(v), 4) for v in d])
+        shift(*-c)
+        return save_fit(name, (d * IN).tolist(), 'z', -1 if hand == 'right' else 1, G, 'Working leaf of the French patio door (A5.5; side from A1.1 to A1.3). ' + fixture, glass=True, blend_name=what)
     for a, b in ((x0, x0 + jamb), (x1 - jamb, x1)): bevel_box(a, y0, zi - .5, b, y1 - head, zo + .3, 'vinyl', .08, 'door jamb')
     bevel_box(x0, y1 - head, zi - .5, x1, y1, zo + .3, 'vinyl', .08, 'door head')
     prism_yz([(y0 - .4, zi - 1.5), (y0 - .4, zo + 2.2), (y0, zo + 2.2), (y0 + .5, zo + .2), (y0 + .9, zo), (y0 + .9, zi + .4), (y0 + .4, zi - 1.0)], x0 + jamb, x1 - jamb, 'alum', 'ADA threshold', bevel=.04)
-    ix0, ix1 = x0 + jamb + .12, x1 - jamb - .12; mid = (ix0 + ix1) / 2
-    lz0, lz1 = zi + (D - 1.75) / 2, zi + (D - 1.75) / 2 + 1.75
-    for a, b, act in ((ix0, mid - .06, None), (mid + .06, ix1, 'left')):
-        french_leaf(a, b, y0 + .9, y1 - head - .12, lz0, lz1, out, act)
-    box(mid - .5, y0 + 1, lz1, mid + .5, y1 - head, lz1 + .3, out, 0, name='astragal')
+    french_leaf(*ends['left' if hand == 'right' else 'right'], ly0, ly1, lz0, lz1, out, None)
     for yy in (y0 + 11, (y0 + y1) / 2, y1 - 11):       # hinges
         for xx in (ix0 - .1, ix1 + .1): box(xx - .1, yy - 2, lz0 + .6, xx + .1, yy + 2, lz0 + 1.6, 'satin', 0, name='hinge')
-    for xx in (ix0 + 2.3,):       # flush bolts on the fixed leaf, inside
+    for xx in (ix0 + 2.3 if hand == 'right' else ix1 - 2.3,):       # flush bolts on the fixed leaf, inside
         box(xx - .4, y1 - head - 8, lz0 - .1, xx + .4, y1 - head - 2, lz0, 'satin', 0, name='flush bolt')
     # trim: exterior casing, interior casing and head, wood return (no stool or apron at doors)
     tx0, tx1 = s['tx']; ty0, ty1 = s['ty']; ti, te = s['tz']; face, back = te, te - 1.0
@@ -244,15 +264,16 @@ def patio(fixture, size, bld):
     box(x0 - .75, y1, wall - .02, x1 + .75, y1 + .75, zi - .5, 'trim_int', 0, name='wood return head')
     for a, b in ((x0 - .25 - 3.5, x0 - .25), (x1 + .25, x1 + .25 + 3.5)): prism_xy([(a, y0), (b, y0), (b, y1 + .25), (a, y1 + .25)], ti, wall, 'trim_int', 'casing', bevel=.06)
     prism_xy([(x0 - 4.5, y1 + .25), (x1 + 4.5, y1 + .25), (x1 + 4.5, y1 + 5.75), (x0 - 4.5, y1 + 5.75)], ti, wall, 'trim_int', 'head casing', bevel=.06)
-    return save_fit(fixture, size, s['thin'], s['out'], G, 'Fiberglass French patio door, 1 raised panel, 3/4 glass SDL (A5.5). Fitted to the architect model opening ' + fixture, glass=True, blend_name='patio_door_%dx%d_b%s' % (round(x1 - x0), round(y1 - y0), bld))
+    return save_fit(name, size, s['thin'], s['out'], G, 'Fiberglass French patio door without its working leaf, 1 raised panel, 3/4 glass SDL (A5.5). Fitted to the architect model opening ' + fixture, glass=True, blend_name=what)
 
 
 if __name__ == '__main__':
     want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     done = {}
     for e in elements():
-        if e['category'] not in ('windows', 'patio_doors') or not e.get('fixture', '').startswith('hg-'): continue
-        f = e['fixture']
+        if e['category'] not in ('windows', 'patio_doors') or not e.get('fixture', '').startswith('hg-') or e.get('leaf_of'): continue
+        f = e['fixture'].split('__')[0]
         if f in done or (want and f not in want): continue
         done[f] = window(f, e['size'], e['lites']) if e['category'] == 'windows' else patio(f, e['size'], e['building'])
+    json.dump(BOXES, open(LEAVES, 'w'), indent=1, sort_keys=True)
     print('WINDOWS AND PATIO DOORS', len(done), 'models,', sum(done.values()), 'triangles')

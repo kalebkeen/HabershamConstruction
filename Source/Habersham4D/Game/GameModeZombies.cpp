@@ -113,7 +113,7 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	}
 	ZombiePaths.Setup(GetWorld());
 	ZombiePaths.Ignore(DoorCollision);
-	BuildZombieGlass();
+	ResetZombieWays();
 	Walker->OnFlashlight = [this](bool bLit) { if (Bodycam) { Bodycam->Click(bLit); } };
 	StandForZombies();
 	Zombie = nullptr;
@@ -152,36 +152,11 @@ void AHabersham4DGameMode::StandForZombies()
 	}
 }
 
-/** The patio's glass doors do not open in the model and do not stop the walker. A zombie goes round them: they are there for its
- * path only (nothing else asks about this kind of object and they block no movement). */
-void AHabersham4DGameMode::BuildZombieGlass()
+/** What is built is another: the ways are looked for anew. Patio doors are doors like the others here; their fixed leaf is a wall. */
+void AHabersham4DGameMode::ResetZombieWays()
 {
 	ZombiePaths.Reset();
 	if (!bZombies) { return; }
-	if (!ZombieGlass)
-	{
-		ZombieGlass = NewObject<UInstancedStaticMeshComponent>(Reg, TEXT("ZombieGlass"));
-		ZombieGlass->SetupAttachment(Reg->GetRootComponent());
-		ZombieGlass->SetMobility(EComponentMobility::Movable);
-		ZombieGlass->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-		ZombieGlass->SetHiddenInGame(true);
-		ZombieGlass->SetCastShadow(false);
-		ZombieGlass->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		ZombieGlass->SetCollisionObjectType(ECC_WorldDynamic);
-		ZombieGlass->SetCollisionResponseToAllChannels(ECR_Ignore);
-		ZombieGlass->RegisterComponent();
-	}
-	TSet<int32> Open;
-	for (const FDoor& D : Doors) { Open.Add(D.Record); }
-	TArray<FTransform> X;
-	GlassRecords.Reset();
-	for (int32 I = 0; I < Reg->Num(); ++I)
-	{
-		FString C;
-		if (Reg->IsVisibleRecord(I) && !Open.Contains(I) && Reg->Records[I]->TryGetStringField(TEXT("category"), C) && C == TEXT("patio_doors")) { X.Add(Reg->TransformOf(I)); GlassRecords.Add(I); }
-	}
-	ZombieGlass->ClearInstances();
-	ZombieGlass->AddInstances(X, false, true);
 	FindWindows();
 	SeedPickups();
 }

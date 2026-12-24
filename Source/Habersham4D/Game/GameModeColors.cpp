@@ -127,22 +127,26 @@ void AHabersham4DGameMode::FindColorTargets()
 	{
 		ColorTargetList.Add(ColorRecord);
 		ColorTargets = 1;
+		if (const int32* Leaf = Reg->LeafOf.Find(ColorRecord)) { ColorTargetList.Add(*Leaf); }
 		return;
 	}
+	// Patio doors that open left and right are alike.
+	auto Model = [](const TSharedPtr<FJsonObject>& R) { return ColorStr(R, TEXT("fixture")).Replace(TEXT("__openl"), TEXT("__openr")); };
 	const TSharedPtr<FJsonObject>& R0 = Reg->Records[ColorRecord];
-	const FString Cat = ColorStr(R0, TEXT("category")), Fix = ColorStr(R0, TEXT("fixture"));
+	const FString Cat = ColorStr(R0, TEXT("category")), Fix = Model(R0);
 	const FString Unit = ColorStr(R0, TEXT("unit")), Bld = ColorStr(R0, TEXT("building"));
 	const FLinearColor Base = Reg->BaseColors[ColorRecord];
 	for (int32 I = 0; I < Reg->Num(); ++I)
 	{
 		const TSharedPtr<FJsonObject>& R = Reg->Records[I];
-		if (ColorStr(R, TEXT("category")) != Cat || ColorStr(R, TEXT("fixture")) != Fix) { continue; }
+		if (ColorStr(R, TEXT("category")) != Cat || Model(R) != Fix) { continue; }
 		if (!Reg->BaseColors[I].Equals(Base, 0.002f)) { continue; }
 		if (ColorScope == 1 && (ColorStr(R, TEXT("unit")) != Unit || ColorStr(R, TEXT("building")) != Bld)) { continue; }
 		if (ColorScope == 2 && ColorStr(R, TEXT("building")) != Bld) { continue; }
 		ColorTargetList.Add(I);
 	}
 	ColorTargets = ColorTargetList.Num();
+	for (int32 K = 0; K < ColorTargets; ++K) { if (const int32* Leaf = Reg->LeafOf.Find(ColorTargetList[K])) { ColorTargetList.Add(*Leaf); } }
 }
 
 void AHabersham4DGameMode::OpenColorFor(int32 Record)
@@ -152,6 +156,7 @@ void AHabersham4DGameMode::OpenColorFor(int32 Record)
 		ShowToast(TEXT("Nothing to color: aim at a wall, floor or fixture"));
 		return;
 	}
+	if (const int32* Door = Reg->DoorOf.Find(Record)) { Record = *Door; }      // its leaf is colored with it
 	ColorRecord = Record;
 	Engine.Selected = -1;   // the selection blue would hide the color being picked
 	const FLinearColor* U = Engine.UserColors.Find(Record);
