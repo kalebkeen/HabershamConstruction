@@ -45,6 +45,20 @@ struct FWeaponSpec
 	const TCHAR* AmmoName;
 };
 
+/** How a gun handles, on top of its FWeaponSpec. Degrees, seconds and centimeters. */
+struct FGunFeel
+{
+	float AimTime;                  // to bring it to the eye
+	float ChangeTime;               // to put it away, and again to take it out
+	float SideFrom, SideTo;         // the kick sideways, to the right
+	float Back;                     // how fast the view comes back down after a kick, per second
+	float BloomStep, BloomMost, BloomLoss;      // spread added by a shot, at the most, and lost per second
+	float MoveSpread;               // spread added at a run, when not aiming
+	float Quick, QuickEmpty;        // speed of the reload in Pawns/WeaponWork.cpp
+	float FallFrom, FallTo, FallTimes;          // from here on it does less, down to this share
+	int32 Through;                  // zombies a bullet goes on through
+};
+
 /**
  * The weapons in your hands in zombie mode: what you carry, the arms holding it, aiming, firing, reloading and swinging. The
  * models are the Weapons FREE pack's and the arms the Bodycam Kit's (not in the GitHub repository); the sounds are our own
@@ -58,6 +72,10 @@ class HABERSHAM4D_API UHabershamWeapons : public UActorComponent
 public:
 	enum EKind : int32 { None = -1, Knife, Bat, Axe, Stick, Revolver, Shotgun, Rifle, Sniper, Num };   // None: the flashlight
 	static const FWeaponSpec& Spec(int32 Kind);
+	/** Of the guns only. */
+	static const FGunFeel& Feel(int32 Kind);
+	/** The share of its damage a gun still does this far off (cm). */
+	static float DamageAt(int32 Kind, double Far);
 
 	UHabershamWeapons();
 	/** Loads the models and sounds. False without the weapons pack or the arms. */
@@ -101,6 +119,13 @@ public:
 	EWork Working() const { return Work; }
 	bool IsChanging() const { return Want != Now || Raised < 1.0f; }
 	float Aimed() const { return AimK; }
+	/** Degrees either side a shot may go now, for the gun in hand. */
+	float SpreadNow() const;
+	/** Whether a gun is up and ready, for the crosshair. */
+	bool IsReady() const { return bReady && Now >= Revolver && !IsChanging() && !IsReloading() && !bLower; }
+	/** For the tests: where the sights are from the eye, and the way the barrel points (camera space). */
+	void SightLine(FVector& OutAt, FVector& OutDir) const;
+	bool NeedsCycle(int32 Kind) const { return bUnpumped[Kind]; }
 	bool IsScoped() const { return Now == Sniper && AimK > 0.85f; }
 	int32 SwungTo() const { return Now == Axe && Style == HabershamAxe::Overhead ? 0 : SwingSide > 0 ? 1 : -1; }
 	/** What the blow that just came through met: the axe stops in a wall and drags through a body. */
@@ -118,6 +143,7 @@ private:
 	void Show(int32 Kind);
 	void Fire();
 	void PlaceArms();
+	void TickKick(float Dt);
 	void Begin(EWork Next);
 	void DoWork(float Dt);
 	void Happen(const FGunEvent& E);
@@ -201,5 +227,11 @@ private:
 	float Kicked = 0.0f;            // 1 just after a shot
 	float Bloom = 0.0f;             // spread added by firing on
 	float FlashLeft = 0.0f;
-	float KickLeft = 0.0f;          // degrees of the view's jump still to come
+	float KickLeft = 0.0f, SideLeft = 0.0f;     // degrees of the view's jump still to come, up and to the right
+	float Owed = 0.0f, OwedSide = 0.0f;         // and what it will come back by
+	float BackRate = 8.0f;
+	double LastPitch = 0.0, LastYaw = 0.0;
+	float Over = 0.0f;              // the part of the last picture after the gun was ready again: the next shot comes that much sooner
+	float Asked = 0.0f;             // a click just before the gun was ready still counts, for this long
+	bool bUnpumped[Num] = {};       // fired, and the pump or the bolt not worked yet
 };

@@ -695,9 +695,9 @@ namespace
 	/** One leg over the sill, the body bent low with its hands on it, the other leg after. bOther: the other leg first. */
 	TSharedRef<const TArray<FBoneBend>, ESPMode::ThreadSafe> Climbing(double At, bool bOther)
 	{
-		static const FKeyV Thigh1[] = { { 0.0, FVector(0.10, 0.05, -1) }, { 0.22, FVector(0.18, 1, 0.35) }, { 0.42, FVector(0.18, 1, 0.10) }, { 0.62, FVector(0.14, 0.55, -1) }, { 1.0, FVector(0.10, 0.05, -1) } };
-		static const FKeyV Calf1[] = { { 0.0, FVector(0.02, -0.10, -1) }, { 0.22, FVector(0.02, 0.05, -1) }, { 0.36, FVector(0.02, 0.9, -0.4) }, { 0.62, FVector(0.02, 0.05, -1) }, { 1.0, FVector(0.02, -0.10, -1) } };
-		static const FKeyV Thigh2[] = { { 0.0, FVector(-0.10, 0.05, -1) }, { 0.34, FVector(-0.12, -0.25, -1) }, { 0.52, FVector(-0.30, -0.45, -0.8) }, { 0.72, FVector(-0.45, 0.8, -0.25) }, { 0.88, FVector(-0.14, 0.45, -1) }, { 1.0, FVector(-0.10, 0.05, -1) } };
+		static const FKeyV Thigh1[] = { { 0.0, FVector(0.10, 0.05, -1) }, { 0.22, FVector(0.18, 0.9, 0.75) }, { 0.35, FVector(0.18, 1, 0.55) }, { 0.45, FVector(0.18, 1, 0.10) }, { 0.62, FVector(0.14, 0.55, -1) }, { 1.0, FVector(0.10, 0.05, -1) } };
+		static const FKeyV Calf1[] = { { 0.0, FVector(0.02, -0.10, -1) }, { 0.22, FVector(0.02, -0.35, -1) }, { 0.35, FVector(0.02, 0.9, -0.3) }, { 0.62, FVector(0.02, 0.05, -1) }, { 1.0, FVector(0.02, -0.10, -1) } };
+		static const FKeyV Thigh2[] = { { 0.0, FVector(-0.10, 0.05, -1) }, { 0.34, FVector(-0.12, -0.25, -1) }, { 0.52, FVector(-0.30, -0.45, -0.8) }, { 0.62, FVector(-0.44, 0.25, -0.30) }, { 0.72, FVector(-0.45, 0.8, -0.25) }, { 0.88, FVector(-0.14, 0.45, -1) }, { 1.0, FVector(-0.10, 0.05, -1) } };
 		static const FKeyV Calf2[] = { { 0.0, FVector(-0.02, -0.10, -1) }, { 0.34, FVector(-0.02, -0.25, -1) }, { 0.52, FVector(-0.05, -1, -0.05) }, { 0.72, FVector(-0.05, -0.75, -0.35) }, { 0.88, FVector(-0.02, -0.2, -1) }, { 1.0, FVector(-0.02, -0.10, -1) } };
 		static const FKeyV UpArm[] = { { 0.0, FVector(0.25, 0.2, -1) }, { 0.14, FVector(0.30, 0.85, -0.55) }, { 0.50, FVector(0.32, 0.35, -1) }, { 0.72, FVector(0.45, 0.1, -0.9) }, { 1.0, FVector(0.25, 0.2, -1) } };
 		static const FKeyV LowArm[] = { { 0.0, FVector(0.05, 0.3, -1) }, { 0.14, FVector(0.0, 0.9, -0.6) }, { 0.50, FVector(0.0, 0.25, -1) }, { 0.72, FVector(0.1, 0.5, -0.8) }, { 1.0, FVector(0.05, 0.3, -1) } };
@@ -715,7 +715,8 @@ namespace
 		const FVector Mirror(M, 1, 1);
 		Put(TEXT("spine_01"), nullptr, FVector(S * 0.6, 0, 0));
 		Put(TEXT("spine_03"), nullptr, FVector(S * 0.4, 0, 0));
-		Put(TEXT("neck_01"), nullptr, FVector(-S * 0.65, 0, 0));
+		Put(TEXT("neck_01"), nullptr, FVector(-S * 0.9, 0, 0));      // its eyes on you
+		Put(TEXT("head"), nullptr, FVector(-S * 0.75, 0, 0));
 		const TCHAR *ThighA = bOther ? TEXT("thigh_r") : TEXT("thigh_l"), *CalfA = bOther ? TEXT("calf_r") : TEXT("calf_l"), *FootA = bOther ? TEXT("foot_r") : TEXT("foot_l");
 		const TCHAR *ThighB = bOther ? TEXT("thigh_l") : TEXT("thigh_r"), *CalfB = bOther ? TEXT("calf_l") : TEXT("calf_r"), *FootB = bOther ? TEXT("foot_l") : TEXT("foot_r");
 		Put(ThighA, CalfA, KeyAt(Thigh1, At) * Mirror);

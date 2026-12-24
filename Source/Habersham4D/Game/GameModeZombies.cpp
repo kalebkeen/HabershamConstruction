@@ -579,6 +579,7 @@ void AHabersham4DGameMode::TestZombies()
 			Reg->Flush();
 			bDoorCollisionDirty = true;
 			DoorsShut = Doors.Num();
+			ZombiePaths.SetHatches({});   // the windows would be the shorter way in: test.bat windows is about those
 		}
 		const FVector At = ZombiePaths.SpotAt(From);
 		ZombiePaths.Reset();       // the search of a real chase starts with nothing known
@@ -616,6 +617,7 @@ void AHabersham4DGameMode::TestZombies()
 			int32 Broken = 0;
 			for (const FDoor& D : Doors) { Broken += D.Target > 0.5 ? 1 : 0; }
 			Check(Broken > 0 && Broken < 6, FString::Printf(TEXT("it broke %d of %d closed doors"), Broken, DoorsShut));
+			FindWindows();
 		}
 		UE_LOG(LogHabersham, Display, TEXT("    path finding: %.2f ms a frame, worst %.1f"), Total / Waited, Worst);
 		++Case;
