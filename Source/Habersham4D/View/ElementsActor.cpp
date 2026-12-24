@@ -582,6 +582,12 @@ void AHabershamElements::Build()
 		for (const int32 I : G.Slots) { BatchOf[I] = BI; }
 	}
 	BuildRemakes();
+	TMap<FString, int32> Named;
+	for (int32 I = 0; I < N; ++I) { if (StrField(Records[I], TEXT("category")) == TEXT("patio_doors")) { Named.Add(StrField(Records[I], TEXT("id")), I); } }
+	for (const auto& P : Named)
+	{
+		if (const int32* Door = Named.Find(StrField(Records[P.Value], TEXT("leaf_of")))) { LeafOf.Add(*Door, P.Value); DoorOf.Add(P.Value, *Door); }
+	}
 	for (int32 Sec = 0; Sec < DrapeCategories.Num(); ++Sec)
 	{
 		if (UMaterialInterface* DM = MaterialFor(TEXT("draped"), DrapeCategories[Sec])) { DrapeMesh->SetMaterial(Sec, DM); }
@@ -606,12 +612,14 @@ void AHabershamElements::SetLost(int32 I)
 	Lost[I] = 1;
 	++NumLost;
 	SetState(I, false, ColorNow[I]);
+	if (const int32* Leaf = LeafOf.Find(I)) { SetLost(*Leaf); }
 }
 
 void AHabershamElements::SetTint(int32 I, const FLinearColor& C)
 {
 	Tints.Add(I, C);
 	if (VisibleNow[I]) { SetState(I, true, C); }
+	if (const int32* Leaf = LeafOf.Find(I)) { SetTint(*Leaf, C); }
 }
 
 void AHabershamElements::ClearDamage()
@@ -1030,7 +1038,7 @@ void AHabershamElements::BuildCollision(const TSet<FString>& CollideCategories)
 	TArray<FTransform> X;
 	for (int32 I = 0; I < Records.Num(); ++I)
 	{
-		if (!VisibleNow[I]) { continue; }
+		if (const FBroken* B = Broken.Find(I); !VisibleNow[I] && !(B && B->bSheet && !B->bOwnHits)) { continue; }      // torn up but still whole to stand on
 		if (!CollideCategories.Contains(StrField(Records[I], TEXT("category"))) && !BoolField(Records[I], TEXT("collide"))) { continue; }
 		if (Sheets.Contains(I)) { continue; }   // paving lies on the ground, which has its own collision
 		if (const FBroken* B = Broken.Find(I)) { if (B->bOwnHits) { continue; } }      // what is left of it has its own

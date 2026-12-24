@@ -20,7 +20,7 @@ bool FZombiePaths::FToll::Crossed(const FVector& A, const FVector& B, double Wid
 	const double Da = FVector::DotProduct(A - Mid, Normal), Db = FVector::DotProduct(B - Mid, Normal);
 	if ((Da >= 0.0) == (Db >= 0.0)) { return false; }
 	const FVector P = FMath::Lerp(A, B, Da / (Da - Db)) - Mid;
-	return P.Z > -90.0 && P.Z < High && FMath::Abs(FVector::DotProduct(P, FVector(-Normal.Y, Normal.X, 0.0))) < Half + Wider;
+	return P.Z > -HighestSill && P.Z < High && FMath::Abs(FVector::DotProduct(P, FVector(-Normal.Y, Normal.X, 0.0))) < Half + Wider;
 }
 
 void FZombiePaths::SetTolls(const TArray<FToll>& In)
@@ -45,13 +45,136 @@ void FZombiePaths::Reset()
 	bSearching = bReached = false;
 	Start = End = Best = -1;
 	++Serial;
+	ForgetDrops(nullptr);
+	HatchWays.Reset();
+	HatchAt.Reset();
+	for (FHatch& H : Hatches) { H.bTried = false; H.Spot[0] = H.Spot[1] = -1; }
+}
+
+// ---- windows
+
+void FZombiePaths::SetHatches(TArray<FHatch>&& In)
+{
+	Hatches = MoveTemp(In);
+	for (FSpot& S : Spots) { S.bLinked = false; }      // they are tried when the squares by them are looked at
+	HatchesIn.Reset();
+	HatchWays.Reset();
+	HatchAt.Reset();
+	for (int32 I = 0; I < Hatches.Num(); ++I) { HatchesIn.FindOrAdd(FIntPoint(FMath::FloorToInt32(Hatches[I].Mid.X / 100.0), FMath::FloorToInt32(Hatches[I].Mid.Y / 100.0))).Add(I); }
+}
+
+void FZombiePaths::TryHatches(const FVector& Near)
+{
+	if (HatchesIn.Num() == 0) { return; }
+	const FIntPoint C(FMath::FloorToInt32(Near.X / 100.0), FMath::FloorToInt32(Near.Y / 100.0));
+	for (int32 Dx = -1; Dx <= 1; ++Dx)
+	{
+		for (int32 Dy = -1; Dy <= 1; ++Dy)
+		{
+			const auto* In = HatchesIn.Find(C + FIntPoint(Dx, Dy));
+			if (!In) { continue; }
+			for (const int32 I : *In) { if (!Hatches[I].bTried && FMath::Abs(Hatches[I].Mid.Z - Near.Z) < 260.0) { TryHatch(I); } }
+		}
+	}
+}
+
+/** A place to stand on both sides, not too far below the sill, with a wall under it and nothing in the opening but the glass. */
+void FZombiePaths::TryHatch(int32 I)
+{
+	FHatch& H = Hatches[I];
+	H.bTried = true;
+	H.Spot[0] = H.Spot[1] = -1;
+	H.bShut = IsShut && IsShut(H.Id);
+	const FVector Side(-H.Normal.Y, H.Normal.X, 0.0);
+	for (int32 K = 0; K < 2; ++K)
+	{
+		const FVector Out = H.Normal * (K == 0 ? 1.0 : -1.0);
+		for (const double Off : { 60.0, 75.0, 90.0, 48.0 })
+		{
+			const FVector P = H.Mid + Out * Off;
+			double Z = 0.0;
+			if (!Floor(FVector2D(P), H.Mid.Z + 25.0, H.Mid.Z - HighestSill, Z) || H.Mid.Z - Z < 30.0) { continue; }
+			const int32 S = Nearest(FVector(P.X, P.Y, Z));
+			if (S < 0) { continue; }
+			const FVector D = Spots[S].At - H.Mid;
+			const double Far = FVector::DotProduct(D, Out);
+			if (Far < 30.0 || Far > 115.0 || FMath::Abs(FVector::DotProduct(D, Side)) > FMath::Min(H.Half - 12.0, 45.0) || -D.Z < 30.0 || -D.Z > HighestSill) { continue; }
+			H.Spot[K] = S;
+			H.Ends[K] = Spots[S].At;
+			break;
+		}
+		if (H.Spot[K] < 0) { H.Spot[0] = -1; return; }
+	}
+	FCollisionObjectQueryParams Built(ECC_WorldStatic);
+	FHitResult Hit;
+	const FVector Low(0, 0, -18.0), High(0, 0, 60.0), Off = H.Normal * 48.0;
+	const bool bWall = World->LineTraceSingleByObjectType(Hit, H.Mid + Off + Low, H.Mid - Off + Low, Built, Query());
+	const bool bFree = H.bShut || !World->SweepSingleByObjectType(Hit, H.Mid + Off + High, H.Mid - Off + High, FQuat::Identity, Built, FCollisionShape::MakeSphere(22.0f), Query());
+	if (!bWall || !bFree) { H.Spot[0] = H.Spot[1] = -1; return; }
+	HatchWays.Add(I);
+	HatchAt.Add(H.Spot[0], I);
+	HatchAt.Add(H.Spot[1], I);
+}
+
+void FZombiePaths::Opened(int32 Id) { for (FHatch& H : Hatches) { if (H.Id == Id) { H.bShut = false; } } }
+
+double FZombiePaths::HatchCost(int32 I, bool bWithBoards) const
+{
+	const FHatch& H = Hatches[I];
+	const FVector Off = H.Normal * 45.0, Up(0, 0, 40.0);
+	return FVector::Dist(H.Ends[0], H.Ends[1]) + (H.bShut ? 350.0 : 150.0) + (bWithBoards ? TollBetween(H.Mid + Off + Up, H.Mid - Off + Up) : 0.0);
+}
+
+int32 FZombiePaths::HatchTo(const FVector& Here, const FVector& To, int32& OutSide) const
+{
+	for (const int32 I : HatchWays)
+	{
+		const FHatch& H = Hatches[I];
+		for (int32 K = 0; K < 2; ++K)
+		{
+			if (FVector::DistSquared(H.Ends[1 - K], To) > 25.0 || FVector::DistSquared2D(H.Ends[K], Here) > FMath::Square(170.0) || FMath::Abs(H.Ends[K].Z - Here.Z) > 60.0) { continue; }
+			if (FVector::DotProduct(Here - H.Mid, H.Normal) * (K == 0 ? 1.0 : -1.0) < 0.0) { continue; }      // it is through already
+			OutSide = K;
+			return I;
+		}
+	}
+	return -1;
+}
+
+void FZombiePaths::HatchesNear(const FVector& Here, double Far, TArray<TPair<int32, int32>>& Out) const
+{
+	Out.Reset();
+	for (const int32 I : HatchWays)
+	{
+		const FHatch& H = Hatches[I];
+		const int32 K = FVector::DotProduct(Here - H.Mid, H.Normal) > 0.0 ? 0 : 1;
+		if (FMath::Abs(H.Ends[K].Z - Here.Z) < 90.0 && FVector::DistSquared2D(H.Ends[K], Here) < FMath::Square(Far)) { Out.Emplace(I, K); }
+	}
+}
+
+bool FZombiePaths::Hold(int32 I, const UObject* Who, double Now)
+{
+	FHatch& H = Hatches[I];
+	if (H.By.Get() != Who && H.By.IsValid() && Now < H.HeldUntil) { return false; }
+	H.By = Who;
+	H.HeldUntil = Now + 0.4;
+	return true;
 }
 
 int32 FZombiePaths::Touch(const FBox& Box)
 {
 	const FBox B(Box.Min - FVector(70, 70, 260), Box.Max + FVector(70, 70, 120));
+	ForgetDrops(&B);
 	int32 N = 0;
 	for (FSpot& S : Spots) { if (S.bLinked && B.IsInside(S.At)) { S.bLinked = false; ++N; } }
+	for (int32 I = 0; I < Hatches.Num(); ++I)
+	{
+		FHatch& H = Hatches[I];
+		if (!H.bTried || !B.ExpandBy(FVector(80, 80, 0)).IsInside(H.Mid)) { continue; }
+		HatchWays.Remove(I);
+		for (const int32 S : H.Spot) { if (S >= 0) { HatchAt.Remove(S, I); } }
+		TryHatch(I);
+	}
 	return N;
 }
 
@@ -134,6 +257,7 @@ const int32* FZombiePaths::Links(int32 I)
 {
 	if (!Spots[I].bLinked)
 	{
+		if (HatchesIn.Num() > 0) { const FVector Here = Spots[I].At; TryHatches(Here); }
 		int32 L[8];
 		const FVector A = Spots[I].At;
 		const FIntPoint S = Spots[I].Square;
@@ -163,6 +287,7 @@ double FZombiePaths::Guess(int32 I) const
 
 void FZombiePaths::Begin(int32 From, int32 Goal, double MaxCost, int32 MaxSpots, bool bBack)
 {
+	LookDown();
 	bBackward = bBack;
 	Open.Reset();
 	bReached = false;
@@ -198,6 +323,7 @@ bool FZombiePaths::Step(double BudgetMs)
 		if (End >= 0 && Guess(O.Spot) < Guess(Best)) { Best = O.Spot; }
 		if (O.Spot == End) { Best = End; bReached = true; break; }
 		if (++Looked > Limit) { break; }
+		if (DropFrom.Num() > 0) { StepDrops(O.Spot); }
 		const int32* Link = Links(O.Spot);   // may add spots: no references across this
 		int32 To[8];
 		FMemory::Memcpy(To, Link, sizeof(To));
@@ -209,6 +335,21 @@ bool FZombiePaths::Step(double BudgetMs)
 			FSpot& S = Spots[N];
 			if (bBackward && A.Z - S.At.Z > StepUp) { continue; }
 			const double Far = FVector::Dist(A, S.At), Cost = Here + Far + TollBetween(A, S.At);
+			if (Walked + Far > Farthest || (S.Mark == Mark && Cost >= S.Cost - 0.01)) { continue; }
+			S.Mark = Mark;
+			S.Walk = Walked + Far;
+			S.Cost = Cost;
+			S.From = O.Spot;
+			S.bClosed = false;
+			Open.HeapPush(FOpen{ Cost + Guess(N), N });
+		}
+		if (HatchAt.Num() == 0) { continue; }
+		for (auto It = HatchAt.CreateConstKeyIterator(O.Spot); It; ++It)      // over a sill
+		{
+			const FHatch& H = Hatches[It.Value()];
+			const int32 N = H.Spot[0] == O.Spot ? H.Spot[1] : H.Spot[0];
+			FSpot& S = Spots[N];
+			const double Far = HatchCost(It.Value(), false), Cost = Here + HatchCost(It.Value(), true);
 			if (Walked + Far > Farthest || (S.Mark == Mark && Cost >= S.Cost - 0.01)) { continue; }
 			S.Mark = Mark;
 			S.Walk = Walked + Far;
@@ -296,6 +437,8 @@ TArray<FVector> FZombiePaths::Straighten(const TArray<int32>& Way)
 		{
 			if (Straight(Way[I], Way[I + Leap])) { J = I + Leap; break; }
 		}
+		FVector Through;
+		if (DropBetween(Way[I], Way[J], Through)) { if (Out.Num() == 0) { Out.Add(Spots[Way[I]].At); } Out.Add(Through); }
 		Out.Add(Spots[Way[J]].At);
 		I = J;
 	}

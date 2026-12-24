@@ -172,7 +172,7 @@ const TArray<FHabershamSeg>& AHabershamElements::HomeRun(int32 I)
 	if (const TArray<FHabershamSeg>* Found = HomeRuns.Find(I)) { return *Found; }
 	TArray<FHabershamSeg>& Out = HomeRuns.Add(I);
 	TArray<uint8> Glb;
-	if (!FFileHelper::LoadFileToArray(Glb, *FPaths::Combine(FixtureDir, MoveStr(Records[I], TEXT("fixture")) + TEXT(".glb"))) || Glb.Num() <= 28) { return Out; }
+	if (!FFileHelper::LoadFileToArray(Glb, *ModelPath(MoveStr(Records[I], TEXT("fixture")))) || Glb.Num() <= 28) { return Out; }
 	const uint32 JsonLen = *reinterpret_cast<const uint32*>(Glb.GetData() + 12);
 	const int32 Start = 28 + JsonLen, N = (Glb.Num() - Start) / 40;      // positions, normals, colors; no indices
 	const FTransform F(Turn(RotY[I]), Centers[I], Sizes[I]);
@@ -312,6 +312,7 @@ void AHabershamElements::DrawRun(int32 I)
 	DropRun(I);
 	const TArray<FHabershamSeg>* Segs = NewRuns.Find(I);
 	if (Segs == nullptr || !VisibleNow[I]) { return; }
+	if (const FBroken* B = Broken.Find(I)) { Segs = &B->Left; }      // a hole in a floor goes through it
 	const FString Cat = MoveStr(Records[I], TEXT("category"));
 	const bool bOwn = ColorNow[I] == BaseColors[I];      // its own colors, unless the schedule or a picked color says otherwise
 	TArray<TPair<int32, int32>>& Mine = RunParts.Add(I);

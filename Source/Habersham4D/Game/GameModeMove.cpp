@@ -117,6 +117,11 @@ void AHabersham4DGameMode::BuildMoves()
 	{
 		for (const int32 B : Blinds) { if (Reg->BuildingId[W] == Reg->BuildingId[B] && FVector::Dist(Reg->CenterOf(W), Reg->CenterOf(B)) < 0.3) { Mv.With.FindOrAdd(W).Add(B); } }
 	}
+	for (const auto& L : Reg->LeafOf)      // a patio door's working leaf is a record beside the one with its frame
+	{
+		Mv.With.FindOrAdd(L.Key).AddUnique(L.Value);
+		Mv.With.FindOrAdd(L.Value).AddUnique(L.Key);
+	}
 	DoorHome = Doors;
 	LampHome = Fixtures;
 	CamHome = Cams;

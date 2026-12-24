@@ -7,6 +7,7 @@
 #include "Pawns/WalkPawn.h"
 #include "Game/HabershamPlayerController.h"
 #include "Engine/World.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 
@@ -295,6 +296,29 @@ void AHabersham4DGameMode::TestMoves()
 			for (int32 K = 0; K < 3; ++K) { UndoMove(false); }
 			Check(!Reg->IsRunChanged(I), FString::Printf(TEXT("%s: undone"), Cat));
 		}
+		{
+			// A patio door: its working leaf is a record of its own, and the fixed one has its own collision.
+			int32 Leaf = -1;
+			for (const auto& L : Reg->LeafOf) { if (Reg->IsVisibleRecord(L.Key) && Mv.DoorOf.Contains(L.Value)) { Leaf = L.Value; break; } }
+			Check(Leaf >= 0, TEXT("there is a patio door that opens"));
+			if (Leaf >= 0)
+			{
+				const int32 Frame = Reg->DoorOf[Leaf], D = Mv.DoorOf[Leaf];
+				const FHabershamMoves::FPick M = PickFor(Of(Leaf), true);
+				const FVector To = M.U * 0.3048;
+				BuildCollision();
+				const int32 K = GlassRecords.Find(Frame);
+				FTransform Was, Now;
+				const bool bGlass = K >= 0 && FixedGlass->GetInstanceTransform(K, Was, true);
+				Move(M, To, 0.0);
+				BuildCollision();
+				const TArray<int32> L = Changed();
+				Check(L.Num() == 2 && L.Contains(Leaf) && L.Contains(Frame) && Doors[D].ClosedAt.Equals(DoorHome[D].ClosedAt + To, 1e-6), FString::Printf(TEXT("a patio door moves with both its leaves and nothing else (%d)"), L.Num()));
+				Check(bGlass && FixedGlass->GetInstanceTransform(K, Now, true) && (Now.GetLocation() - Was.GetLocation()).Equals(HabershamCoords::ToUE(To), 0.1), TEXT("and you bump into its glass in the new place"));
+				UndoMove(false);
+				Check(Changed().Num() == 0, TEXT("undone"));
+			}
+		}
 		SetMoving(false);
 		// On foot in front of the mirror, holding it, when zombie mode starts.
 		const double R = FMath::DegreesToRadians(Reg->RotOf(Mirror));
@@ -356,6 +380,42 @@ void AHabersham4DGameMode::TestMoves()
 		H.Normal = HabershamCoords::DirToUE(P.N);
 		const FHabershamBreak B = Reg->Break(H);
 		Check(B.Any(), FString::Printf(TEXT("a hole in the moved wall: %d studs, %d sheets"), B.Studs, B.Sheets));
+		{
+			// A hole in a floor cuts a rerouted run in it, and mending joins it again.
+			int32 I = -1, Seg = -1;
+			double Top = 0.0;
+			for (int32 J = 0; J < Reg->Num() && I < 0; ++J)
+			{
+				if (Mv.Cat[J] != "hvac_rough" && Mv.Cat[J] != "plumbing_rough" && Mv.Cat[J] != "electrical_rough") { continue; }
+				const TArray<FHabershamSeg>& S = Reg->RunNow(J);
+				for (int32 K = 0; K < S.Num(); ++K)
+				{
+					if (S[K].Kind != 2 && FVector::Dist(S[K].P, S[K].Q) > 2.5 && FMath::Abs(S[K].P.Y - S[K].Q.Y) < 0.05 && Reg->UpperFloor(HabershamCoords::ToUE((S[K].P + S[K].Q) * 0.5), Top)) { I = J; Seg = K; break; }
+				}
+			}
+			Check(I >= 0, TEXT("there is a run inside an upper floor"));
+			if (I >= 0)
+			{
+				TArray<FHabershamSeg> S = Reg->RunNow(I);
+				const FVector D = (S[Seg].Q - S[Seg].P).GetSafeNormal(), Side = FVector(-D.Z, 0.0, D.X) * 0.05;
+				S[Seg].P += Side;
+				S[Seg].Q += Side;
+				const FVector Mid = (S[Seg].P + S[Seg].Q) * 0.5;
+				Reg->SetRun(I, S);
+				Mv.Rerun.Add(I);
+				const int32 Whole = Reg->NumRunParts(I);
+				FHabershamHole F;
+				F.At = HabershamCoords::ToUE(Mid);
+				F.Normal = FVector::UpVector;
+				F.Radius = 50.0;
+				const bool bFloor = ThroughFloor(F, Top);
+				Reg->Break(F);
+				const int32 Cut = Reg->NumRunParts(I);
+				Check(bFloor && Whole == S.Num() && Cut != Whole && Reg->IsVisibleRecord(I), FString::Printf(TEXT("a hole through a floor cuts a rerouted %s: %d pieces drawn, %d before"), *Mv.Cat[I].ToString(), Cut, Whole));
+				Reg->MendBreaks();
+				Check(Reg->NumRunParts(I) == Whole, TEXT("mended, it is whole and still rerouted"));
+			}
+		}
 		SetZombieMode(false);
 		Check(!Reg->IsBroken() && FMath::Abs((Reg->CenterOf(Wall) - TestPlaces[Wall].Center).Size() - 0.6096) < 1e-6, TEXT("mended, it stands where it was moved to"));
 		ResetAllMoves();

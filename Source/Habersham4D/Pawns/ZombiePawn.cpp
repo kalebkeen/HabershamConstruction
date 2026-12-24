@@ -28,6 +28,7 @@ namespace
 	constexpr float RunFeet = 210.0f;
 	constexpr float QuickFeet = 119.0f;     // the fourth walk
 	constexpr float CrawlFeet = 33.0f;
+	constexpr float GetUpUntil = 2.45f;     // on its feet again in anim_Attack_A
 	const TCHAR* Pack = TEXT("/Game/ZombieAnimationPack/Animations/Mannequin_UE5/");
 	const TCHAR* Sampler = TEXT("/Game/InfectedNPCSampler/Animations/RootMotion/");
 	const TCHAR* Kit = TEXT("/Game/FirstPersonHorrorKit/Audio/Zombie/");
@@ -71,7 +72,7 @@ AHabershamZombie::AHabershamZombie()
 
 const TCHAR* AHabershamZombie::MoodName(EMood M)
 {
-	static const TCHAR* Names[] = { TEXT("idle"), TEXT("wander"), TEXT("notice"), TEXT("chase"), TEXT("attack"), TEXT("break"), TEXT("stagger"), TEXT("dead") };
+	static const TCHAR* Names[] = { TEXT("idle"), TEXT("wander"), TEXT("notice"), TEXT("chase"), TEXT("attack"), TEXT("break"), TEXT("stagger"), TEXT("dead"), TEXT("climb") };
 	return Names[(int32)M];
 }
 
@@ -122,6 +123,7 @@ bool AHabershamZombie::Dress(const FString& MeshPath)
 	AddStrike(P + TEXT("anim_Attack_D"), 0.55f, 1.15f, 0.95f);
 	AddStrike(I + TEXT("A_Infected_Attack_Swipe_R"), 1.22f, 2.05f, 1.45f);
 	AddStrike(P + TEXT("anim_Attack_A"), 0.62f, 2.45f, 1.1f);       // throws itself at you, falls and gets up again
+	if (StrikeList.Num() > 0) { if (UAnimSequence* A = LoadIfThere<UAnimSequence>(P + TEXT("anim_Attack_A"))) { GetsUp = { A, 1.0f, 1.0f }; } }
 	AddStrike(P + TEXT("anim_Attack_B"), 0.95f, 1.55f, 1.1f);
 	if (UAnimSequence* A = Load(*(P + TEXT("anim_Attack_C")))) { CrawlStrike = { A, 1.85f, 2.9f, 1.2f, 1.2f }; }     // the part on the ground
 	for (const TCHAR* N : { TEXT("WAV_Zombie_1"), TEXT("WAV_Zombie_2"), TEXT("WAV_Zombie_3") }) { if (USoundBase* S = LoadSound(*(K + N))) { Moans.Add(S); } }
@@ -160,6 +162,9 @@ FVector AHabershamZombie::Feet() const { return GetActorLocation() - FVector(0.0
 void AHabershamZombie::PlaceAt(const FVector& At, double YawDeg)
 {
 	if (Death >= 0) { Mend(); }
+	if (UHabershamSequenceAnim* A = Anim(); A && Mood == EMood::Climb) { A->FoldWeight = 0.0f; }
+	Window = WindowIndex = -1;
+	bRound = false;
 	SetActorLocationAndRotation(At + FVector(0.0, 0.0, HalfHeight + 2.0), FRotator(0.0, YawDeg, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
 	GetCharacterMovement()->Velocity = FVector::ZeroVector;
 	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
@@ -195,6 +200,7 @@ void AHabershamZombie::SetWay(int32 InWay, bool bInRuns)
 	bRuns = bInRuns && Moves != Crawler;
 	bLeft = FMath::RandBool();
 	StartsAt = FMath::FRand();
+	Taste = FMath::RandBool() ? FMath::FRandRange(250.0, 950.0) : 0.0;
 	Side = FMath::FRandRange(110.0, 330.0) * (FMath::RandBool() ? 1.0 : -1.0);
 	TSharedRef<TArray<FBoneBend>, ESPMode::ThreadSafe> B = MakeShared<TArray<FBoneBend>, ESPMode::ThreadSafe>();
 	auto Add = [&](FBoneBend E)
@@ -515,10 +521,26 @@ void AHabershamZombie::FindWay(float Dt)
 		if (A >= 0 && Prey.Spot >= 0 && Off < 800.0 && Paths->Straight(A, Prey.Spot))
 		{
 			Way = { Prey.Feet };
-			if (Off > 260.0) { const int32 S = Beside(Prey.Feet, Side * FMath::Min(1.0, (Off - 200.0) / 350.0), -1); if (S >= 0) { Way = { Paths->SpotAt(S), Prey.Feet }; } }
+			const FVector Off2 = (Feet() - Prey.Feet).GetSafeNormal2D();
+			const double Turned = FMath::FindDeltaAngleDegrees(Off2.Rotation().Yaw, Round);
+			int32 S = -1;
+			if (bRound && Off < 480.0 && FMath::Abs(Turned) > 25.0)
+			{
+				// Those before it are in its way: round them to where there is room, a third of a turn at a time.
+				S = Paths->Nearest(Prey.Feet + Off2.RotateAngleAxis(FMath::Clamp(Turned, -55.0, 55.0), FVector::UpVector) * FMath::Clamp(Off, 125.0, 230.0));
+				if (S >= 0 && Paths->Straight(A, S) && Paths->Straight(S, Prey.Spot)) { Way = { Paths->SpotAt(S), Prey.Feet }; }
+			}
+			else if (bRuns && Off > 320.0 && Prey.Going.SizeSquared2D() > FMath::Square(120.0))
+			{
+				// To where you will be, not to where you are.
+				S = Paths->Nearest(Prey.Feet + Prey.Going * FMath::Min(0.9, Off / (RunSpeed + Prey.Going.Size2D())));
+				if (S >= 0 && Paths->Straight(A, S) && Paths->Straight(S, Prey.Spot)) { Way = { Paths->SpotAt(S), Prey.Feet }; }
+			}
+			else if (Off > 260.0) { S = Beside(Prey.Feet, Side * FMath::Min(1.0, (Off - 200.0) / 350.0), -1); if (S >= 0) { Way = { Paths->SpotAt(S), Prey.Feet }; } }
 		}
 		else if (A >= 0 && Paths->IsCurrent(*Field) && Field->Has(A))
 		{
+			if (PickWindow(A)) { Lost = 0.0; WayAt = 0; return; }
 			Way = Paths->WayIn(*Field, A);
 			if (Way.Num() == 0 && Off < 1e5) { Way = { Prey.Feet }; }
 			else if (Way.Num() > 1 && FVector::Dist2D(Way[0], Feet()) > 250.0) { const int32 S = Beside(Way[0], Side * 0.5, Paths->Nearest(Way[1])); if (S >= 0) { Way[0] = Paths->SpotAt(S); } }
@@ -551,12 +573,246 @@ void AHabershamZombie::FindWay(float Dt)
 	}
 }
 
+/** A window close by that is not much farther than the shortest way: some take it, so that they do not all come through one door. */
+bool AHabershamZombie::PickWindow(int32 At)
+{
+	if (Taste <= 0.0 || !InWindow) { return false; }
+	TArray<TPair<int32, int32>> Near;
+	Paths->HatchesNear(Feet(), 1000.0, Near);
+	int32 Best = -1;
+	double Least = Field->Cost[At] + Taste;
+	for (int32 K = 0; K < Near.Num(); ++K)
+	{
+		const FZombiePaths::FHatch& H = Paths->AllHatches()[Near[K].Key];
+		const int32 From = H.Spot[Near[K].Value], To = H.Spot[1 - Near[K].Value];
+		// Only one that brings it nearer to you, or it would climb in and out again.
+		if (!Field->Has(To) || Field->Cost[To] > Field->Cost[At] - 100.0f) { continue; }
+		const double All = FVector::Dist2D(Feet(), Paths->SpotAt(From)) + Paths->HatchCost(Near[K].Key, true) + Field->Cost[To]
+			+ 200.0 * (HashCombineFast(GetUniqueID(), GetTypeHash(H.Id)) % 100) / 100.0;      // not all of them the same one
+		if (All < Least && (From == At || Paths->Straight(At, From))) { Least = All; Best = K; }
+	}
+	if (Best < 0) { return false; }
+	const FZombiePaths::FHatch& H = Paths->AllHatches()[Near[Best].Key];
+	const int32 From = H.Spot[Near[Best].Value], To = H.Spot[1 - Near[Best].Value];
+	Way.Reset();
+	if (From != At && FVector::Dist2D(Feet(), Paths->SpotAt(From)) > 30.0) { Way.Add(Paths->SpotAt(From)); }
+	Way.Add(Paths->SpotAt(To));
+	Way.Append(Paths->WayIn(*Field, To));
+	return true;
+}
+
+// ---- through a window
+
+/** What stops it where it is breaking something: a door, planks or glass. */
+int32 AHabershamZombie::Blocking() const
+{
+	if (Window >= 0) { return InWindow ? InWindow(Window, Feet()) : -1; }
+	return DoorAhead ? DoorAhead(Feet(), DoorSpot) : -1;
+}
+
+/** The next step is over a sill: up to it, whatever is in the window out of the way, then in. One at a time; the others help to break it or wait. */
+void AHabershamZombie::AtWindow(int32 Index, int32 FromSide, float Dt, double Speed)
+{
+	const FZombiePaths::FHatch& H = Paths->AllHatches()[Index];
+	const FVector Here = Feet(), To = H.Ends[FromSide] - Here;
+	const double Dist = To.Size2D();
+	const bool bMine = Dist < 160.0 && Paths->Hold(Index, this, GetWorld()->GetTimeSeconds());
+	const int32 In = InWindow(H.Id, Here);
+	StuckFor += Dt;
+	const bool bHeld = StuckFor > 0.8 && FVector::Dist2D(Here, StuckAt) < 20.0;
+	if (StuckFor > 0.8)
+	{
+		// It cannot get up to it.
+		StuckCount = bHeld && bMine && Dist >= 75.0 ? StuckCount + 1 : 0;
+		if (StuckCount > 3) { ++Unstuck; const FVector At = H.Ends[FromSide]; const float Had = Health; PlaceAt(At, Facing); Health = Had; Go(EMood::Chase); return; }
+		StuckAt = Here;
+		StuckFor = 0.0;
+	}
+	if (In >= 0 && (Dist < 42.0 || (Dist < 140.0 && bHeld)))
+	{
+		Door = In;
+		Blows = 0;
+		Window = H.Id;
+		WindowIndex = Index;
+		DoorSpot = FVector(H.Mid.X, H.Mid.Y, Here.Z);
+		Way.Reset();
+		Strike = -1;
+		Go(EMood::Break);
+		return;
+	}
+	if (In < 0 && bMine && (Dist < 42.0 || (Dist < 75.0 && bHeld))) { StartClimb(H, FromSide); return; }
+	if (!bMine && Dist < 130.0)
+	{
+		Turn(H.Mid - Here, Dt, 160.0f);
+		MakeRoom();
+		return;
+	}
+	Turn(To, Dt, Speed > 100.0 ? 420.0f : 160.0f);
+	GetCharacterMovement()->MaxWalkSpeed = Speed * Pace();
+	AddMovementInput((To.GetSafeNormal2D() + (bMine ? FVector::ZeroVector : Apart * 0.8)).GetSafeNormal2D(), 1.0f);
+}
+
+void AHabershamZombie::StartClimb(const FZombiePaths::FHatch& H, int32 FromSide)
+{
+	Window = H.Id;
+	WindowIndex = Paths ? (int32)(&H - Paths->AllHatches().GetData()) : -1;
+	ClimbFrom = Feet();
+	ClimbEnd = H.Ends[1 - FromSide];
+	const FVector Across = H.Normal * (FromSide == 0 ? -1.0 : 1.0), Aside(-Across.Y, Across.X, 0.0);
+	// Through the opening where it stands, but not through the jamb.
+	const double Off = FVector::DotProduct(ClimbFrom - H.Mid, Aside), Room = FMath::Max(0.0, H.Half - 32.0);
+	Sill = H.Mid + Aside * FMath::Clamp(Off, -Room, Room);
+	ClimbFor = Moves == Crawler ? 2.9 : bRuns ? 1.45 : 2.1;
+	Way.Reset();
+	bAsked = false;
+	Strike = -1;
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	Facing = Across.Rotation().Yaw;
+	Go(EMood::Climb);
+	if (UHabershamSequenceAnim* A = Anim())
+	{
+		if (Moves == Crawler && Crawls[0]) { A->Play(Crawls[bLeft && Crawls[1] ? 1 : 0], true, 1.8f, 0.3f); }
+		else { A->Play(IdleSeq, true, 0.6f, 0.25f); }
+	}
+}
+
+namespace
+{
+	/** Values at moments, smoothly from one to the next. */
+	template <class T>
+	struct TMoment { double Key; T Value; };
+	using FKeyV = TMoment<FVector>;
+	using FKeyD = TMoment<double>;
+	template <class T, size_t N>
+	T KeyAt(const TMoment<T> (&Keys)[N], double At)
+	{
+		for (size_t K = 1; K < N; ++K)
+		{
+			if (At < Keys[K].Key) { return FMath::Lerp(Keys[K - 1].Value, Keys[K].Value, FMath::SmoothStep(0.0, 1.0, (At - Keys[K - 1].Key) / (Keys[K].Key - Keys[K - 1].Key))); }
+		}
+		return Keys[N - 1].Value;
+	}
+
+	/** One leg over the sill, the body bent low with its hands on it, the other leg after. bOther: the other leg first. */
+	TSharedRef<const TArray<FBoneBend>, ESPMode::ThreadSafe> Climbing(double At, bool bOther)
+	{
+		static const FKeyV Thigh1[] = { { 0.0, FVector(0.10, 0.05, -1) }, { 0.22, FVector(0.18, 0.9, 0.75) }, { 0.35, FVector(0.18, 1, 0.55) }, { 0.45, FVector(0.18, 1, 0.10) }, { 0.62, FVector(0.14, 0.55, -1) }, { 1.0, FVector(0.10, 0.05, -1) } };
+		static const FKeyV Calf1[] = { { 0.0, FVector(0.02, -0.10, -1) }, { 0.22, FVector(0.02, -0.35, -1) }, { 0.35, FVector(0.02, 0.9, -0.3) }, { 0.62, FVector(0.02, 0.05, -1) }, { 1.0, FVector(0.02, -0.10, -1) } };
+		static const FKeyV Thigh2[] = { { 0.0, FVector(-0.10, 0.05, -1) }, { 0.34, FVector(-0.12, -0.25, -1) }, { 0.52, FVector(-0.30, -0.45, -0.8) }, { 0.62, FVector(-0.44, 0.25, -0.30) }, { 0.72, FVector(-0.45, 0.8, -0.25) }, { 0.88, FVector(-0.14, 0.45, -1) }, { 1.0, FVector(-0.10, 0.05, -1) } };
+		static const FKeyV Calf2[] = { { 0.0, FVector(-0.02, -0.10, -1) }, { 0.34, FVector(-0.02, -0.25, -1) }, { 0.52, FVector(-0.05, -1, -0.05) }, { 0.72, FVector(-0.05, -0.75, -0.35) }, { 0.88, FVector(-0.02, -0.2, -1) }, { 1.0, FVector(-0.02, -0.10, -1) } };
+		static const FKeyV UpArm[] = { { 0.0, FVector(0.25, 0.2, -1) }, { 0.14, FVector(0.30, 0.85, -0.55) }, { 0.50, FVector(0.32, 0.35, -1) }, { 0.72, FVector(0.45, 0.1, -0.9) }, { 1.0, FVector(0.25, 0.2, -1) } };
+		static const FKeyV LowArm[] = { { 0.0, FVector(0.05, 0.3, -1) }, { 0.14, FVector(0.0, 0.9, -0.6) }, { 0.50, FVector(0.0, 0.25, -1) }, { 0.72, FVector(0.1, 0.5, -0.8) }, { 1.0, FVector(0.05, 0.3, -1) } };
+		static const FKeyD Stoop[] = { { 0.0, 0.0 }, { 0.2, -34.0 }, { 0.5, -46.0 }, { 0.75, -30.0 }, { 1.0, 0.0 } };
+		TSharedRef<TArray<FBoneBend>, ESPMode::ThreadSafe> L = MakeShared<TArray<FBoneBend>, ESPMode::ThreadSafe>();
+		auto Put = [&](const TCHAR* Bone, const TCHAR* Child, FVector To)
+		{
+			FBoneBend E;
+			E.Bone = Bone;
+			if (Child) { E.Child = Child; }
+			E.Turn = To;
+			L->Add(E);
+		};
+		const double S = KeyAt(Stoop, At), M = bOther ? -1.0 : 1.0;
+		const FVector Mirror(M, 1, 1);
+		Put(TEXT("spine_01"), nullptr, FVector(S * 0.6, 0, 0));
+		Put(TEXT("spine_03"), nullptr, FVector(S * 0.4, 0, 0));
+		Put(TEXT("neck_01"), nullptr, FVector(-S * 0.9, 0, 0));      // its eyes on you
+		Put(TEXT("head"), nullptr, FVector(-S * 0.75, 0, 0));
+		const TCHAR *ThighA = bOther ? TEXT("thigh_r") : TEXT("thigh_l"), *CalfA = bOther ? TEXT("calf_r") : TEXT("calf_l"), *FootA = bOther ? TEXT("foot_r") : TEXT("foot_l");
+		const TCHAR *ThighB = bOther ? TEXT("thigh_l") : TEXT("thigh_r"), *CalfB = bOther ? TEXT("calf_l") : TEXT("calf_r"), *FootB = bOther ? TEXT("foot_l") : TEXT("foot_r");
+		Put(ThighA, CalfA, KeyAt(Thigh1, At) * Mirror);
+		Put(CalfA, FootA, KeyAt(Calf1, At) * Mirror);
+		Put(ThighB, CalfB, KeyAt(Thigh2, At) * Mirror);
+		Put(CalfB, FootB, KeyAt(Calf2, At) * Mirror);
+		const FVector U = KeyAt(UpArm, At), D = KeyAt(LowArm, At), Right(-1, 1, 1);
+		Put(TEXT("upperarm_l"), TEXT("lowerarm_l"), U);
+		Put(TEXT("lowerarm_l"), TEXT("hand_l"), D);
+		Put(TEXT("upperarm_r"), TEXT("lowerarm_r"), U * Right);
+		Put(TEXT("lowerarm_r"), TEXT("hand_r"), D * Right);
+		return L;
+	}
+}
+
+/** Where it is, 0 before the window to 1 behind it. */
+void AHabershamZombie::ClimbTo(double At)
+{
+	UHabershamSequenceAnim* A = Anim();
+	const FVector Across = FRotator(0.0, Facing, 0.0).Vector();
+	auto Along = [&](const FVector& P) { return FVector::DotProduct(P - Sill, Across); };
+	const double In = Along(ClimbFrom), Out = Along(ClimbEnd), Z0 = ClimbFrom.Z, Z1 = ClimbEnd.Z;
+	const FVector SideIn = ClimbFrom - Sill - Across * In, SideOut = ClimbEnd - Sill - Across * Out;
+	double X, Z, Lean = 0.0;
+	if (Moves == Crawler)
+	{
+		// On its belly up the wall, over the sill and down again head first.
+		const FKeyD Xs[] = { { 0.0, In }, { 0.38, FMath::Max(In, -42.0) }, { 0.60, 0.0 }, { 0.80, FMath::Min(Out, 42.0) }, { 1.0, Out } };
+		const FKeyD Zs[] = { { 0.0, Z0 }, { 0.38, FMath::Lerp(Z0, Sill.Z, 0.75) }, { 0.60, Sill.Z + 9.0 }, { 0.80, FMath::Lerp(Z1, Sill.Z, 0.7) }, { 1.0, Z1 } };
+		const FKeyD Leans[] = { { 0.0, 0.0 }, { 0.30, 62.0 }, { 0.60, 0.0 }, { 0.78, -52.0 }, { 1.0, 0.0 } };
+		X = KeyAt(Xs, At);
+		Z = KeyAt(Zs, At);
+		Lean = KeyAt(Leans, At);
+	}
+	else
+	{
+		// The hips stay a little above the sill; the legs do the rest.
+		const double Over = FMath::Max(Sill.Z - 44.0, FMath::Max(Z0, Z1));
+		const FKeyD Xs[] = { { 0.0, In }, { 0.24, FMath::Max(In, -44.0) }, { 0.52, -4.0 }, { 0.78, FMath::Min(Out, 34.0) }, { 1.0, Out } };
+		const FKeyD Zs[] = { { 0.0, Z0 }, { 0.20, FMath::Lerp(Z0, Over, 0.25) }, { 0.45, Over }, { 0.62, Over }, { 0.86, Z1 }, { 1.0, Z1 } };
+		X = KeyAt(Xs, At);
+		Z = KeyAt(Zs, At);
+		if (A)
+		{
+			A->Folds = Climbing(At, bLeft);
+			A->FoldWeight = (float)FMath::Min(1.0, FMath::Min(At / 0.12, (1.0 - At) / 0.10));
+		}
+	}
+	// Sideways to the middle of the opening and back out to where it is going.
+	const double Aside = FMath::Clamp(At < 0.5 ? 1.0 - At / 0.3 : (At - 0.7) / 0.3, 0.0, 1.0);
+	FVector P = Sill + Across * X + (At < 0.5 ? SideIn : SideOut) * Aside;
+	P.Z = Z;
+	const FRotator Turned(Lean, Facing, 0.0);
+	SetActorLocationAndRotation(P + Turned.RotateVector(FVector(0, 0, HalfHeight)), Turned, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void AHabershamZombie::EndClimb()
+{
+	ClimbTo(1.0);
+	if (UHabershamSequenceAnim* A = Anim()) { A->FoldWeight = 0.0f; }
+	SetActorLocationAndRotation(ClimbEnd + FVector(0, 0, HalfHeight + 2.0), FRotator(0.0, Facing, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
+	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	Window = WindowIndex = -1;
+	AskIn = 0.0;
+	++Climbs;
+	Go(EMood::Chase);
+	if (OnClimb) { OnClimb(); }
+	// Shot in the leg on the sill: down it goes now.
+	if (Moves != Crawler && Crawls[0] && FallsAhead.Num() > 0 && (HasLost(ShinL) || HasLost(ShinR) || LegHurt > 0.35f * Whole)) { GoDown(); }
+}
+
+void AHabershamZombie::PoseClimb(const FZombiePaths::FHatch& H, int32 FromSide, double Through)
+{
+	bPosed = true;
+	PlaceAt(H.Ends[FromSide], 0.0);
+	StartClimb(H, FromSide);
+	if (UHabershamSequenceAnim* A = Anim()) { A->BendWeight = A->BendTo = 0.0f; A->bClockHeld = true; A->Play(A->Playing(), true, 0.0f, 0.0f, true); }
+	ClimbTo(Through);
+}
+
+/** Room for the others, on top of the way it goes: not into a hole in the floor. */
+FVector AHabershamZombie::RoomFor(const FVector& Dir) const
+{
+	if (!Paths || Apart.IsNearlyZero(0.05)) { return Apart; }
+	return Paths->OverShaft(Feet(), (Dir + Apart * 0.8).GetSafeNormal2D() * 45.0) ? FVector::ZeroVector : Apart;
+}
+
 /** Standing: steps aside for the others. */
 void AHabershamZombie::MakeRoom()
 {
 	if (Apart.IsNearlyZero(0.05)) { return; }
+	const FVector Off = RoomFor(FVector::ZeroVector);
 	GetCharacterMovement()->MaxWalkSpeed = 160.0f;
-	AddMovementInput(Apart, 1.0f);
+	AddMovementInput(Off, 1.0f);
 }
 
 /** Its arms at you: never the same blow twice running. */
@@ -581,6 +837,9 @@ bool AHabershamZombie::Follow(float Dt, double Speed)
 	if (WayAt >= Way.Num()) { return false; }
 	const FVector To = Way[WayAt] - Here;
 	FVector Dir = To.GetSafeNormal2D();
+	int32 FromSide = 0;
+	if (const int32 H = Paths && InWindow ? Paths->HatchTo(Here, Way[WayAt], FromSide) : -1; H >= 0) { AtWindow(H, FromSide, Dt, Speed); return true; }
+	Window = WindowIndex = -1;
 	if (DoorAhead)
 	{
 		const int32 D = DoorAhead(Here, Here + Dir * FMath::Min(70.0, To.Size2D() + 20.0));
@@ -591,7 +850,7 @@ bool AHabershamZombie::Follow(float Dt, double Speed)
 	// One that totters does not keep a straight line where there is room.
 	if (Moves == Totter && To.Size2D() > 260.0) { Dir = Dir.RotateAngleAxis(26.0 * FMath::Sin(UE_DOUBLE_TWO_PI * Anim()->Clock / 4.6), FVector::UpVector); }
 	// Round the others, but not off its way: a doorway is only wide enough for one.
-	AddMovementInput((Dir + Apart * 0.8).GetSafeNormal2D(), 1.0f);
+	AddMovementInput((Dir + RoomFor(Dir) * 0.8).GetSafeNormal2D(), 1.0f);
 
 	// Held by something the squares do not know about.
 	StuckFor += Dt;
@@ -700,7 +959,7 @@ bool AHabershamZombie::Hurt(const FZombieBlow& In)
 	const bool bTears = (B.How == FZombieBlow::Buckshot && Dist < 650.0 && B.Amount > 36.0f) || B.How == FZombieBlow::Heavy || (B.How == FZombieBlow::Blade && B.Amount > 60.0f);
 	if ((bLeg || bArm) && bTears && FMath::FRand() < 0.8f) { Sever(B.Limb, B.Dir, false); }
 	// Shot in the leg it is not finished yet, now and then not even by the shot that should have been the last.
-	if (bLeg && Moves != Crawler && !bToCrawl && Crawls[0] && FallsAhead.Num() > 0 && (HasLost(B.Limb) || LegHurt > 0.35f * Whole) && (Health > 0.0f || FMath::FRand() < 0.6f))
+	if (bLeg && Mood != EMood::Climb && Moves != Crawler && !bToCrawl && Crawls[0] && FallsAhead.Num() > 0 && (HasLost(B.Limb) || LegHurt > 0.35f * Whole) && (Health > 0.0f || FMath::FRand() < 0.6f))
 	{
 		Health = FMath::Max(Health, 0.3f * Whole);
 		GoDown();
@@ -713,6 +972,8 @@ bool AHabershamZombie::Hurt(const FZombieBlow& In)
 		const double Runs = FVector::DotProduct(GetVelocity(), GetActorForwardVector());
 		int32 How = Fall;
 		if (Moves == Crawler || bToCrawl) { How = Limp; }
+		else if (B.How == FZombieBlow::Cart) { How = Thrown; }
+		else if (Mood == EMood::Climb) { How = B.Limb == Head ? Snap : B.How == FZombieBlow::Buckshot && Dist < 750.0 ? Thrown : Limp; }      // hangs over the sill, or drops off it
 		else if (B.How == FZombieBlow::Club) { How = Knocked; }
 		else if (B.How == FZombieBlow::Blade) { How = Kneel; }
 		else if (B.How == FZombieBlow::Buckshot && Dist < 750.0) { How = Thrown; }
@@ -735,7 +996,7 @@ bool AHabershamZombie::Hurt(const FZombieBlow& In)
 		Die(How, B);
 		return true;
 	}
-	if (bToCrawl) { return false; }
+	if (bToCrawl || Mood == EMood::Climb) { return false; }
 	const TArray<UAnimSequence*>& Kind = bHeavy ? Reels : Flinches;
 	if (Kind.Num() > 0 && (bHeavy || HurtSoFar >= 40.0f) && SinceStagger > (bHeavy ? 0.5 : 1.3))
 	{
@@ -893,6 +1154,8 @@ void AHabershamZombie::Die(int32 How, const FZombieBlow& B)
 	Way.Reset();
 	bAsked = bToCrawl = false;
 	const double Ran = GetVelocity().Size2D();
+	if (Mood == EMood::Climb && How != Snap && How != Thrown) { How = Limp; }
+	Window = WindowIndex = -1;
 	Go(EMood::Dead);
 	Death = How;
 	SinceLimp = -1.0;
@@ -906,6 +1169,7 @@ void AHabershamZombie::Die(int32 How, const FZombieBlow& B)
 	UHabershamSequenceAnim* A = Anim();
 	const bool bFromFront = FVector::DotProduct(Shove, GetActorForwardVector()) < 0.0;
 	Spin = Slowing = 0.0;
+	Hurled = B.Throw;
 	LimpIn = 0.0;
 	if (A)
 	{
@@ -1045,6 +1309,7 @@ void AHabershamZombie::GoLimp()
 		case Limp: V = V * 0.5 + Shove * 90.0 + Up * 40.0; break;
 		default: break;
 		}
+		if (Hurled > 0.0) { V = Shove * Hurled * (0.85 + 0.25 * High) + Up * (60.0 + Hurled * (High < 0.6 ? 0.36 : 0.26)) + Across * Lean * High; }      // a cart: as fast as it went, legs up
 		B->SetLinearVelocity(V.GetClampedToMaxSize(900.0), false);
 	}
 	M->WakeAllRigidBodies();
@@ -1085,14 +1350,51 @@ void AHabershamZombie::Freeze()
 	GetMesh()->bNoSkeletonUpdate = true;
 }
 
+/** Down through a floor: it lies there a moment, a little the worse for it, and gets up again. */
+void AHabershamZombie::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	bInAir = false;
+	const double Hard = -GetCharacterMovement()->Velocity.Z;
+	if (Hard < 560.0 || Mood == EMood::Dead || bPosed) { return; }
+	++TimesFallen;
+	Health = FMath::Max(FMath::Min(Health, 0.1f * Whole), Health - 0.15f * Whole * (float)(Hard / 830.0));
+	Strike = -1;
+	Way.Reset();
+	bAsked = false;
+	Window = WindowIndex = -1;      // whatever it was breaking is upstairs
+	Lost = 0.0;
+	GetCharacterMovement()->StopMovementImmediately();
+	if (OnThud) { OnThud(this); }
+	if (bToCrawl) { return; }
+	Go(EMood::Stagger);
+	SinceStagger = 0.0;
+	UHabershamSequenceAnim* A = Anim();
+	if (!A) { return; }
+	if (Moves == Crawler || !GetsUp.Seq) { StaggerFor = 0.9; A->SetRate(0.0f); return; }
+	const float Rate = FMath::FRandRange(0.85f, 1.1f);
+	StaggerFor = (GetUpUntil - GetsUp.From) / Rate;
+	A->Play(GetsUp.Seq, false, Rate, 0.08f, true);
+	A->At = GetsUp.From;
+	if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.9f, 0.9f); }
+}
+
 void AHabershamZombie::Think(float Dt)
 {
 	UHabershamSequenceAnim* A = Anim();
 	if (!A) { return; }
 	InMood += Dt;
 	SinceStagger += Dt;
+	// In the air: legs and arms going, until it lands.
+	if (Mood != EMood::Dead && !bToCrawl && GetCharacterMovement()->IsFalling() && GetVelocity().Z < -220.0)
+	{
+		if (!bInAir) { bInAir = true; Strike = -1; if (Moves != Crawler) { A->Play(RunSeq, true, 1.7f, 0.2f); } }
+		StuckFor = 0.0;
+		return;
+	}
+	bInAir = false;
 	const double Speed = GetVelocity().Size2D();
-	A->BendTo = bToCrawl || Mood == EMood::Attack || Mood == EMood::Break || Mood == EMood::Stagger || Mood == EMood::Dead ? 0.0f : 1.0f;
+	A->BendTo = bToCrawl || Mood == EMood::Climb || Mood == EMood::Attack || Mood == EMood::Break || Mood == EMood::Stagger || Mood == EMood::Dead ? 0.0f : 1.0f;
 	switch (Mood)
 	{
 	case EMood::Idle:
@@ -1145,7 +1447,7 @@ void AHabershamZombie::Think(float Dt)
 		else
 		{
 			GetCharacterMovement()->MaxWalkSpeed = FMath::Min(Forward, 240.0);
-			AddMovementInput((GetActorForwardVector() + Apart).GetSafeNormal2D(), 1.0f);
+			if (const FVector On = (GetActorForwardVector() + Apart).GetSafeNormal2D(); !Paths || !Paths->OverShaft(Feet(), On * 45.0)) { AddMovementInput(On, 1.0f); }
 		}
 		if (!bStruck) { Turn(Prey.Feet - Feet(), Dt, 200.0f); }
 		if (!bStruck && At >= S.HitAt)
@@ -1180,15 +1482,21 @@ void AHabershamZombie::Think(float Dt)
 	case EMood::Dead:
 		Dying(Dt);
 		break;
+	case EMood::Climb:
+		if (Paths && WindowIndex >= 0 && WindowIndex < Paths->AllHatches().Num()) { Paths->Hold(WindowIndex, this, GetWorld()->GetTimeSeconds()); }
+		Lost = 0.0;
+		if (InMood >= ClimbFor) { EndClimb(); }
+		else { ClimbTo(InMood / ClimbFor); }
+		break;
 	case EMood::Break:
 	{
 		Turn(DoorSpot - Feet(), Dt, 300.0f);
-		if (!DoorAhead || DoorAhead(Feet(), DoorSpot) != Door) { AskIn = 0.0; Go(Field || (Prey.bThere && Unseen < 25.0) ? EMood::Chase : EMood::Idle); break; }
+		if (Blocking() != Door) { Window = -1; AskIn = 0.0; Go(Field || (Prey.bThere && Unseen < 25.0) ? EMood::Chase : EMood::Idle); break; }
 		const FStrike& S = Moves == Crawler ? StrikeNow() : StrikeList[0];
 		if (Strike < 0 || A->Playing() != S.Seq || A->Time() >= S.Until)
 		{
 			// Between the planks at you, every other time.
-			if (Door >= FirstBoards && bBoarded && bTouches && !bGrabbed && Gap() < GrabReach) { StrikeOut(); break; }
+			if (Door >= FirstBoards && Door < FirstPane && bBoarded && bTouches && !bGrabbed && Gap() < GrabReach) { StrikeOut(); break; }
 			Strike = 0;
 			bStruck = false;
 			A->Play(S.Seq, false, S.Rate, 0.15f, true);
@@ -1199,7 +1507,8 @@ void AHabershamZombie::Think(float Dt)
 			bStruck = true;
 			if (Growls.Num() > 0) { Say(Growls[FMath::RandHelper(Growls.Num())], 0.8f); }
 			bGrabbed = false;
-			if (Door >= FirstBoards) { if (OnBoards) { OnBoards(Door); } }
+			if (Door >= FirstPane) { if (OnPane) { OnPane(Door - FirstPane, ++Blows >= PaneBlows); } }
+			else if (Door >= FirstBoards) { if (OnBoards) { OnBoards(Door); } }
 			else if (++Blows >= DoorBlows && OnDoorBroken) { OnDoorBroken(Door); }
 		}
 		break;

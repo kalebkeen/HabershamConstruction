@@ -268,6 +268,13 @@ FPick AHabersham4DGameMode::PickFor(const FHabershamHit& Hit, bool bWhole)
 		{
 			for (const int32 J : *W) { if (Mv.Cat[J] == "door_frames") { P.U = AlongX(Reg->RotOf(J)); P.N = FVector(-P.U.Z, 0.0, P.U.X); P.Pivot = Reg->CenterOf(J); } }
 		}
+		if (const int32* Door = Reg->DoorOf.Find(I))      // the working leaf of a patio door: along the whole of it
+		{
+			const FVector F = Reg->SizeOf(*Door);
+			P.U = F.X >= F.Z ? AlongX(Reg->RotOf(*Door)) : AlongZ(Reg->RotOf(*Door));
+			P.N = FVector(-P.U.Z, 0.0, P.U.X);
+			P.Pivot = Reg->CenterOf(*Door);
+		}
 		return P;
 	}
 	// On which wall? The nearest face behind it, looking back from in front of it, each way.
