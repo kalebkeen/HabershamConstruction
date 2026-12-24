@@ -417,6 +417,9 @@ void AHabersham4DGameMode::TestBreach()
 				const FVector N = -H.ImpactNormal, B = H.ImpactPoint - Up + N * 90.0;
 				if (FMath::Abs(N.Z) > 0.1 || ZombiePaths.Nearest(B) < 0 || FMath::Abs(ZombiePaths.SpotAt(ZombiePaths.Nearest(B)).Z - Home) > 3.0) { continue; }
 				if (GetWorld()->LineTraceSingleByObjectType(H2, H.ImpactPoint - N * 5.0, H.ImpactPoint - N * 260.0, Built) || GetWorld()->LineTraceSingleByObjectType(H2, B + Up, B + Up + N * 160.0, Built)) { continue; }
+				// one wall, not the two back to back between apartments: ten chops are meant for one
+				FHitResult Back;
+				if (!GetWorld()->LineTraceSingleByObjectType(Back, B + Up, H.ImpactPoint, Built) || FVector::DotProduct(Back.ImpactPoint - H.ImpactPoint, N) > 25.0) { continue; }
 				const double W = Walk(A, B);
 				if (W > Before) { Before = W; Wall = H.ImpactPoint; Out = -N; Far = B; You = Wall - Up + Out * 110.0; }
 			}
