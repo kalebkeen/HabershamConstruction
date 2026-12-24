@@ -547,6 +547,7 @@ FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 void AHabershamElements::Lose(int32 I, bool bKeepHit)
 {
 	if (IsLost(I)) { return; }
+	if (const int32* Leaf = LeafOf.Find(I)) { Lose(*Leaf); }
 	SetLost(I);
 	BreakLost.Add(I);
 	if (!bKeepHit) { Unhit(I); }

@@ -170,6 +170,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("header")) { TestHeader(); }
 	else if (TestName == TEXT("day")) { TestDay(); }
 	else if (TestName == TEXT("doors")) { TestDoors(); }
+	else if (TestName == TEXT("patio")) { TestPatioDoors(); }
 	else if (TestName == TEXT("walk")) { TestWalk(); }
 	else if (TestName == TEXT("lights")) { TestLights(); }
 	else if (TestName == TEXT("weather")) { TestWeather(); }

@@ -115,6 +115,8 @@ public:
 	void ClearDamage();
 	bool IsLost(int32 I) const { return Lost.Num() > 0 && Lost[I] != 0; }
 	int32 NumLost = 0;
+	/** A patio door's working leaf is a record of its own ("leaf_of"): door -> leaf and leaf -> door. They are lost together. */
+	TMap<int32, int32> LeafOf, DoorOf;
 
 	/** Moves a record that is not draped or tiled (a door leaf): center, turn about +y and, for a
 	 *  lifting door, tilt about its own x axis, degrees. Queued like SetState; call Flush after. */

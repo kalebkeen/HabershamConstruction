@@ -582,6 +582,12 @@ void AHabershamElements::Build()
 		for (const int32 I : G.Slots) { BatchOf[I] = BI; }
 	}
 	BuildRemakes();
+	TMap<FString, int32> Named;
+	for (int32 I = 0; I < N; ++I) { if (StrField(Records[I], TEXT("category")) == TEXT("patio_doors")) { Named.Add(StrField(Records[I], TEXT("id")), I); } }
+	for (const auto& P : Named)
+	{
+		if (const int32* Door = Named.Find(StrField(Records[P.Value], TEXT("leaf_of")))) { LeafOf.Add(*Door, P.Value); DoorOf.Add(P.Value, *Door); }
+	}
 	for (int32 Sec = 0; Sec < DrapeCategories.Num(); ++Sec)
 	{
 		if (UMaterialInterface* DM = MaterialFor(TEXT("draped"), DrapeCategories[Sec])) { DrapeMesh->SetMaterial(Sec, DM); }
@@ -606,12 +612,14 @@ void AHabershamElements::SetLost(int32 I)
 	Lost[I] = 1;
 	++NumLost;
 	SetState(I, false, ColorNow[I]);
+	if (const int32* Leaf = LeafOf.Find(I)) { SetLost(*Leaf); }
 }
 
 void AHabershamElements::SetTint(int32 I, const FLinearColor& C)
 {
 	Tints.Add(I, C);
 	if (VisibleNow[I]) { SetState(I, true, C); }
+	if (const int32* Leaf = LeafOf.Find(I)) { SetTint(*Leaf, C); }
 }
 
 void AHabershamElements::ClearDamage()
