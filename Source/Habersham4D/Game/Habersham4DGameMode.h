@@ -661,6 +661,7 @@ private:
 	void PoseZombie(const TSharedPtr<FJsonObject>& Shot);
 	void TestBodycam();
 	void TestZombies();
+	void TestShapes();
 
 	// through the windows (GameModeWindows.cpp)
 	void FindWindows();                   // for the ways: every window there is or will be

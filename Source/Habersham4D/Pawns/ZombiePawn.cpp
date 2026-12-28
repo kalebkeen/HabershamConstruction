@@ -1,5 +1,6 @@
 #include "Pawns/ZombiePawn.h"
 #include "Habersham4D.h"
+#include "Pawns/ZombieShapes.h"
 #include "Sim/ZombiePaths.h"
 #include "View/BodyPiece.h"
 #include "View/HitMarks.h"
@@ -1519,6 +1520,7 @@ void AHabershamZombie::Think(float Dt)
 void AHabershamZombie::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	FZombieShapes::Update(GetMesh());     // belly and trousers put right in the poses that need it
 	Hear(DeltaSeconds);
 	if (bPosed) { return; }
 	if (Mood != EMood::Dead) { Look(DeltaSeconds); }
