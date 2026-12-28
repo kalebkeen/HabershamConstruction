@@ -1203,6 +1203,20 @@ void AHabersham4DGameMode::TestFurniture()
 		TestKey(EKeys::W, false);
 		TestKey(EKeys::Q, false);
 		const FMovable& M = Movables[It];
+		if (TouchingAt(M, M.At - Out * 2.5, M.Yaw).Num() == 0)      // not the wall: then who?
+		{
+			FVector F = M.At - Out * 1.0;
+			const bool bFloor = FloorFor(M, F, M.Yaw), bRoom = RoomFor(M, M.At - Out * 1.0, M.Yaw, false);
+			FHitResult H;
+			const FVector You = Walker->GetActorLocation();
+			FCollisionQueryParams Q(TEXT("FurnitureTest"), false, Walker);
+			Q.AddIgnoredComponent(HeldBlock.Get());
+			const bool bStopped = GetWorld()->SweepSingleByChannel(H, You, You - Out * 6.0, FQuat::Identity, ECC_Pawn, Walker->GetCapsuleComponent()->GetCollisionShape(), Q);
+			const FVector Look = HabershamCoords::DirToUE(Walker->LookVector());
+			UE_LOG(LogHabersham, Display, TEXT("    held %d (it is %d), room %d, floor %d; you %.1f cm from it and %.1f aside, looking %.2f along; you are stopped by %s %d at %s"), MovableHeld, It, bRoom ? 1 : 0, bFloor ? 1 : 0, OffMovable(M, Feet()),
+				FVector::DotProduct(Feet() - Low, FVector(-Out.Y, Out.X, 0.0)), -FVector::DotProduct(Look, Out), bStopped && H.GetComponent() ? *H.GetComponent()->GetName() : TEXT("nothing"), H.Item, *(H.ImpactPoint - Low).ToCompactString());
+			for (const FTouching& X : TouchingAt(M, M.At - Out * 6.0, M.Yaw)) { UE_LOG(LogHabersham, Display, TEXT("    6 cm on: %s %d"), X.What ? *X.What->GetName() : TEXT("leaf"), X.Item); }
+		}
 		const double Face = FVector::DotProduct(M.At - Low, Out) - M.Half.Y;
 		// The leaf may hang at the far side of a thick wall; what counts is that it stands against the wall.
 		const TArray<FTouching> Against = TouchingAt(M, M.At - Out * 2.5, M.Yaw);
