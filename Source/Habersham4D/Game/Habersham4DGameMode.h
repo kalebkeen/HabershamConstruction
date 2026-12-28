@@ -866,6 +866,7 @@ private:
 	bool FloorFor(const FMovable& M, FVector& At, double Yaw) const;
 	FVector SlideMovable(FMovable& M, const FVector& By, bool bYou);
 	int32 AimMovable(const FVector& Eye, const FVector& Dir) const;
+	int32 AimBuiltIn(const FVector& Eye, const FVector& Dir) const;
 	int32 MovableHit(const FHitResult& H) const;
 	int32 MovableOver(const FVector& Mid, double Yaw, const FVector2D& Half, double High) const;
 	int32 MovableAhead(const FVector& A, const FVector& B, double& OutFar) const;

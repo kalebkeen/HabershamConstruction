@@ -515,6 +515,14 @@ int32 AHabersham4DGameMode::AimMovable(const FVector& Eye, const FVector& Dir) c
 	return GetWorld()->LineTraceSingleByObjectType(H, Eye, Eye + Dir * FMath::Max(1.0, Far - 4.0), Standing, Q) ? -1 : Best;
 }
 
+/** The record of the building within reach that you look at, or -1. */
+int32 AHabersham4DGameMode::AimBuiltIn(const FVector& Eye, const FVector& Dir) const
+{
+	FHitResult H;
+	if (!GetWorld()->LineTraceSingleByObjectType(H, Eye, Eye + Dir * GrabFrom, Standing, FCollisionQueryParams(TEXT("FurnitureAim"), false, Walker))) { return -1; }
+	return Reg->RecordStruck(H.GetComponent(), H.Item);
+}
+
 /** From now on it is a thing of its own, no longer a part of the building. */
 void AHabersham4DGameMode::Loosen(int32 Index)
 {
@@ -704,7 +712,7 @@ void AHabersham4DGameMode::TickFurniture(float Dt, bool bGoes)
 		}
 		else if (bPressed)
 		{
-			const int32 I = Reg->Pick(HabershamCoords::FromUE(Eye), HabershamCoords::DirFromUE(Dir), GrabFrom / 100.0);
+			const int32 I = AimBuiltIn(Eye, Dir);
 			FString C, F;
 			if (I >= 0 && Reg->Records[I]->TryGetStringField(TEXT("category"), C) && BuiltIn.Contains(C))
 			{
@@ -1035,7 +1043,7 @@ void AHabersham4DGameMode::TestFurniture()
 				const int32 S = ZombiePaths.Nearest(FVector(At.X, At.Y, Feet().Z) + FRotator(0, K * 22.5, 0).Vector() * 85.0);
 				if (S < 0) { continue; }
 				Stand(ZombiePaths.SpotAt(S) + FVector(0, 0, 2), At);
-				if (Reg->Pick(Walker->EyePosition(), Walker->LookVector(), 2.3) == I) { Found = I; }
+				if (AimBuiltIn(HabershamCoords::ToUE(Walker->EyePosition()), HabershamCoords::DirToUE(Walker->LookVector()).GetSafeNormal()) == I) { Found = I; }
 			}
 		}
 		Check(Found >= 0, TEXT("something built in to try it on"));
@@ -1053,12 +1061,13 @@ void AHabersham4DGameMode::TestFurniture()
 	{
 		Check(MovableHeld < 0 && ToastText.Contains(TEXT("does not move")), FString::Printf(TEXT("what is built in stays: \"%s\""), *ToastText));
 		TestKey(EKeys::Q, false);
+		SetAllDoors(false);      // a leaf that stands open before it stops it, rightly
 		// The refrigerator, from the front.
 		Fridge = Nearest(TEXT("refrigerator"), Feet());
 		const FMovable& M = Movables[Fridge];
 		Stood = FVector(AxisOf(M.Yaw + 90.0), 0.0);
 		Stand(M.At + Stood * (M.Half.Y + 42.0) + FVector(0, 0, 2), Mid(Fridge));
-		TestWait = 20;
+		TestWait = 90;
 		TestStep = 10;
 		break;
 	}
