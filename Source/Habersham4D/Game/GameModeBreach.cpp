@@ -96,7 +96,7 @@ void AHabersham4DGameMode::MendBuildings()
 	const TArray<FFloorWound> Were = FloorWounds;
 	FloorWounds.Empty();
 	const bool bMoved = bFurnitureMoved;
-	if (bMoved || !bZombies) { ClearFurniture(); }
+	if (bMoved || !bZombies || Reg->IsBroken()) { ClearFurniture(); }
 	if (!Reg->IsBroken() && !bMoved) { return; }
 	if (Reg->IsBroken())
 	{

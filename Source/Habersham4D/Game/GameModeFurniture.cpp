@@ -129,8 +129,16 @@ void AHabersham4DGameMode::ReadFurniture()
 /** Furniture in the apartments that are finished on this date, and a note of every loose appliance. */
 void AHabersham4DGameMode::SeedFurniture()
 {
+	if (KeepsFurniture())
+	{
+		for (const FMovable& M : Movables) { if (M.Record >= 0 && M.bLoose) { Reg->LetLoose(M.Record); } }      // it has its own block
+		FurnitureChanged();
+		for (int32 I = 0; I < Movables.Num(); ++I) { if (Movables[I].bLoose && I != MovableHeld) { DropMovable(I); } }      // the floor may be what went
+		return;
+	}
 	ClearFurniture();
 	if (!bZombies) { return; }
+	FurnitureT = T;
 	ReadFurniture();
 	if (!MovableBlock)
 	{
@@ -870,7 +878,7 @@ void AHabersham4DGameMode::FurnitureNear(const FHabershamHole& Hole, const FBox&
 		{
 			if (I == MovableHeld) { LetGoMovable(); }
 			ParkMovable(M);
-			M.bGone = bAny = true;
+			M.bGone = bAny = bFurnitureMoved = true;
 			continue;
 		}
 		// The floor went from under an appliance that nobody had moved yet.
@@ -890,6 +898,7 @@ void AHabersham4DGameMode::PoseFurniture(const TSharedPtr<FJsonObject>& Shot)
 {
 	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 	if (!Shot->TryGetArrayField(TEXT("furniture"), A)) { return; }
+	if (CollisionT != T) { BuildCollision(); }
 	TSet<int32> Used;
 	for (const auto& One : *A)
 	{
@@ -1118,6 +1127,15 @@ void AHabersham4DGameMode::TestFurniture()
 		FHitResult H;
 		const FVector Old = M.Home + FVector(0, 0, 60);
 		Check(!GetWorld()->LineTraceSingleByObjectType(H, Old + FVector(0, 0, 40), Old, Standing) || !H.bStartPenetrating, TEXT("nothing is left to bump into where it stood"));
+		// A fire or a storm has the walk collision built again: what was moved stays.
+		{
+			const FVector Here0 = M.At;
+			const int32 Touched = TouchingAt(M, M.At, M.Yaw).Num(), All = Movables.Num();
+			BuildCollision();
+			const FMovable& N = Movables[Fridge];
+			Check(Movables.Num() == All && N.bLoose && N.At.Equals(Here0, 0.01) && TouchingAt(N, N.At, N.Yaw).Num() == Touched && !(GetWorld()->LineTraceSingleByObjectType(H, Old + FVector(0, 0, 40), Old, Standing) && H.bStartPenetrating),
+				TEXT("the walls are built again (a storm): it stays where you left it"));
+		}
 		TestWait = 5;
 		TestStep = 12;
 		break;
