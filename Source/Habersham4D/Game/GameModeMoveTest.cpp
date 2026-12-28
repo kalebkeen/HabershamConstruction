@@ -207,6 +207,13 @@ void AHabersham4DGameMode::TestMoves()
 		const TSet<int32> Now(Changed());
 		int32 Right = 0;
 		for (const TArray<int32>* L : { &P.Own, &P.Carried }) { for (const int32 J : *L) { Right += (ThingAt(J).Center - TestPlaces[J].Center).Equals(By, 1e-6) ? 1 : 0; } }
+		int32 Sideways = 0;      // a wall cabinet or a grille on the next wall only touches this one with its end
+		for (const int32 J : P.Carried)
+		{
+			const double R = FMath::DegreesToRadians(ThingAt(J).Rot);
+			if ((Mv.Cat[J] == "cabinets" || Mv.Cat[J] == "hvac_equipment") && Reg->SizeOf(J).Z < Reg->SizeOf(J).X * 0.7 && FMath::Abs(FVector::DotProduct(FVector(FMath::Sin(R), 0.0, FMath::Cos(R)), P.N)) < 0.7) { ++Sideways; }
+		}
+		Check(Sideways == 0, FString::Printf(TEXT("cabinets and grilles on the next wall stay there (%d came along)"), Sideways));
 		Check(Right == P.Own.Num() + P.Carried.Num() && Now.Num() == Right, FString::Printf(TEXT("all %d of them moved 2 ft together and nothing else did (%d)"), Right, Now.Num()));
 		Check(Ends > 0 && RunIslands(Runs) == Islands, FString::Printf(TEXT("%d places where its runs go on outside it are still joined: %d pieces before, %d after (%.1f ms a step)"), Ends, Islands, RunIslands(Runs), Ms));
 		TestStep = 14;

@@ -186,6 +186,9 @@ void AHabersham4DGameMode::CarryWith(FPick& P)
 			if (!Hangs.Contains(Cat)) { continue; }
 			if (Devices.Contains(Cat) && Size.Y < 0.06 && Size.Y < Hn) { continue; }                            // on the ceiling, beside the wall
 			if (Cat == "cabinets" && D.Y - Size.Y * 0.5 < 0.9 - P.HalfY) { continue; }                          // it stands on the floor
+			// The end of a cabinet, a shelf or a grille that hangs on the next wall touches this one: its back is not to it.
+			const bool bBackKnown = Cat == "cabinets" || Cat == "closet_shelving" || (Size.Z < Size.X * 0.7 && !InWalls.Contains(Cat));
+			if (bBackKnown && FMath::Abs(FVector::DotProduct(AlongZ(Rot), P.N)) < 0.7) { continue; }
 			if (Dn - Hn > Face - 0.03 && Dn - Hn < Face + 0.045) { Add(I); }
 		}
 	}
