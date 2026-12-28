@@ -212,6 +212,7 @@ void AHabersham4DGameMode::TestWindows()
 			const FVector Dir = H.Normal * (I == 0 ? 1.0 : -1.0);
 			const int32 A = ZombiePaths.Nearest(H.Ends[I] + Dir * 110.0), B = ZombiePaths.Nearest(H.Ends[1 - I] - Dir * 230.0);
 			if (A < 0 || B < 0 || !ZombiePaths.Straight(A, ZombiePaths.Nearest(H.Ends[I])) || Far < Around) { continue; }
+			if (ZombiePaths.BlockAt(A) >= 0 || ZombiePaths.BlockAt(B) >= 0 || MovableInWindow(H) >= 0) { continue; }      // no furniture before it: that is test.bat furniture
 			Around = Far;
 			W = H;
 			In = I;
