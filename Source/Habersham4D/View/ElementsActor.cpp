@@ -305,6 +305,7 @@ void AHabershamElements::Build()
 {
 	LoadSurfaces(FPaths::Combine(FPaths::GetPath(FixtureDir), TEXT("surfaces.json")));
 	LoadRemakes();
+	AddSpares();
 	const int32 N = Records.Num();
 	BaseColors.SetNum(N);
 	Skin.SetNumZeroed(N);
@@ -516,7 +517,7 @@ void AHabershamElements::Build()
 			}
 		}
 		// Parts made from the architect's model repeat from building to building: one batch for each shape.
-		const FString Key = BaseKey.StartsWith(TEXT("h")) && BaseKey.Mid(2, 1) == TEXT("-") ? Cat + TEXT("|") + Shape
+		const FString Key = I >= PatchFrom ? TEXT("patches|") + Cat : BaseKey.StartsWith(TEXT("h")) && BaseKey.Mid(2, 1) == TEXT("-") ? Cat + TEXT("|") + Shape
 			: FString::Printf(TEXT("%s|%s|%s|%s"), *Building, *Level, *Cat, *Shape);
 		FGroup* G = Groups.Find(Key);
 		if (G == nullptr)
@@ -609,7 +610,7 @@ void AHabershamElements::Build()
 		N, Batches.Num(), NumDraped, ModelsLoaded, ModelsV2, *FixtureDir, Models.Num());
 }
 
-void AHabershamElements::SetLost(int32 I)
+void AHabershamElements::SetLost(int32 I, bool bPatches)
 {
 	if (Lost.Num() == 0) { Lost.SetNumZeroed(Records.Num()); }
 	if (Lost[I]) { return; }
@@ -617,6 +618,7 @@ void AHabershamElements::SetLost(int32 I)
 	++NumLost;
 	SetState(I, false, ColorNow[I]);
 	if (const int32* Leaf = LeafOf.Find(I)) { SetLost(*Leaf); }
+	if (const TArray<int32>* Mine = bPatches ? PatchesOf.Find(I) : nullptr) { for (const int32 P : *Mine) { SetLost(P); } }
 }
 
 void AHabershamElements::SetTint(int32 I, const FLinearColor& C)
@@ -624,6 +626,7 @@ void AHabershamElements::SetTint(int32 I, const FLinearColor& C)
 	Tints.Add(I, C);
 	if (VisibleNow[I]) { SetState(I, true, C); }
 	if (const int32* Leaf = LeafOf.Find(I)) { SetTint(*Leaf, C); }
+	if (const TArray<int32>* Mine = PatchesOf.Find(I)) { for (const int32 P : *Mine) { SetTint(P, C); } }
 }
 
 void AHabershamElements::ClearDamage()
@@ -631,7 +634,7 @@ void AHabershamElements::ClearDamage()
 	Lost.Reset();
 	Tints.Reset();
 	NumLost = 0;
-	for (const int32 I : BreakLost) { SetLost(I); }      // broken by hand, not by the weather
+	for (const int32 I : BreakLost) { SetLost(I, false); }      // broken by hand, not by the weather
 }
 
 void AHabershamElements::SetWet(float K)
@@ -654,6 +657,10 @@ void AHabershamElements::SetWet(float K)
 
 void AHabershamElements::SetState(int32 I, bool bShow, const FLinearColor& InColor)
 {
+	if (Masked.Num() > 0)      // drawn as the pieces like it (ElementsPatches.cpp)
+	{
+		if (TPair<bool, FLinearColor>* M = Masked.Find(I)) { *M = TPair<bool, FLinearColor>(bShow, InColor); return; }
+	}
 	FLinearColor C = InColor;
 	if (bShow && Tints.Num() > 0) { if (const FLinearColor* Tint = Tints.Find(I)) { C = *Tint; } }
 	if (bShow && IsLost(I)) { bShow = false; }
@@ -857,7 +864,7 @@ FString AHabershamElements::CategoryLabel(int32 I) const
 FBox AHabershamElements::Bounds(const FString& Building) const
 {
 	FBox Box(ForceInit);
-	for (int32 I = 0; I < Records.Num(); ++I)
+	for (int32 I = 0; I < Num(); ++I)
 	{
 		const FString& B = BuildingNames[BuildingId[I]];
 		if (!Building.IsEmpty() && B != Building) { continue; }
@@ -895,18 +902,20 @@ int32 AHabershamElements::FloorUnder(const FVector& Feet, const TArray<int32>& F
 	const FVector From(Feet.X, Feet.Y + 0.3, Feet.Z), End(Feet.X, Feet.Y - 0.25, Feet.Z);
 	int32 Best = -1;
 	double Top = End.Y;
-	for (const int32 I : Floors)
+	for (int32 K = 0; K < Floors.Num() + PatchesNow.Num(); ++K)
 	{
+		const int32 I = K < Floors.Num() ? Floors[K] : PatchesNow[K - Floors.Num()];
+		if (K >= Floors.Num() && !StrField(Records[I], TEXT("category")).StartsWith(TEXT("floor")) && StrField(Records[I], TEXT("category")) != TEXT("carpet")) { continue; }
 		const FBox& B = Boxes[I];
 		if (!VisibleNow[I] || Feet.X < B.Min.X || Feet.X > B.Max.X || Feet.Z < B.Min.Z || Feet.Z > B.Max.Z || B.Max.Y <= Top || B.Min.Y > From.Y) { continue; }
 		const FQuat Turn(FVector(0.0, 1.0, 0.0), FMath::DegreesToRadians(RotY[I]));
 		if (const TArray<FVector3f>* V = Sheets.Find(I))
 		{
 			const FTransform F(Turn, Centers[I], Sizes[I]);
-			for (int32 K = 0; K + 2 < V->Num(); K += 3)
+			for (int32 V0 = 0; V0 + 2 < V->Num(); V0 += 3)
 			{
 				FVector P, Nm;
-				if (FMath::SegmentTriangleIntersection(From, End, F.TransformPosition(FVector((*V)[K])), F.TransformPosition(FVector((*V)[K + 1])), F.TransformPosition(FVector((*V)[K + 2])), P, Nm) && P.Y > Top)
+				if (FMath::SegmentTriangleIntersection(From, End, F.TransformPosition(FVector((*V)[V0])), F.TransformPosition(FVector((*V)[V0 + 1])), F.TransformPosition(FVector((*V)[V0 + 2])), P, Nm) && P.Y > Top)
 				{
 					Top = P.Y;
 					Best = I;
@@ -921,7 +930,7 @@ int32 AHabershamElements::FloorUnder(const FVector& Feet, const TArray<int32>& F
 			Best = I;
 		}
 	}
-	return Best;
+	return LikeOf(Best);
 }
 
 double AHabershamElements::TopSpot(int32 I, FVector& Out) const
@@ -987,7 +996,7 @@ int32 AHabershamElements::Pick(const FVector& From, const FVector& Dir, double M
 			}
 		}
 	}
-	return Best;
+	return LikeOf(Best);
 }
 
 bool AHabershamElements::IsBlocked(const FVector& From, const FVector& Dir, double MaxDist, int32 Except) const

@@ -147,6 +147,12 @@ bool AHabersham4DGameMode::ClearOfMoved(FMovable& M, int32 FirstPiece) const
 		Near.Add(I);
 		bHit |= Mv.Moved.Contains(I) && On(I, M.At);
 	}
+	for (const int32 I : Reg->Patches())      // the longer end of a wall beside it
+	{
+		if (Reg->LikeOf(I) < 0 || Mv.Cat[Reg->LikeOf(I)] != "wall_framing" || !Room.Intersect(Reg->Boxes[I])) { continue; }
+		Near.Add(I);
+		bHit |= On(I, M.At);
+	}
 	if (!bHit) { return true; }
 	const FVector2D Ax = AxisOf(M.Yaw), Ay = AxisOf(M.Yaw + 90.0);
 	for (double By = 5.0; By <= Far; By += 5.0)

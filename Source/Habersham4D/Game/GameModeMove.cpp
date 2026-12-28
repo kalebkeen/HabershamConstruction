@@ -372,6 +372,8 @@ void AHabersham4DGameMode::PickUp(const FHabershamMoves::FPick& Pick)
 		const FHabershamHit H = Reg->PickExact(Walker->EyePosition(), Walker->LookVector(), 15.0, [this, &Pick](int32 J) { return IsWallFace(J) && !Pick.Carried.Contains(J); });
 		if (H.Record >= 0 && FMath::Abs(FVector::DotProduct(H.At - Pick.Pivot, Pick.N) + Pick.Off) < 0.02) { Mv.Grip = H.At; }      // on its own wall
 	}
+	// The gaps are open again while a wall is in hand.
+	if (Pick.How == EHow::Wall || Pick.Own.ContainsByPredicate([this](int32 I) { return Mv.Cat[I] == "wall_framing"; })) { PatchWalls(true); }
 	FindJoints();
 	Mv.Before = FHabershamMoves::FState();
 	for (const TArray<int32>* L : { &Mv.Held.Own, &Mv.Held.Carried }) { for (const int32 I : *L) { Mv.Before.Places.Add(I, ThingAt(I)); } }
@@ -542,6 +544,7 @@ void AHabersham4DGameMode::SetLayout(const FHabershamMoves::FState& To)
 		Reg->SetRun(P.Key, P.Value);
 		if (Reg->IsRunChanged(P.Key)) { Mv.Rerun.Add(P.Key); } else { Mv.Rerun.Remove(P.Key); }
 	}
+	PatchWalls();
 	Reg->Flush();
 }
 
@@ -556,6 +559,7 @@ void AHabersham4DGameMode::Remember(const FHabershamMoves::FState& Before, const
 	Mv.Done.Add(MoveTemp(S));
 	if (Mv.Done.Num() > 100) { Mv.Done.RemoveAt(0); }
 	Mv.Undone.Reset();
+	PatchWalls();
 	AfterMove();
 }
 

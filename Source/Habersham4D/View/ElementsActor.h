@@ -75,6 +75,14 @@ struct FHabershamSeg
 	bool Holds(const FVector& At, double Slack = 0.0) const;
 };
 
+/** A piece that closes a gap beside a moved wall: a box, and the record whose dates, color and name it has. */
+struct FHabershamPatch
+{
+	int32 Like = -1;
+	FHabershamPlace At;
+	FVector Size = FVector::OneVector;
+};
+
 struct FHabershamHit { int32 Record = -1, Seg = -1; double Dist = 0.0; FVector At = FVector::ZeroVector; };
 
 /**
@@ -111,10 +119,11 @@ public:
 	/** Sends the queued instance changes to the renderer. Call once after a round of SetState. */
 	void Flush();
 
-	int32 Num() const { return Records.Num(); }
+	/** The records of the plans. The spare ones for SetPatches come after them. */
+	int32 Num() const { return PatchFrom >= 0 ? PatchFrom : Records.Num(); }
 	int32 LevelIdOf(const FString& Level) const { return LevelNames.IndexOfByKey(Level); }
 	int32 BuildingIdOf(const FString& B) const { return BuildingNames.IndexOfByKey(B); }
-	bool IsVisibleRecord(int32 I) const { return VisibleNow[I] != 0; }
+	bool IsVisibleRecord(int32 I) const { return VisibleNow[I] != 0 || (Masked.Num() > 0 && Masked.Contains(I) && Masked[I].Key); }
 	FString CategoryLabel(int32 I) const;
 
 	/** Bounds in the data frame of one building, or of everything but the site work. */
@@ -136,7 +145,7 @@ public:
 
 	/** Storm and fire damage: a lost record stays hidden and a tinted one keeps its color whatever
 	 *  the date says, until ClearDamage (call the 4D Apply after that). */
-	void SetLost(int32 I);
+	void SetLost(int32 I, bool bPatches = true);      // bPatches: with the pieces that stand in for it beside a moved wall
 	void SetTint(int32 I, const FLinearColor& C);
 	void ClearDamage();
 	bool IsLost(int32 I) const { return Lost.Num() > 0 && Lost[I] != 0; }
@@ -218,6 +227,16 @@ public:
 	FHabershamPlace PlaceOf(int32 I) const { return { Centers[I], RotY[I] }; }
 	FHabershamPlace HomeOf(int32 I) const;     // as the plans have it
 	void Place(int32 I, const FHabershamPlace& To);
+	/** The gaps moved walls leave (ElementsPatches.cpp): all the pieces that close them and the records drawn as such pieces
+	 *  instead of whole, in place of the ones before. How many did not fit. Call Flush after. */
+	int32 SetPatches(const TArray<FHabershamPatch>& New, const TSet<int32>& Masks);
+	/** The pieces in use now: records past Num(). */
+	const TArray<int32>& Patches() const { return PatchesNow; }
+	int32 NumMasked() const { return Masked.Num(); }
+	/** The record of the plans a piece stands in for; any other record itself. */
+	int32 LikeOf(int32 I) const { return PatchFrom >= 0 && I >= PatchFrom ? PatchLike[I - PatchFrom] : I; }
+	/** SetState, for it and for the pieces like it. */
+	void Show(int32 I, bool bShow, const FLinearColor& C);
 	/** Pipes, wires and ducts: each record is many pieces. */
 	bool IsRun(int32 I) const;
 	const TArray<FHabershamSeg>& HomeRun(int32 I);
@@ -264,6 +283,13 @@ private:
 	bool bPipesListed = false;
 	TArray<int32> FloorPlates;                  // the subfloor sheets of every upper floor
 	void Unhit(int32 I);
+
+	int32 PatchFrom = -1;                       // the first spare record
+	TArray<int32> PatchLike, PatchesNow;        // of each spare one, what it is like; the ones in use
+	TArray<uint8> Patched;                      // has pieces like it
+	TMap<int32, TArray<int32>> PatchesOf;
+	TMap<int32, TPair<bool, FLinearColor>> Masked;      // hidden behind its pieces: shown or not, and its color
+	void AddSpares();
 
 	struct FHome { FHabershamPlace At; FTransform X, Other; TArray<FTransform> Tiles; FBox Box = FBox(ForceInit); };
 	struct FRunHome { TArray<FVector3f> Sheet; FBox Box = FBox(ForceInit); };
