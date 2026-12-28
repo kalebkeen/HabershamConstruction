@@ -19,7 +19,7 @@ void SHabershamZombieOverlay::Construct(const FArguments& Args)
 int32 SHabershamZombieOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
 {
 	const AHabersham4DGameMode* GM = Mode.Get();
-	if (!GM || !GM->bZombies || !GM->OnFootForZombies()) { return Layer; }
+	if (!GM || !GM->bZombies || (!GM->OnFootForZombies() && !GM->DrivingForZombies())) { return Layer; }
 	if (!bLooked)
 	{
 		bLooked = true;

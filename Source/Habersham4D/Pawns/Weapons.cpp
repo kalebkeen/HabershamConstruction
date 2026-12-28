@@ -708,6 +708,7 @@ void UHabershamWeapons::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	if (!Cam->IsOn())       // flying, driving: nothing in the hands
 	{
 		W->bNoRun = false;
+		AimK = 0.0f;       // or the scope would stay before your eyes at the wheel of a cart
 		if (Body->IsVisible()) { Body->SetVisibility(false); Extra->SetVisibility(false); Bolt->SetVisibility(false); Item->SetVisibility(false); Cases->SetVisibility(false); }
 		if (FlashLight->IsVisible()) { FlashLight->SetVisibility(false); Flash->SetVisibility(false); }
 		return;

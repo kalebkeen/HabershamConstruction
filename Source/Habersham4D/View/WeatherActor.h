@@ -46,6 +46,8 @@ public:
 	bool StartFire(int32 Record);
 	void PutOut();
 	void Reset();
+	/** A tree or pole was moved by hand: it sways, and is stood up again, where it is now. */
+	void Replanted(int32 Record);
 	// Jump ahead (shot lists and tests); minutes of storm, seconds of tornado, minutes of fire.
 	void SkipRain(double Minutes);
 	void SkipWind();

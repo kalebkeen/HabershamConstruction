@@ -32,6 +32,7 @@ public:
 
 	AHabershamWalkPawn();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void Landed(const FHitResult& Hit) override;
 
 	/** Walking with the feet at At (data frame), looking along LookDir. */
 	void Start(const FVector& At, const FVector& LookDir, bool bCaptureMouse);
@@ -61,8 +62,11 @@ public:
 	bool bActive = false;
 	bool bFlying = false;
 	bool bHold = false;             // the plans clipboard is up: stand still and take no keys
+	bool bEscTaken = false;         // moving things: Esc is for that
+	bool bArrowsTaken = false;      // and the arrow keys nudge what is held
 	bool bNoRun = false;            // aiming a gun: Shift does nothing
 	double FlySpeed = 12.0;
+	double SpeedK = 1.0;            // below 1: something heavy in the hands, and no running
 	/** Mouse look sensitivity in radians per unit of Unreal's mouse axis (-looksens=). */
 	double LookSensitivity = 0.043;
 
@@ -70,6 +74,8 @@ public:
 	TFunction<void(bool)> OnModeChanged;
 	/** A foot comes down while walking on something (true when hurrying). */
 	TFunction<void(bool)> OnStep;
+	/** Came down on something at this speed (cm/s). */
+	TFunction<void(double)> OnCameDown;
 	/** F switched the flashlight. */
 	TFunction<void(bool)> OnFlashlight;
 	bool bLightWaits = false;       // F may be held for something else: the light is switched when it is let go

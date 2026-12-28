@@ -170,6 +170,7 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("header")) { TestHeader(); }
 	else if (TestName == TEXT("day")) { TestDay(); }
 	else if (TestName == TEXT("doors")) { TestDoors(); }
+	else if (TestName == TEXT("patio")) { TestPatioDoors(); }
 	else if (TestName == TEXT("walk")) { TestWalk(); }
 	else if (TestName == TEXT("lights")) { TestLights(); }
 	else if (TestName == TEXT("weather")) { TestWeather(); }
@@ -182,6 +183,8 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("reload")) { TestReload(); }
 	else if (TestName == TEXT("carts")) { TestCarts(); }
 	else if (TestName == TEXT("cartroom")) { TestCartRoom(); }
+	else if (TestName == TEXT("carthits")) { TestCartHits(); }
+	else if (TestName == TEXT("cartshots")) { TestCartShots(); }
 	else if (TestName == TEXT("steps")) { TestSteps(); }
 	else if (TestName == TEXT("radios")) { TestRadios(); }
 	else if (TestName == TEXT("plans")) { TestPlans(); }
@@ -189,13 +192,17 @@ void AHabersham4DGameMode::TickTests()
 	else if (TestName == TEXT("bodycam")) { TestBodycam(); }
 	else if (TestName == TEXT("zombies") || TestName == TEXT("zombiedoors")) { TestZombies(); }
 	else if (TestName == TEXT("weapons")) { TestWeapons(); }
+	else if (TestName == TEXT("shapes")) { TestShapes(); }
 	else if (TestName == TEXT("guns")) { TestGuns(); }
 	else if (TestName == TEXT("rounds")) { TestRounds(); }
 	else if (TestName == TEXT("crowd")) { TestCrowd(); }
 	else if (TestName == TEXT("breach")) { TestBreach(); }
 	else if (TestName == TEXT("boards")) { TestBoards(); }
+	else if (TestName == TEXT("furniture")) { TestFurniture(); }
+	else if (TestName == TEXT("floors")) { TestFloors(); }
 	else if (TestName == TEXT("windows")) { TestWindows(); }
 	else if (TestName == TEXT("voices")) { TestVoices(); }
+	else if (TestName == TEXT("move")) { TestMoves(); }
 	else if (!TestName.IsEmpty())
 	{
 		UE_LOG(LogHabersham, Error, TEXT("Unknown test '%s' (smoke, freecam or grades)"), *TestName);
@@ -841,7 +848,8 @@ void AHabersham4DGameMode::TickShotList()
 		bool bZ = false;
 		S->TryGetBoolField(TEXT("zombies"), bZ);
 		SetZombieMode(false);
-		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseBoards(S); }
+		PoseMoves(S);
+		if (bZ) { Walker->TurnTo(Yaw, Pitch); SetZombieMode(true); PoseZombie(S); PoseHoles(S); PoseFloors(S); PoseBoards(S); PoseFurniture(S); }
 		// "cart": one of the golf carts. "cart_view": "seat" or "chase" is the view while driving it; else "cart_eye" and
 		// "cart_look" are points [ahead, right, up] of it in cm. "cart_move": [ahead, right] moves it out of its stall first.
 		double CartNo = 0.0;
@@ -883,7 +891,7 @@ void AHabersham4DGameMode::TickShotList()
 	case 2:   // let Lumen and the sky settle and the shaders compile, then shoot
 		if (ShotAfter > 0.0 && ShotFramesWaited >= 90) { ShotAfter -= GetWorld()->GetDeltaSeconds(); break; }
 		if (++ShotFramesWaited < 90 || (GShaderCompilingManager && GShaderCompilingManager->IsCompiling() && ShotFramesWaited < 3000)) { break; }
-		if (bZombies && ShotAfter < 0.0 && ShotIndex != ShotDied) { ShotDied = ShotIndex; PoseDeaths(S); PoseBoom(S); if (ShotAfter > 0.0) { break; } }
+		if (bZombies && ShotAfter < 0.0 && ShotIndex != ShotDied) { ShotDied = ShotIndex; PoseDeaths(S); PoseBoom(S); PoseFall(S); if (ShotAfter > 0.0) { break; } }
 		if (bZombies) { UE_LOG(LogHabersham, Display, TEXT("shot %s: %s"), *Name, *ZombieLine()); }
 		IFileManager::Get().Delete(*Png, false, true, true);
 		FScreenshotRequest::RequestScreenshot(Png, true, false);

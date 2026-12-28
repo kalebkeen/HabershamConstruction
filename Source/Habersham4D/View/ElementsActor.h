@@ -31,6 +31,10 @@ struct FHabershamHole
 	double Depth = 25.0;                          // it is as wide as this far in, then closes
 	double Down = 0.0;                            // drawn out downward by this much, to the floor
 	FVector Seed = FVector::ZeroVector;
+	// through a floor (GameModeFloors.cpp)
+	double Under = 0.0;                           // as wide as at Depth for this much farther down
+	bool bSkin = false;                           // only the top layers are torn up, it still carries you
+	bool bTops = false;                           // only what lay on cabinets that went
 	/** How far a point is outside the ragged edge; below 0 it is in the hole. */
 	double Edge(const FVector& P, double Bigger) const;
 };
@@ -46,6 +50,32 @@ struct FHabershamBreak
 	double Ms = 0.0;
 	bool Any() const { return Studs + Sheets + Things > 0; }
 };
+
+/** Where a record stands: its center (data frame) and its turn about the vertical, degrees. */
+struct FHabershamPlace
+{
+	FVector Center = FVector::ZeroVector;
+	double Rot = 0.0;
+	bool Same(const FHabershamPlace& O) const { return Center.Equals(O.Center, 1e-6) && FMath::Abs(FMath::FindDeltaAngleDegrees(Rot, O.Rot)) < 1e-5; }
+};
+
+/** One piece of a pipe, wire or duct (data frame, meters). */
+struct FHabershamSeg
+{
+	uint8 Kind = 0;                 // 0 round, 1 flat (duct, wire, strap), 2 a box or fitting, which has no ends
+	FVector P = FVector::ZeroVector, Q = FVector::ZeroVector;
+	double R = 0.0;                 // round: its radius
+	FVector Up = FVector(0, 1, 0);  // the others: H along Up, W across
+	double W = 0.0, H = 0.0;
+	double Ext = 0.0;               // drawn past both ends by this much, to fill a corner
+	FLinearColor Color = FLinearColor::White;
+	FTransform ToUE() const;        // of the unit box or cylinder
+	bool Same(const FHabershamSeg& O) const;
+	/** The point is on it, or on its end: they are joined there. */
+	bool Holds(const FVector& At, double Slack = 0.0) const;
+};
+
+struct FHabershamHit { int32 Record = -1, Seg = -1; double Dist = 0.0; FVector At = FVector::ZeroVector; };
 
 /**
  * Holds the element records from elements.json and draws them. Port of element_registry.gd.
@@ -111,6 +141,8 @@ public:
 	void ClearDamage();
 	bool IsLost(int32 I) const { return Lost.Num() > 0 && Lost[I] != 0; }
 	int32 NumLost = 0;
+	/** A patio door's working leaf is a record of its own ("leaf_of"): door -> leaf and leaf -> door. They are lost together. */
+	TMap<int32, int32> LeafOf, DoorOf;
 
 	/** Moves a record that is not draped or tiled (a door leaf): center, turn about +y and, for a
 	 *  lifting door, tilt about its own x axis, degrees. Queued like SetState; call Flush after. */
@@ -165,8 +197,37 @@ public:
 	bool WentWhole(int32 I) const { return IsLost(I) && BreakLost.Contains(I); }
 	UMaterialInterface* LumberMaterial() { return MaterialFor(TEXT("floor_framing")); }
 	int32 NumParts() const;
-	/** Gone until MendBreaks. */
-	void Lose(int32 I);
+	/** Furniture: nothing bumps into it where it stands any more, until the walk collision is built again. */
+	void LetLoose(int32 I) { Unhit(I); }
+	UMaterialInterface* MatteMaterial() { return MaterialFor(TEXT("matte")); }
+	/** The upper floor a point (Unreal) lies on or in, broken or not, and the height of its top. Never the ground floor's slab. */
+	bool UpperFloor(const FVector& P, double& OutTop);
+	/** The categories still drawn on a line from A down to B, for the test. */
+	TArray<FString> StillAt(const FVector& A, const FVector& B) const;
+	/** Gone until MendBreaks. bKeepHit: only its picture. */
+	void Lose(int32 I, bool bKeepHit = false);
+	/** How many triangles of pipes, wires and ducts are drawn inside an upper floor within R cm of At (its middle). */
+	int32 PipesIn(const FVector& At, double R) const;
+	/** Reads the next pipe or duct model ahead, one a call, so the first hole does not wait for the disk. */
+	void ReadPipes();
+	/** From the top of an upper floor to the underside of the ceiling below it (cm). */
+	static constexpr double FloorDeep = 52.0;
+
+	/** Moving things (ElementsMove.cpp). Queued like SetState; call Flush after. */
+	bool CanPlace(int32 I) const;              // not the ground, slabs and paving, nor a run
+	FHabershamPlace PlaceOf(int32 I) const { return { Centers[I], RotY[I] }; }
+	FHabershamPlace HomeOf(int32 I) const;     // as the plans have it
+	void Place(int32 I, const FHabershamPlace& To);
+	/** Pipes, wires and ducts: each record is many pieces. */
+	bool IsRun(int32 I) const;
+	const TArray<FHabershamSeg>& HomeRun(int32 I);
+	const TArray<FHabershamSeg>& RunNow(int32 I);
+	/** How many pieces a rerouted run is drawn with now, for the test. */
+	int32 NumRunParts(int32 I) const { const auto* P = RunParts.Find(I); return P ? P->Num() : 0; }
+	void SetRun(int32 I, const TArray<FHabershamSeg>& Segs);
+	bool IsRunChanged(int32 I) const { return NewRuns.Contains(I); }
+	/** The nearest shown thing on a ray (data frame) by its own turned box or its pieces, not the upright box round it. */
+	FHabershamHit PickExact(const FVector& From, const FVector& Dir, double MaxDist, TFunctionRef<bool(int32)> Wanted);
 
 private:
 	struct FBroken
@@ -176,6 +237,9 @@ private:
 		TArray<uint8> Gone;                     // tiles
 		bool bSheet = false;                    // drawn from its parts
 		bool bOwnHits = false;
+		int32 PipePool = -1;                    // a pipe model with holes in it has a pool to itself
+		TArray<FVector3f> Shape;                // and this is what is left of it: three points a triangle
+		TArray<FHabershamSeg> Left;             // of a rerouted run: the pieces outside the holes
 	};
 	TMap<int32, FBroken> Broken;
 	TArray<int32> BreakLost;
@@ -191,7 +255,31 @@ private:
 	void Release(const TArray<TPair<int32, int32>>& Parts);
 	bool CutSheet(int32 I, FBroken& B, bool bDraw, bool bHits, double Bigger);
 	int32 CutTiles(int32 I, FBroken& B, const FString& Cat);
+	bool CutTruss(int32 I, FBroken& B);
+	bool CutPipes(int32 I, FBroken& B, const FString& Fixture);
+	bool CutRun(int32 I, FBroken& B);
+	FString ModelPath(const FString& Key) const;
+	TArray<int32> FreePipePools;
+	TArray<FString> PipesToRead;
+	bool bPipesListed = false;
+	TArray<int32> FloorPlates;                  // the subfloor sheets of every upper floor
 	void Unhit(int32 I);
+
+	struct FHome { FHabershamPlace At; FTransform X, Other; TArray<FTransform> Tiles; FBox Box = FBox(ForceInit); };
+	struct FRunHome { TArray<FVector3f> Sheet; FBox Box = FBox(ForceInit); };
+	TMap<int32, FHome> Homes;                                // of the moved ones
+	TMap<int32, TArray<FHabershamSeg>> HomeRuns, NewRuns;    // as drawn (read when first needed); as changed
+	TMap<int32, FRunHome> RunHomes;
+	TMap<int32, TArray<TPair<int32, int32>>> RunParts;       // pool, instance
+	TMap<FString, int32> RunPoolOf;
+	TArray<TArray<int32>> RunFree;
+	TArray<uint8> RunPoolDirty;
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> RunPools;
+	int32 RunPoolFor(const FString& Shape, const FString& Category);
+	void DrawRun(int32 I);
+	void DropRun(int32 I);
+	void FlushRuns();
 
 	/** The texture of a category and how it lies (JobData/assets/surfaces.json). */
 	struct FSurface

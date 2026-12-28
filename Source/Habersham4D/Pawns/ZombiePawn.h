@@ -29,7 +29,7 @@ struct FZombiePrey
 /** What a shot or a blow does to one. */
 struct FZombieBlow
 {
-	enum EHow : uint8 { Bullet, Buckshot, Heavy, Club, Blade };      // Heavy: the sniper rifle
+	enum EHow : uint8 { Bullet, Buckshot, Heavy, Club, Blade, Cart };      // Heavy: the sniper rifle
 	float Amount = 0.0f;
 	FVector From = FVector::ZeroVector;
 	FVector At = FVector::ZeroVector;       // where it went in; zero: the chest
@@ -38,6 +38,7 @@ struct FZombieBlow
 	bool bHeavy = false;                    // always makes it stagger
 	int32 Limb = -1;                        // AHabershamZombie::ELimb
 	int32 Side = 1;                         // clubs: which way they swing
+	double Throw = 0.0;                     // carts: a body flies off this fast (cm/s)
 };
 
 /**
@@ -71,6 +72,10 @@ public:
 
 	AHabershamZombie();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void Landed(const FHitResult& Hit) override;
+	/** Hit the ground hard after a fall through a floor. */
+	TFunction<void(AHabershamZombie*)> OnThud;
+	int32 TimesFallen = 0;
 
 	/** The body, the animations and the sounds. False without a model or the animation packs. */
 	bool Dress(const FString& MeshPath);
@@ -185,6 +190,7 @@ private:
 	double Taste = 0.0;                     // goes this much farther (cm) for a window of its own
 	bool PickWindow(int32 At);
 	void StrikeOut();
+	FVector RoomFor(const FVector& Dir) const;
 	bool bBoarded = false, bGrabbed = false;      // planks between you and it; it reached through them last time
 	void Turn(const FVector& Toward, float Dt, float DegPerSec);
 	void FindWay(float Dt);
@@ -212,6 +218,8 @@ private:
 	UAnimSequence* Walks[4] = {};           // three slow ones and a quicker one
 	UAnimSequence* Crawls[2] = {};
 	TArray<FFall> FallsBack, FallsAhead;
+	FFall GetsUp;                           // from the floor to its feet
+	bool bInAir = false;
 	FStrike CrawlStrike;
 	int32 Moves = -1;                       // EWay, or the plain walk and run
 	bool bRuns = true, bLeft = false;       // left: the other way round
@@ -236,7 +244,7 @@ private:
 	int32 Death = -1;
 	FVector Shove = FVector::ZeroVector;    // the way the blow went
 	double LimpIn = 0.0, SinceLimp = -1.0;
-	double Spin = 0.0, Slowing = 0.0;
+	double Spin = 0.0, Slowing = 0.0, Hurled = 0.0;
 	TMap<FName, FVector> BoneWas, BoneSpeed;
 	struct FWound { FName Bone; FVector At, Along; float Left = 0.0f; double Beat = 0.0; };
 	TArray<FWound> Wounds;                  // still bleeding

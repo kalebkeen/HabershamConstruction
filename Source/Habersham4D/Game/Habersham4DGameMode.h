@@ -6,6 +6,7 @@
 #include "Sim/FourD.h"
 #include "Sim/ZombiePaths.h"
 #include "View/ElementsActor.h"
+#include "Game/MoveState.h"
 #include "Async/Future.h"
 #include "Habersham4DGameMode.generated.h"
 
@@ -264,6 +265,8 @@ public:
 	void EnterCart(int32 Index);
 	void ExitCart();
 	AHabershamCartPawn* Cart(int32 Index) const;
+	/** Zombie mode is on and you are at the wheel (GameModeCartHits.cpp). */
+	bool DrivingForZombies() const;
 
 	/** Plans on the clipboard (GameModePlans.cpp): Tab shows the plan sheets of what was inspected. */
 	struct FPlanSheet { FString Number; FString Printed; FString Set; FString Title; FString File; };   // Set: building, ANC or SITE
@@ -363,6 +366,11 @@ public:
 	bool IsAiming() const;
 	float ScopeShade() const;
 
+	/** Moving things (GameModeMove.cpp): G, outside zombie mode. */
+	bool IsMoving() const { return Mv.bOn; }
+	void SetMoving(bool bOn);
+	int32 NumMoved() const { return Mv.Moved.Num() + Mv.Rerun.Num(); }
+
 	/** Mirrors (GameModeMirrors.cpp): the one in front of you reflects for real. */
 	int32 MirrorActive = -1;
 	bool bMirrors = true;                 // -nomirrors turns them off
@@ -397,6 +405,49 @@ private:
 	float NightStops = 2.0f;        // how far the eye adapts outdoors at night (-nightstops=)
 	bool bLightDirty = false;
 
+	// moving things (GameModeMove.cpp, GameModeMoveWalls.cpp)
+	FHabershamMoves Mv;
+	UPROPERTY()
+	TObjectPtr<class ULineBatchComponent> MoveLines;
+	static const TCHAR* MoveHelp;
+	void BuildMoves();
+	bool MoveKeys(AHabershamPlayerController* PC);
+	void TickMoves(float DeltaSeconds);
+	void PickUp(const FHabershamMoves::FPick& Pick);
+	void PutDown(const FString& What = FString());
+	void CancelMove();
+	void FollowAim();
+	void ShowMove(bool bForce = false);
+	void NudgeMove(const FVector& By);
+	void AddBend(const FHabershamMoves::FPick& Pick);
+	void UndoMove(bool bRedo);
+	void ResetMove(const FHabershamMoves::FPick& Pick);
+	void ResetAllMoves(bool bRemember = true);
+	void Remember(const FHabershamMoves::FState& Before, const FString& What);
+	void SetLayout(const FHabershamMoves::FState& To);
+	void AfterMove();
+	void DrawMove();
+	FString MoveLine() const;
+	FString LayoutPath() const;
+	bool SaveLayout();
+	void LoadLayout();
+	FHabershamPlace ThingAt(int32 I) const;
+	FHabershamPlace ThingHome(int32 I) const;
+	void PlaceThing(int32 I, const FHabershamPlace& To);
+	bool CanMove(int32 I) const;
+	bool IsWallFace(int32 I) const;
+	bool OthersOn(const TSet<int32>& Runs, const FHabershamMoves::FPick& Pick);
+	FHabershamMoves::FPick PickFor(const FHabershamHit& Hit, bool bWhole);
+	void WallOf(int32 Framing, FHabershamMoves::FPick& Out) const;
+	int32 FramingBehind(int32 Piece, const FVector& At) const;
+	void CarryWith(FHabershamMoves::FPick& Pick);
+	void FindJoints();
+	/** How many separate pieces the pipes, wires and ducts of these records make: more than before means a run came apart. */
+	int32 RunIslands(const TArray<int32>& Runs);
+	void PoseMoves(const TSharedPtr<FJsonObject>& Shot);
+	void TestMoves();
+	TArray<FHabershamPlace> TestPlaces;
+
 	// doors (GameModeDoors.cpp)
 	struct FDoor
 	{
@@ -413,14 +464,21 @@ private:
 		double Open = 1.0;          // now, 0 closed to 1 open
 		double Target = 1.0;
 		FBox Opening = FBox(ForceInit);
+		int32 Frame = -1;           // of a patio door: the record with the frame and the fixed leaf
 	};
-	TArray<FDoor> Doors;
+	TArray<FDoor> Doors, DoorHome;      // DoorHome: where the plans have them (moving things)
 	int32 DoorsFixed = 0;
 	int32 DoorAimed = -1;
 	bool bDoorCollisionDirty = true;
 	UPROPERTY()
 	TObjectPtr<class UInstancedStaticMeshComponent> DoorCollision;
 	void BuildDoors();
+	/** Patio doors: their fixed leaf and jambs stop everyone, whether the other leaf is open or not. */
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> FixedGlass;
+	TArray<int32> GlassRecords;           // of FixedGlass: the door each box belongs to
+	void BuildFixedGlass();
+	void DropFixedGlass();
 	void PoseDoor(FDoor& D);
 	void TickDoors(float DeltaSeconds);
 	int32 AimedDoor() const;
@@ -439,7 +497,7 @@ private:
 	};
 	struct FFixture { int32 Record = -1; int32 Type = 0; FVector At = FVector::ZeroVector; FVector Aim = FVector::ZeroVector; bool bOutside = false; };
 	TArray<FLightType> LightTypes;
-	TArray<FFixture> Fixtures;
+	TArray<FFixture> Fixtures, LampHome;
 	TArray<FVector> PlanFc;            // ES1.2: x, z (data frame), footcandles
 	int32 FansNoLight = 0;
 	int32 MaxRoomLights = 20;          // lamps lit at once (-maxlights=); 40 and 8 shadows took 22 ms more at 4K
@@ -557,7 +615,7 @@ private:
 
 	// cameras (GameModeCameras.cpp)
 	struct FCam { int32 Record = -1; FVector At = FVector::ZeroVector; FVector Aim = FVector::ZeroVector; FString Building; };
-	TArray<FCam> Cams;
+	TArray<FCam> Cams, CamHome;
 	UPROPERTY()
 	TObjectPtr<class ACameraActor> CamActor;
 	UPROPERTY()
@@ -572,6 +630,18 @@ private:
 	void BuildCarts();
 	void TickCarts(float DeltaSeconds);
 	void SettleCarts();
+	// running zombies over (GameModeCartHits.cpp; its numbers are at the top)
+	void TickCartHits(float DeltaSeconds);
+	bool HitWithCart(AHabershamCartPawn* C, AHabershamZombie* Z, const FVector& Dir, double Now);
+	FVector CartExit(const AHabershamCartPawn* C, const FVector& Usual);
+	AHabershamZombie* PutBeforeCart(AHabershamCartPawn* C, double Ahead, double Right, int32 Model, bool bHunts);
+	void TestCartHits();
+	void TestCartShots();
+	bool bCartHits = false;               // it was driven in zombie mode in the last frame, from CartWas
+	FTransform CartWas;
+	TMap<TWeakObjectPtr<AHabershamZombie>, double> CartNudged;      // when each was last shoved
+	UPROPERTY()
+	TObjectPtr<class USpotLightComponent> CartLamp;      // the cart's headlight: the power is out
 	double CartsT = TNumericLimits<double>::Lowest();   // the date the carts were last set on the ground
 	UPROPERTY()
 	TArray<TObjectPtr<AHabershamCartPawn>> Carts;
@@ -621,9 +691,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<AHabershamZombie> Zombie;
 	FZombiePaths ZombiePaths;
-	UPROPERTY()
-	TObjectPtr<class UInstancedStaticMeshComponent> ZombieGlass;   // glass doors that do not open: in a zombie's way only
-	void BuildZombieGlass();
+	void ResetZombieWays();
 	bool bZombiePlacing = false;          // looking for a place to put it
 	bool bZombieLooking = false;
 	double ZombieWait = 0.0;
@@ -643,6 +711,7 @@ private:
 	void PoseZombie(const TSharedPtr<FJsonObject>& Shot);
 	void TestBodycam();
 	void TestZombies();
+	void TestShapes();
 
 	// through the windows (GameModeWindows.cpp)
 	void FindWindows();                   // for the ways: every window there is or will be
@@ -707,7 +776,6 @@ private:
 	int32 Charges = 3;
 	double BreachMs = 0.0, BrokenT = 0.0;
 	float BlastLeft = 0.0f;
-	TArray<int32> GlassRecords;           // of ZombieGlass
 	UPROPERTY()
 	TObjectPtr<class AHabershamRubble> Rubble;
 	UPROPERTY()
@@ -726,6 +794,23 @@ private:
 	void PoseHoles(const TSharedPtr<FJsonObject>& Shot);
 	void PoseBoom(const TSharedPtr<FJsonObject>& Shot);
 	void TestBreach();
+
+	// falling through floors (GameModeFloors.cpp)
+	struct FFloorWound { FVector At = FVector::ZeroVector, Seed = FVector::ZeroVector; double Radius = 0.0; int32 Blows = 0; };      // At: on top of the floor
+	TArray<FFloorWound> FloorWounds;
+	void StepClear(const TArray<FFloorWound>* Were = nullptr);
+	double LastFall = 0.0;                // meters
+	static float FallHurts(double Meters);
+	bool HitFloor(const FVector& At, int32 Strength);
+	bool AimsAtFloor(const FVector& From, const FVector& Dir, double Reach, const FHitResult* Hit, FVector& OutAt);
+	bool ShotAtFloor(const FVector& From, const TArray<FHitResult>& Walls);
+	bool ThroughFloor(FHabershamHole& Hole, double& OutTop);
+	void FloorOpened(const FHabershamHole& Hole, double Top);
+	void CameDown(double Speed);
+	bool StandOnMended(const FVector& Feet, FVector& Out) const;
+	void PoseFloors(const TSharedPtr<FJsonObject>& Shot);
+	void PoseFall(const TSharedPtr<FJsonObject>& Shot);
+	void TestFloors();
 
 	// boarding up (GameModeBoards.cpp). All in Unreal's centimeters
 	/** A doorway, a window or a hole in a wall: Mid is on its lower edge, Out one of its two sides. */
@@ -761,6 +846,7 @@ private:
 	bool AimsAt(const FOpening& O, const FVector& Eye, const FVector& Dir, double& OutFar) const;
 	int32 BoardsOver(const FVector& A, const FVector& B) const;
 	int32 AheadOf(const FVector& A, const FVector& B) const;
+	int32 DoorOrBoards(const FVector& A, const FVector& B) const;
 	bool IsBoardedUp(int32 Door) const;
 	FBoards MakeBoards(const FOpening& O, const FVector& Eye);
 	FPlank NewPlank(const FBoards& B) const;
@@ -780,6 +866,80 @@ private:
 	void TickBoards(float DeltaSeconds, bool bGoes);
 	void PoseBoards(const TSharedPtr<FJsonObject>& Shot);
 	void TestBoards();
+
+	// moving the furniture (GameModeFurniture.cpp). All in Unreal's centimeters
+	/** Something on a floor that can be pushed: furniture put into the finished apartments (JobData/data/furniture.json), or a loose appliance of the model (Record). */
+	struct FMovable
+	{
+		int32 Id = 0;
+		FString Model, Name;
+		int32 Record = -1;
+		FVector At = FVector::ZeroVector;      // the middle of its base
+		double Yaw = 0.0, HomeYaw = 0.0;
+		FVector Home = FVector::ZeroVector;
+		FVector HomeCenter = FVector::ZeroVector;      // of the record, as it was
+		double HomeRot = 0.0;
+		FVector2D Half = FVector2D(50.0, 50.0);
+		double High = 80.0, Kg = 50.0, Lift = 0.0, Falls = 0.0, FallTo = 0.0;
+		float Holds = 1.0f, Shake = 0.0f;
+		int32 Drawn = -1;
+		int32 Block[2] = { -1, -1 };
+		bool bLoose = false;                   // no longer (or never) part of the walk collision
+		bool bGone = false, bFalling = false;
+	};
+	struct FMovableKind { FString Model, Name; FVector Size = FVector::OneVector; double Kg = 50.0; };
+	struct FMovablePlace { int32 Kind = 0; FVector At = FVector::ZeroVector; double Rot = 0.0; FString Unit; };
+	struct FTouching { const UPrimitiveComponent* What = nullptr; int32 Item = -1; double Far = 0.0; };
+	static constexpr int32 FirstMovable = 150000;      // above the ids of the boards, below those of the panes (AHabershamZombie::FirstPane)
+	TArray<FMovableKind> MovableKinds;
+	TArray<FMovablePlace> MovablePlaces;
+	TArray<FMovable> Movables;
+	bool bFurnitureRead = false, bFurnitureMoved = false;
+	int32 MovableHeld = -1, MovableAimed = -1;
+	FVector HeldOff = FVector::ZeroVector;
+	double TurnLeft = 0.0, BlocksWait = 0.0, Scraped = 0.0;
+	UPROPERTY()
+	TArray<TObjectPtr<class UInstancedStaticMeshComponent>> MovableMeshes;      // by kind
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> MovableBlock;               // what is bumped into
+	UPROPERTY()
+	TObjectPtr<class UBoxComponent> HeldBlock;                                  // the same of the one you hold: you do not bump into it
+	void ReadFurniture();
+	void SeedFurniture();
+	bool ClearOfMoved(FMovable& M, int32 FirstPiece) const;
+	int32 PiecesInMoved() const;
+	double FurnitureT = 0.0;
+	/** The walk collision is only built again (a fire or a storm took something), it is not another day: what was moved stays where it is. */
+	bool KeepsFurniture() const { return bZombies && Movables.Num() > 0 && FurnitureT == T; }
+	void ClearFurniture();
+	void DrawMovable(FMovable& M);
+	void ParkMovable(FMovable& M);
+	void FurnitureChanged();
+	double OffMovable(const FMovable& M, const FVector& P) const;
+	TArray<FTouching> TouchingAt(const FMovable& M, const FVector& At, double Yaw) const;
+	bool RoomFor(const FMovable& M, const FVector& At, double Yaw, bool bYou) const;
+	bool FloorFor(const FMovable& M, FVector& At, double Yaw) const;
+	FVector SlideMovable(FMovable& M, const FVector& By, bool bYou);
+	int32 AimMovable(const FVector& Eye, const FVector& Dir) const;
+	int32 AimBuiltIn(const FVector& Eye, const FVector& Dir) const;
+	int32 MovableHit(const FHitResult& H) const;
+	int32 MovableOver(const FVector& Mid, double Yaw, const FVector2D& Half, double High) const;
+	int32 MovableAhead(const FVector& A, const FVector& B, double& OutFar) const;
+	int32 LeafMeets(int32 Door) const;
+	void Loosen(int32 Index);
+	void GrabMovable(int32 Index);
+	void LetGoMovable();
+	void PushMovable(float DeltaSeconds);
+	void HitMovable(int32 Id, const FVector& Dir, float Share);
+	void BreakMovable(int32 Index, const FVector& Dir);
+	void BlowAtMovable(int32 Index, int32 Kind, const FVector& Dir);
+	void FurnitureNear(const struct FHabershamHole& Hole, const FBox& Box);
+	bool DropMovable(int32 Index);
+	int32 MovableInWindow(const FZombiePaths::FHatch& H) const;
+	void MoveThingsOff(const FMovable& M);
+	void TickFurniture(float DeltaSeconds, bool bGoes);
+	void PoseFurniture(const TSharedPtr<FJsonObject>& Shot);
+	void TestFurniture();
 
 	struct FPickup { int32 Kind = 0; bool bAmmo = false; bool bTaken = false; FVector At = FVector::ZeroVector; TArray<TWeakObjectPtr<class UStaticMeshComponent>, TInlineAllocator<2>> Meshes; TArray<int32, TInlineAllocator<3>> Boxes; bool IsHealth() const { return Kind == HealthKind; } bool IsLumber() const { return Kind == LumberKind; } };
 	static constexpr int32 HealthKind = 100;
@@ -860,6 +1020,7 @@ private:
 	void TestHeader();
 	void TestDay();
 	void TestDoors();
+	void TestPatioDoors();
 	void TestWalk();
 	void TestLights();
 	void TestWeather();

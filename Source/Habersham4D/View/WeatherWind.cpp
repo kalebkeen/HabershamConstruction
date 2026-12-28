@@ -296,6 +296,18 @@ void AHabershamWeather::Topple(int32 Group)
 	++TreesDown;
 }
 
+void AHabershamWeather::Replanted(int32 Record)
+{
+	for (FTreeGroup& G : Trees)
+	{
+		const int32 K = G.Records.Find(Record);
+		if (K < 0) { continue; }
+		G.Rest[K] = Reg->CenterOf(Record);
+		G.Rot[K] = Reg->RotOf(Record);
+		if (K == 0) { G.Base = G.Rest[0] - FVector(0, Reg->SizeOf(Record).Y * 0.5, 0); }
+	}
+}
+
 void AHabershamWeather::SwayTrees(float Dt)
 {
 	const bool bBlow = WindNow > 0.5 || bTornado;

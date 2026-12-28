@@ -49,7 +49,14 @@ AHabershamWalkPawn::AHabershamWalkPawn()
 	M->NavAgentProps.bCanJump = false;
 	M->PerchRadiusThreshold = 5.0f;
 	M->bMaintainHorizontalGroundVelocity = true;
+	GetCapsuleComponent()->CanCharacterStepUpOn = ECB_No;      // one that jumps down after you does not stand on your head
 	SetActorEnableCollision(false);
+}
+
+void AHabershamWalkPawn::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	if (OnCameDown) { OnCameDown(-GetCharacterMovement()->Velocity.Z); }
 }
 
 void AHabershamWalkPawn::SwitchLight()
@@ -229,7 +236,7 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 	{
 		PC->SetLookCaptured(true);
 	}
-	else if (Pressed(EKeys::Escape))
+	else if (Pressed(EKeys::Escape) && !bEscTaken)
 	{
 		if (PC->IsLookCaptured())
 		{
@@ -249,10 +256,11 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 	if (Pressed(EKeys::F) && !bLightWaits) { SwitchLight(); }
 
 	FVector2D In = FVector2D::ZeroVector;
-	if (Down(EKeys::W) || Down(EKeys::Up)) { In.Y -= 1.0; }
-	if (Down(EKeys::S) || Down(EKeys::Down)) { In.Y += 1.0; }
-	if (Down(EKeys::A) || Down(EKeys::Left)) { In.X -= 1.0; }
-	if (Down(EKeys::D) || Down(EKeys::Right)) { In.X += 1.0; }
+	auto Arrow = [&](const FKey& K) { return !bArrowsTaken && Down(K); };
+	if (Down(EKeys::W) || Arrow(EKeys::Up)) { In.Y -= 1.0; }
+	if (Down(EKeys::S) || Arrow(EKeys::Down)) { In.Y += 1.0; }
+	if (Down(EKeys::A) || Arrow(EKeys::Left)) { In.X -= 1.0; }
+	if (Down(EKeys::D) || Arrow(EKeys::Right)) { In.X += 1.0; }
 	const bool bShift = Down(EKeys::LeftShift) || Down(EKeys::RightShift);
 	// The body's basis in the data frame: right = (cos yaw, 0, -sin yaw), back = (sin yaw, 0, cos yaw).
 	const FVector Right(FMath::Cos(Yaw), 0.0, -FMath::Sin(Yaw));
@@ -283,8 +291,8 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 		}
 	}
 	UCharacterMovementComponent* M = GetCharacterMovement();
-	const bool bRun = bShift && !bNoRun;
-	M->MaxWalkSpeed = (bRun ? RunSpeed : WalkSpeed) * 100.0;
+	const bool bRun = bShift && !bNoRun && SpeedK >= 1.0;
+	M->MaxWalkSpeed = (bRun ? RunSpeed : WalkSpeed * SpeedK) * 100.0;
 	TickStride(bRun);
 	const FVector Dir = Right * In.X + Back * In.Y;
 	if (Dir.Size() > 0.001)

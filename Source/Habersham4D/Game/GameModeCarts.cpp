@@ -165,7 +165,7 @@ void AHabersham4DGameMode::TickCarts(float DeltaSeconds)
 void AHabersham4DGameMode::EnterCart(int32 Index)
 {
 	AHabershamCartPawn* C = Cart(Index);
-	if (!C || Driving >= 0) { return; }
+	if (!C || Driving >= 0 || (bZombies && (DeadFor >= 0.0 || Game.Phase == ERound::Over))) { return; }
 	Driving = Index;
 	CartNear = -1;
 	DoorHint.Empty();
@@ -186,7 +186,8 @@ void AHabersham4DGameMode::ExitCart()
 	C->SetDriving(false);
 	// Out on the driver's side (the left), a little behind the middle, facing the way the cart faces.
 	const FRotator R(0.0, C->Yaw, 0.0);
-	const FVector Feet = C->GetActorLocation() - FRotator(0.0, C->Yaw + 90.0, 0.0).Vector() * 115.0 - R.Vector() * 20.0 + FVector(0, 0, 10.0);
+	FVector Feet = C->GetActorLocation() - FRotator(0.0, C->Yaw + 90.0, 0.0).Vector() * 115.0 - R.Vector() * 20.0 + FVector(0, 0, 10.0);
+	if (bZombies) { Feet = CartExit(C, Feet); }
 	PossessPawn(Walker);
 	Walker->Start(HabershamCoords::FromUE(Feet), HabershamCoords::DirFromUE(R.Vector()), true);
 	if (bLeftPanel) { InfoText = Walking >= 0 ? FootHelp() : FreeHelp; }

@@ -232,7 +232,7 @@ void SHabershamPanels::Construct(const FArguments& InArgs)
 			[
 				SNew(SBox)
 				.Padding(FMargin(0, 0, 0, 4))
-				.Visibility_Lambda([W]() { return W.IsValid() && W->bCrosshair && !W->IsAiming() && W->Game.Phase != AHabersham4DGameMode::ERound::Over ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				.Visibility_Lambda([W]() { return W.IsValid() && W->bCrosshair && !W->IsAiming() && !W->DrivingForZombies() && W->Game.Phase != AHabersham4DGameMode::ERound::Over ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				[
 					SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(20)).ColorAndOpacity(FLinearColor(1, 1, 1, 0.7f))
 				]

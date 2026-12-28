@@ -8,6 +8,7 @@
 #include "Data/HabershamCoords.h"
 #include "Game/HabershamPlayerController.h"
 #include "Pawns/Bodycam.h"
+#include "Pawns/CartPawn.h"
 #include "Pawns/OrbitPawn.h"
 #include "Pawns/WalkPawn.h"
 #include "Pawns/Weapons.h"
@@ -15,6 +16,7 @@
 #include "Sim/SiteGround.h"
 #include "Sim/ZombiePaths.h"
 #include "View/ElementsActor.h"
+#include "View/Rubble.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -76,6 +78,7 @@ bool AHabersham4DGameMode::OnFootForZombies() const
 void AHabersham4DGameMode::SetZombieMode(bool bOn)
 {
 	if (bOn == bZombies || !bReady) { return; }
+	if (bOn) { SetMoving(false); }      // what is held goes back; G sets charges from here on
 	if (!bOn)
 	{
 		StopRounds();
@@ -112,9 +115,11 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	}
 	ZombiePaths.Setup(GetWorld());
 	ZombiePaths.Ignore(DoorCollision);
-	BuildZombieGlass();
+	ResetZombieWays();
 	Walker->OnFlashlight = [this](bool bLit) { if (Bodycam) { Bodycam->Click(bLit); } };
+	Walker->OnCameDown = [this](double Speed) { CameDown(Speed); };
 	StandForZombies();
+	StepClear();
 	Zombie = nullptr;
 	bZombiePlacing = true;
 	bZombieLooking = false;
@@ -151,37 +156,13 @@ void AHabersham4DGameMode::StandForZombies()
 	}
 }
 
-/** The patio's glass doors do not open in the model and do not stop the walker. A zombie goes round them: they are there for its
- * path only (nothing else asks about this kind of object and they block no movement). */
-void AHabersham4DGameMode::BuildZombieGlass()
+/** What is built is another: the ways are looked for anew. Patio doors are doors like the others here; their fixed leaf is a wall. */
+void AHabersham4DGameMode::ResetZombieWays()
 {
 	ZombiePaths.Reset();
 	if (!bZombies) { return; }
-	if (!ZombieGlass)
-	{
-		ZombieGlass = NewObject<UInstancedStaticMeshComponent>(Reg, TEXT("ZombieGlass"));
-		ZombieGlass->SetupAttachment(Reg->GetRootComponent());
-		ZombieGlass->SetMobility(EComponentMobility::Movable);
-		ZombieGlass->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-		ZombieGlass->SetHiddenInGame(true);
-		ZombieGlass->SetCastShadow(false);
-		ZombieGlass->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-		ZombieGlass->SetCollisionObjectType(ECC_WorldDynamic);
-		ZombieGlass->SetCollisionResponseToAllChannels(ECR_Ignore);
-		ZombieGlass->RegisterComponent();
-	}
-	TSet<int32> Open;
-	for (const FDoor& D : Doors) { Open.Add(D.Record); }
-	TArray<FTransform> X;
-	GlassRecords.Reset();
-	for (int32 I = 0; I < Reg->Num(); ++I)
-	{
-		FString C;
-		if (Reg->IsVisibleRecord(I) && !Open.Contains(I) && Reg->Records[I]->TryGetStringField(TEXT("category"), C) && C == TEXT("patio_doors")) { X.Add(Reg->TransformOf(I)); GlassRecords.Add(I); }
-	}
-	ZombieGlass->ClearInstances();
-	ZombieGlass->AddInstances(X, false, true);
 	FindWindows();
+	SeedFurniture();
 	SeedPickups();
 }
 
@@ -222,8 +203,13 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 	Z->Together = ZombieTalk;
 	Z->StepSounds = StepTakes.Find(TEXT("Dirt"));
 	Z->OnHit = [this]() { ZombieBlow(); };
+	Z->OnThud = [this](AHabershamZombie* Who)
+	{
+		if (Arsenal) { Arsenal->Say(TEXT("SW_Fall"), 0.8f * (float)FMath::GetMappedRangeValueClamped(FVector2D(300.0, 2500.0), FVector2D(1.0, 0.1), FVector::Dist(Who->Feet(), HabershamCoords::ToUE(Walker->FeetPosition()))), 0.9f); }
+		if (Rubble) { Rubble->Dust(Who->Feet(), FVector::UpVector, 4, 35.0, 80.0); }
+	};
 	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return AheadOf(A, B); };
-	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D)) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
+	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D) || LeafMeets(D) >= 0) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
 	Z->InWindow = [this](int32 Record, const FVector& Feet) { return InWindow(Record, Feet); };
 	Z->OnPane = [this, Z](int32 Record, bool bBreaks)
 	{
@@ -231,7 +217,7 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 		else if (Arsenal && Arsenal->IsLoaded()) { Arsenal->Say(TEXT("SW_HitHard"), (float)FMath::GetMappedRangeValueClamped(FVector2D(200.0, 2200.0), FVector2D(0.7, 0.06), FVector::Dist(Z->GetActorLocation(), Walker->Camera->GetComponentLocation())), FMath::FRandRange(1.35f, 1.55f)); }
 	};
 	Z->OnClimb = [this]() { ++WindowsUsed; };
-	Z->OnBoards = [this](int32 Id) { HitBoards(Id, BoardBlow(Game.Number)); };
+	Z->OnBoards = [this, Z](int32 Id) { if (Id >= FirstMovable) { HitMovable(Id, Z->GetActorForwardVector(), BoardBlow(Game.Number)); } else { HitBoards(Id, BoardBlow(Game.Number)); } };
 	return Z;
 }
 
@@ -252,6 +238,7 @@ void AHabersham4DGameMode::PlaceZombie(float Dt)
 	bZombieLooking = false;
 	TArray<TPair<int32, double>> Spots;
 	ZombiePaths.Found(Spots);
+	Spots.RemoveAll([this](const TPair<int32, double>& S) { return ZombiePaths.BlockAt(S.Key) >= 0; });
 	DropNear(Spots);
 	const FVector Eye = HabershamCoords::ToUE(Walker->EyePosition());
 	int32 Best = -1;
@@ -334,7 +321,9 @@ void AHabersham4DGameMode::ZombieBlow()
 
 void AHabersham4DGameMode::TickZombies(float Dt)
 {
+	TickCartHits(Dt);
 	if (!bZombies) { return; }
+	Reg->ReadPipes();
 	const bool bOnFoot = OnFootForZombies();
 	if (Bodycam && Bodycam->IsOn() != bOnFoot)
 	{
@@ -342,13 +331,14 @@ void AHabersham4DGameMode::TickZombies(float Dt)
 		Walker->Flashlight->SetVisibility(bOnFoot);
 		bLightDirty = true;
 	}
-	// It waits while you fly, drive, look through a camera, read the plans or write a note.
+	// It waits while you fly, look through a camera, read the plans or write a note.
 	if (Here.bInside != bMoonOut) { bMoonOut = Here.bInside; bLightDirty = true; }      // no moonlight indoors
 	// White walls close by throw so much back that a room would look lit.
 	InsideK = FMath::FInterpTo(InsideK, Here.bInside ? 0.16f : 1.0f, Dt, 2.5f);
-	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK); }
+	// At the wheel that light is right behind the windshield, which would glow with it; there the headlight does the work.
+	if (NightEyes) { NightEyes->SetIntensity(EyesK * InsideK * (DrivingForZombies() && Cart(Driving)->bDriverView ? 0.2f : 1.0f)); }
 	if (Bodycam) { Bodycam->RoomK = InsideK; }
-	const bool bGoes = bOnFoot && !bPlansOpen && !bNoteOpen && !Walker->bHold;
+	const bool bGoes = (bOnFoot || DrivingForZombies()) && !bPlansOpen && !bNoteOpen && !Walker->bHold;
 	if (Zombie) { Zombie->CustomTimeDilation = bGoes ? 1.0f : 0.0f; }
 	if (InRounds())
 	{
@@ -398,7 +388,7 @@ void AHabersham4DGameMode::TellZombies(const TArray<AHabershamZombie*>& Who)
 	P.bThere = DeadFor < 0.0 && Game.Phase != ERound::Over;
 	P.Feet = HabershamCoords::ToUE(Walker->FeetPosition());
 	P.Eye = HabershamCoords::ToUE(Walker->EyePosition());
-	P.Going = Walker->GetVelocity();
+	P.Going = DrivingForZombies() ? Cart(Driving)->GetActorForwardVector() * Cart(Driving)->Speed : Walker->GetVelocity();
 	P.Speed = P.Going.Size2D();
 	P.Loud = NoiseLeft > 0.0 ? 8000.0 : 0.0;
 	P.Spot = PreySpot;

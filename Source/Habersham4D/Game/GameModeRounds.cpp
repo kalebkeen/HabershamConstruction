@@ -265,13 +265,14 @@ void AHabersham4DGameMode::TickField(float Dt)
 	// Boarded up on all sides: not from inside with you, but from beyond the planks.
 	double Reaches = 0.0;
 	bool bBeyond = false;
-	for (int32 I = 0; I < CrowdField.Walk.Num() && Boards.Num() > 0; ++I)
+	for (int32 I = 0; I < CrowdField.Walk.Num() && (Boards.Num() > 0 || bFurnitureMoved); ++I)
 	{
+		if (ZombiePaths.BlockAt(I) >= 0) { continue; }
 		if (CrowdField.Cost[I] > CrowdField.Walk[I] + 1.0f) { bBeyond |= CrowdField.Walk[I] >= SpawnFrom; }
 		else { Reaches = FMath::Max(Reaches, (double)CrowdField.Walk[I]); }
 	}
 	const bool bShutIn = bBeyond && Reaches < 0.9 * WideField;
-	for (int32 I = 0; I < CrowdField.Walk.Num(); ++I) { if (CrowdField.Walk[I] >= SpawnFrom && (!bShutIn || CrowdField.Cost[I] > CrowdField.Walk[I] + 1.0f)) { SpawnSpots.Add(I); } }
+	for (int32 I = 0; I < CrowdField.Walk.Num(); ++I) { if (CrowdField.Walk[I] >= SpawnFrom && ZombiePaths.BlockAt(I) < 0 && (!bShutIn || CrowdField.Cost[I] > CrowdField.Walk[I] + 1.0f)) { SpawnSpots.Add(I); } }
 	if (bRestock) { bRestock = false; Restock(); }
 }
 
@@ -280,6 +281,7 @@ void AHabersham4DGameMode::Restock()
 {
 	TArray<TPair<int32, double>> Spots;
 	ZombiePaths.Found(Spots);
+	Spots.RemoveAll([this](const TPair<int32, double>& S) { return ZombiePaths.BlockAt(S.Key) >= 0; });
 	const int32 Had = Pickups.Num();
 	TArray<FVector> Again;
 	for (const FPickup& P : Pickups) { if (P.bTaken && FMath::FRand() < 0.5f) { Again.Add(P.At); } }

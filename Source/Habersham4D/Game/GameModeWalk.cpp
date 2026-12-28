@@ -163,10 +163,12 @@ void AHabersham4DGameMode::BuildCollision()
 	if (Reg->IsBroken() && T != BrokenT) { CollisionT = T; MendBuildings(); return; }      // another day: nothing was broken then
 	if (Boards.Num() > 0 && T != BoardsT) { ClearBoards(); }
 	CollisionT = T;
+	if (!KeepsFurniture()) { ClearFurniture(); }
 	Reg->BuildCollision(Collide);
 	Ground->BuildCollision();
 	bDoorCollisionDirty = true;
-	BuildZombieGlass();
+	BuildFixedGlass();
+	ResetZombieWays();
 	SettleCarts();   // parked carts sit on what is built today
 }
 

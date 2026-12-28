@@ -20,6 +20,7 @@ void AHabersham4DGameMode::TestGuns()
 	using W = UHabershamWeapons;
 	static int32 Had = 0, Kind = 0;
 	static UBoxComponent* Wall = nullptr;
+	static bool bWallUp = false;
 	static double At = 0.0, From = 0.0, Most = 0.0, Worst = 0.0, WorstTurn = 0.0;
 	static double Hand = 0.0, Shook = 0.0, ShotOff = 0.0, WasAimed = 0.0;
 	static int32 ShotsSeen = 0;
@@ -60,7 +61,7 @@ void AHabersham4DGameMode::TestGuns()
 			for (int32 K = 0; K < 4000 && !bFound && F.Num() > 0; ++K)
 			{
 				const TPair<int32, double>& S = F[FMath::RandHelper(F.Num())];
-				if (S.Value < 1500.0) { continue; }
+				if (S.Value < 1500.0 || ZombiePaths.BlockAt(S.Key) >= 0) { continue; }      // not where a sofa stands
 				Stand = ZombiePaths.SpotAt(S.Key);
 				Ahead = FRotator(0, FMath::RandHelper(8) * 45.0, 0).Vector();
 				const int32 N = ZombiePaths.Nearest(Stand + Ahead * 600.0), B = ZombiePaths.Nearest(Stand - Ahead * 600.0);
@@ -243,9 +244,9 @@ void AHabersham4DGameMode::TestGuns()
 	case 17:   // face to face with a wall
 	{
 		const FTransform Eye = Walker->Camera->GetComponentTransform();
-		if (Had != -Kind) { Had = -Kind; Arsenal->Take(Kind); TestKey(EKeys::RightMouseButton, Kind != W::Sniper); Wall->SetWorldLocation(Stand - FVector(0, 0, 5000)); Go(17); return; }
+		if (Had != -Kind) { Had = -Kind; Arsenal->Take(Kind); TestKey(EKeys::RightMouseButton, Kind != W::Sniper); Wall->SetWorldLocation(Stand - FVector(0, 0, 5000)); bWallUp = false; Go(17); return; }
 		if (At < 1.5) { return; }
-		if (At < 2.0) { Most = Arsenal->DrawnTo(); Worst = Bodycam->HeldScale(); Wall->SetWorldLocationAndRotation(Eye.TransformPosition(FVector(35.0, 0.0, 0.0)), Eye.GetRotation()); return; }
+		if (!bWallUp) { bWallUp = true; At = 1.5; Most = Arsenal->DrawnTo(); Worst = Bodycam->HeldScale(); Wall->SetWorldLocationAndRotation(Eye.TransformPosition(FVector(35.0, 0.0, 0.0)), Eye.GetRotation()); return; }
 		if (At < 2.3) { return; }
 		Check(Worst == UHabershamBodycam::PlainHeld && Arsenal->DrawnTo() < 30.0 && Arsenal->DrawnTo() > 5.0, FString::Printf(TEXT("%s: %.0f cm of it in the open, and with a wall 30 cm off it ends at %.0f"), W::Spec(Kind).Name, Most, Arsenal->DrawnTo()));
 		if (++Kind < W::Num) { return; }

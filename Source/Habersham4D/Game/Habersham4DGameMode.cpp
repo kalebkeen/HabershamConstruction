@@ -85,9 +85,9 @@ namespace
 }
 
 const TCHAR* AHabersham4DGameMode::OrbitHelp = TEXT("<help>Left-click an element to see its schedule links, then Tab for its plan sheets.  N lists your notes on the plans, Shift+N goes to the next building.  Right-drag to orbit, middle-drag to pan, wheel to zoom.  Space plays, arrow keys step a week.  H hides the panels, T the FPS counter, R switches to a faster, softer picture.  Shift+I saves a bug shot and asks for a note for Claude, F5 reloads the scene.  L lists quantities, Z looks through the security cameras.</>");
-const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair and Tab then shows its plan sheets, N lists your notes on the plans, P changes its color, Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter, R switches to a faster, softer picture, M turns the workers' radios off or on.  Esc frees the mouse for the panels; Esc again for the overview.</>");
-const TCHAR* AHabersham4DGameMode::ZombieHelp = TEXT("<help>Zombie mode: Enter starts the rounds. WASD or arrows to move, mouse to look, Shift to run, F flashlight. Left button fires or swings, right button aims, R reloads. E takes what you look at; walking over ammo for a gun you have, or a health kit, picks it up. The wheel or 2 to 9 changes weapon: 2 knife, 3 bat, 4 axe, 5 hockey stick, 6 revolver, 7 shotgun, 8 rifle, 9 sniper rifle; 1 is the flashlight. The axe, and the shotgun close by, knock holes in walls and doors; G sets a charge that blows a way through a wall or a floor, so get back. Hold F at a door, a window or a hole to nail planks over it, hold E to pull them off again; more planks lie about and come out of walls you chop. O opens or closes a door. V flies, and it waits. H shows the panels, where zombie mode is turned off.  Esc frees the mouse.</>");
-const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at and Tab then shows its plan sheets, N lists your notes on the plans, P changes its color.  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter, R a faster, softer picture, Y turns the footstep sounds off or on, M the workers' radios.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
+const TCHAR* AHabersham4DGameMode::FreeHelp = TEXT("<help>Free cam: click the view, then mouse to look, WASD or arrows to move, E / Q up and down, Shift faster, wheel sets speed.  V switches between flying and walking.  O opens or closes the door you look at.  I inspects what is in the crosshair and Tab then shows its plan sheets, N lists your notes on the plans, P changes its color, G moves things (walls, fixtures, pipes), Shift+I saves a bug shot and asks for a note for Claude, F5 reloads.  E beside a golf cart drives it.  L lists quantities, Z looks through the security cameras.  Space plays, [ and ] step a week, comma and period the time of day.  T hides the FPS counter, R switches to a faster, softer picture, M turns the workers' radios off or on.  Esc frees the mouse for the panels; Esc again for the overview.</>");
+const TCHAR* AHabersham4DGameMode::ZombieHelp = TEXT("<help>Zombie mode: Enter starts the rounds. WASD or arrows to move, mouse to look, Shift to run, F flashlight. Left button fires or swings, right button aims, R reloads. E takes what you look at; walking over ammo for a gun you have, or a health kit, picks it up. The wheel or 2 to 9 changes weapon: 2 knife, 3 bat, 4 axe, 5 hockey stick, 6 revolver, 7 shotgun, 8 rifle, 9 sniper rifle; 1 is the flashlight. The axe, and the shotgun close by, knock holes in walls and doors, and with a few more blows through an upper floor: mind the fall; G sets a charge that blows a way through a wall or a floor, so get back. Hold F at a door, a window or a hole to nail planks over it, hold E to pull them off again; more planks lie about and come out of walls you chop. Hold Q at a sofa, a bed, a dresser, a refrigerator or the like and walk to push or pull it, against a door for one; the wheel turns it. O opens or closes a door. V flies, and it waits. H shows the panels, where zombie mode is turned off.  Esc frees the mouse.</>");
+const TCHAR* AHabersham4DGameMode::WalkHelp = TEXT("<help>Walking: WASD or arrows to move, mouse to look, Shift to hurry, F flashlight, V to fly, O or E opens or closes a door, E beside a golf cart drives it.  I inspects what you are looking at and Tab then shows its plan sheets, N lists your notes on the plans, P changes its color, G moves things (walls, fixtures, pipes).  L lists quantities, Z the security cameras.  [ and ] step a week, comma and period the time of day.  H hides the panels, T the FPS counter, R a faster, softer picture, Y turns the footstep sounds off or on, M the workers' radios.  Shift+I saves a bug shot with a note for Claude, F5 reloads.  Esc frees the mouse; Esc again leaves.</>");
 
 const TArray<TPair<FString, double>>& AHabersham4DGameMode::Speeds()
 {
@@ -226,6 +226,7 @@ void AHabersham4DGameMode::StartPlay()
 	BuildCameras();
 	BuildCarts();
 	BuildRadios();
+	BuildMoves();
 
 	const FVector2D R = Store.RangeFor(FScheduleStore::EMode::Actual);
 	T0 = R.X;
@@ -741,6 +742,7 @@ void AHabersham4DGameMode::Tick(float DeltaSeconds)
 	TickCarts(DeltaSeconds);
 	TickWeapons(DeltaSeconds);      // after the doors and carts: what E offers
 	TickRadios(DeltaSeconds);
+	TickMoves(DeltaSeconds);        // last: it has the line under the crosshair
 	if (bTakeoffOpen && bTakeoffBuiltOnly && T != TakeoffT)
 	{
 		TakeoffWait -= DeltaSeconds;
@@ -789,6 +791,7 @@ void AHabersham4DGameMode::HandleKeys(AHabershamPlayerController* PC)
 	const bool bShift = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
 	if (bNoteOpen) { return; }   // the note box has the keys: typing must not work the shortcuts
 	if (bPlansOpen) { PlanKeys(PC); return; }
+	if (MoveKeys(PC)) { return; }
 	if (bZombies && Pressed(EKeys::Enter))
 	{
 		if (Game.Phase == ERound::Break) { Game.Left = FMath::Min(Game.Left, 3.0); }

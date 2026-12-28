@@ -33,6 +33,23 @@ public:
 		bool Crossed(const FVector& A, const FVector& B, double Wider = 0.0) const;
 	};
 	void SetTolls(const TArray<FToll>& In);
+	/** Something that can be moved stands here (furniture): a way may go through it, for as much longer as it takes to get it out
+	 * of the way, but nobody stands in it. */
+	struct FBlock
+	{
+		FVector Mid = FVector::ZeroVector;      // of its base
+		double Yaw = 0.0, Extra = 0.0;
+		FVector2D Half = FVector2D(50.0, 50.0);
+		double High = 80.0;
+	};
+	void SetBlocks(TArray<FBlock>&& In);
+	/** The one a square is in, or -1. */
+	int32 BlockAt(int32 Spot) { return Blocks.Num() > 0 ? InBlock(Spot) : -1; }
+	/** A hole in an upper floor (ZombieDrops.cpp): its middle on top of that floor. A way down, never up. */
+	void AddShaft(const FVector& Top, double Wide);
+	void ClearShafts();
+	/** A step from here this way ends over a hole in this floor. */
+	bool OverShaft(const FVector& Here, const FVector& Step) const;
 	/** A window: a way over its sill, from a place to stand on one side to one on the other. Found out as a search comes near. */
 	struct FHatch
 	{
@@ -99,6 +116,8 @@ public:
 	double CostTo(int32 Spot) const;
 	/** A straight walk from one spot to another crosses only connected squares. */
 	bool Straight(int32 A, int32 B);
+	/** The step from A to B is a jump down a hole, over this point. */
+	bool DropBetween(int32 A, int32 B, FVector& OutThrough) const;
 	/** The squares one step away (-1 where there is no way). */
 	const int32* Links(int32 Spot);
 	/** Something the squares do not show stands between these two: leave that step out from now on. */
@@ -111,6 +130,8 @@ private:
 		FIntPoint Square;
 		int32 Link[8];
 		bool bLinked = false;
+		int32 In = -1;              // a block
+		uint32 InSerial = 0;
 		// the search under way
 		uint32 Mark = 0;
 		double Cost = 0.0, Walk = 0.0;
@@ -128,6 +149,15 @@ private:
 	bool Clear(const FVector& A, const FVector& B) const;
 	int32 SpotFor(const FIntPoint& Square, double Z);
 	TArray<FVector> Straighten(const TArray<int32>& Squares);
+	struct FShaft { FVector Top = FVector::ZeroVector, Through = FVector::ZeroVector; double Radius = 0.0; bool bLooked = false; };
+	struct FDrop { int32 Low = -1, Shaft = -1; double Cost = 0.0; };
+	TArray<FShaft> Shafts;
+	TMap<int32, FDrop> DropFrom;            // from a spot on the rim
+	TMultiMap<int32, int32> DropTo;         // to a spot below, from which rims
+	void ForgetDrops(const FBox* Near);
+	void LookDown();
+	void LookDown(int32 Index);
+	void StepDrops(int32 Spot);
 	double Guess(int32 Spot) const;
 
 	TWeakObjectPtr<UWorld> World;
@@ -140,6 +170,14 @@ private:
 	TMultiMap<int32, int32> HatchAt;                                  // from a spot
 	void TryHatch(int32 I);
 	double TollBetween(const FVector& A, const FVector& B) const;
+	TArray<FBlock> Blocks;
+	TMap<FIntPoint, TArray<int32>> BlocksIn;      // by squares of 4 m
+	uint32 BlockSerial = 1;
+	bool bPastBlocks = false;
+	int32 InBlock(int32 Spot);
+	int32 BlockOver(const FVector& P, double Wider) const;
+	/** What it costs to step into one. */
+	double TollInto(int32 A, int32 B) { if (Blocks.Num() == 0) { return 0.0; } const int32 K = InBlock(B); return K < 0 || K == InBlock(A) ? 0.0 : Blocks[K].Extra; }
 	TArray<FSpot> Spots;
 	TMap<FIntPoint, TArray<int32, TInlineAllocator<2>>> Columns;
 	TArray<FOpen> Open;
