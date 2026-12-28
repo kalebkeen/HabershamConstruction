@@ -49,7 +49,7 @@ void FZombiePaths::SetBlocks(TArray<FBlock>&& In)
 int32 FZombiePaths::BlockOver(const FVector& P, double Wider) const
 {
 	const TArray<int32>* Here = BlocksIn.Find(FIntPoint(FMath::FloorToInt32(P.X / 400.0), FMath::FloorToInt32(P.Y / 400.0)));
-	int32 Best = -1;
+	int32 Most = -1;
 	if (Here && !bPastBlocks)
 	{
 		for (const int32 I : *Here)
@@ -57,10 +57,10 @@ int32 FZombiePaths::BlockOver(const FVector& P, double Wider) const
 			const FBlock& B = Blocks[I];
 			if (P.Z < B.Mid.Z - 60.0 || P.Z > B.Mid.Z + B.High - 5.0) { continue; }
 			const FVector2D L = FVector2D(P - B.Mid).GetRotated(-B.Yaw);
-			if (FMath::Abs(L.X) < B.Half.X + Wider && FMath::Abs(L.Y) < B.Half.Y + Wider && (Best < 0 || B.Extra > Blocks[Best].Extra)) { Best = I; }
+			if (FMath::Abs(L.X) < B.Half.X + Wider && FMath::Abs(L.Y) < B.Half.Y + Wider && (Most < 0 || B.Extra > Blocks[Most].Extra)) { Most = I; }
 		}
 	}
-	return Best;
+	return Most;
 }
 
 int32 FZombiePaths::InBlock(int32 I)
