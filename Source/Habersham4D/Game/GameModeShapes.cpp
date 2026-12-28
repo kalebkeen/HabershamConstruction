@@ -35,14 +35,14 @@ void AHabersham4DGameMode::TestShapes()
 {
 	// Standing, as the mannequin does (cm; x left, y ahead, z up).
 	FZombieJoints Still;
-	Still.Pelvis = FVector(0, 2.3, 95.9);
-	Still.Spine2 = FVector(0, 3.3, 106.2);
-	Still.Spine4 = FVector(0, 3.7, 121.9);
-	Still.Neck = FVector(0, -1.6, 152.8);
-	Still.ThighL = FVector(10, 2.5, 93.5);
-	Still.ThighR = FVector(-10, 2.5, 93.5);
-	Still.CalfL = FVector(12.3, 2.6, 50.3);
-	Still.CalfR = FVector(-12.3, 2.6, 50.3);
+	Still.Pelvis = FVector(0, -2.3, 95.9);
+	Still.Spine2 = FVector(0, -3.3, 106.2);
+	Still.Spine4 = FVector(0, -3.7, 121.9);
+	Still.Neck = FVector(0, 1.6, 152.8);
+	Still.ThighL = FVector(10, -2.5, 93.5);
+	Still.ThighR = FVector(-10, -2.5, 93.5);
+	Still.CalfL = FVector(12.3, -2.6, 50.3);
+	Still.CalfR = FVector(-12.3, -2.6, 50.3);
 	const double Rest = Still.Bend();
 	auto Arched = [&Still](double Back) { FZombieJoints J = Still; const double A = FMath::DegreesToRadians(Back); const FVector V = J.Neck - J.Spine4; J.Neck = J.Spine4 + FVector(V.X, V.Y * FMath::Cos(A) - V.Z * FMath::Sin(A), V.Y * FMath::Sin(A) + V.Z * FMath::Cos(A)); return J; };
 	auto Apart = [&Still](double Each) { FZombieJoints J = Still; const double A = FMath::DegreesToRadians(Each); J.CalfL = J.ThighL + 43.0 * FVector(FMath::Sin(A), 0, -FMath::Cos(A)); J.CalfR = J.ThighR + 43.0 * FVector(-FMath::Sin(A), 0, -FMath::Cos(A)); return J; };
