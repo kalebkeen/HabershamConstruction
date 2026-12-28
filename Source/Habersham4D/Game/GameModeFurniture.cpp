@@ -35,6 +35,7 @@ namespace
 	constexpr double GrabFrom = 240.0;         // cm from the eye
 	constexpr double GrabNear = 80.0;          // and from the feet
 	constexpr double OnFloor = 6.0;            // how uneven a floor it goes over
+	constexpr double Foot = 4.0;               // the floor is felt with a ball, not a line, which falls through the seam between two panels
 	constexpr double YouWide = AHabershamWalkPawn::Radius * 100.0 + 1.0;
 	const FCollisionObjectQueryParams Standing(ECC_WorldStatic);
 	const FTransform Nowhere(FQuat::Identity, FVector(0, 0, -60000.0), FVector(0.01));
@@ -376,15 +377,16 @@ bool AHabersham4DGameMode::FloorFor(const FMovable& M, FVector& At, double Yaw) 
 		const FVector2D L = K == 4 ? FVector2D::ZeroVector : FVector2D((K & 1 ? 1.0 : -1.0) * (M.Half.X - 5.0), (K & 2 ? 1.0 : -1.0) * (M.Half.Y - 5.0)).GetRotated(Yaw);
 		const FVector P(At.X + L.X, At.Y + L.Y, Was);
 		FHitResult H;
-		const bool bHit = GetWorld()->LineTraceSingleByObjectType(H, P + FVector(0, 0, 25), P - FVector(0, 0, 25), Standing, Q);
+		const bool bHit = GetWorld()->SweepSingleByObjectType(H, P + FVector(0, 0, 25), P - FVector(0, 0, 25), FQuat::Identity, Standing, FCollisionShape::MakeSphere(Foot), Q);
 		if (bHit && H.bStartPenetrating) { continue; }
-		if (!bHit || FMath::Abs(H.ImpactPoint.Z - Was) > OnFloor)
+		const double Z = H.Location.Z - Foot;
+		if (!bHit || FMath::Abs(Z - Was) > OnFloor)
 		{
 			// Over a hole that was knocked through the floor it may go, and falls (DropMovable); over a stair or an edge not.
-			if ((!bHit || H.ImpactPoint.Z < Was) && FloorWounds.ContainsByPredicate([&](const FFloorWound& W) { return FMath::Abs(W.At.Z - Was) < 20.0 && FVector::Dist2D(W.At, P) < W.Radius + 15.0; })) { continue; }
+			if ((!bHit || Z < Was) && FloorWounds.ContainsByPredicate([&](const FFloorWound& W) { return FMath::Abs(W.At.Z - Was) < 20.0 && FVector::Dist2D(W.At, P) < W.Radius + 15.0; })) { continue; }
 			return false;
 		}
-		Top = FMath::Max(Top, H.ImpactPoint.Z);
+		Top = FMath::Max(Top, Z);
 	}
 	if (Top > -1e8) { At.Z = Top + M.Lift; }
 	return true;
@@ -825,8 +827,9 @@ bool AHabersham4DGameMode::DropMovable(int32 Index)
 	{
 		const FVector C = M.At + Q.RotateVector(K == 4 ? FVector::ZeroVector : FVector((K & 1 ? 0.8 : -0.8) * M.Half.X, (K & 2 ? 0.8 : -0.8) * M.Half.Y, 0.0));
 		FHitResult H;
-		if (!GetWorld()->LineTraceSingleByObjectType(H, C + FVector(0, 0, 20), C - FVector(0, 0, 2500), Standing, P)) { continue; }
-		if (H.ImpactPoint.Z > M.At.Z - 12.0) { ++Held; } else { Below = FMath::Max(Below, H.ImpactPoint.Z); }
+		if (!GetWorld()->SweepSingleByObjectType(H, C + FVector(0, 0, 20), C - FVector(0, 0, 2500), FQuat::Identity, Standing, FCollisionShape::MakeSphere(Foot), P)) { continue; }
+		const double Z = H.bStartPenetrating ? C.Z : H.Location.Z - Foot;
+		if (Z > M.At.Z - 12.0) { ++Held; } else { Below = FMath::Max(Below, Z); }
 	}
 	if (Held > 2) { return false; }
 	if (Held > 0 || Below < -1e8) { BreakMovable(Index, FVector::DownVector); return true; }
