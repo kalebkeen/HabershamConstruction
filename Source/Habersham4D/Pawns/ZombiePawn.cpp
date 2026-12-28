@@ -1,5 +1,6 @@
 #include "Pawns/ZombiePawn.h"
 #include "Habersham4D.h"
+#include "Pawns/ZombieShapes.h"
 #include "Sim/ZombiePaths.h"
 #include "View/BodyPiece.h"
 #include "View/HitMarks.h"
@@ -588,7 +589,7 @@ bool AHabershamZombie::PickWindow(int32 At)
 		// Only one that brings it nearer to you, or it would climb in and out again.
 		if (!Field->Has(To) || Field->Cost[To] > Field->Cost[At] - 100.0f) { continue; }
 		const double All = FVector::Dist2D(Feet(), Paths->SpotAt(From)) + Paths->HatchCost(Near[K].Key, true) + Field->Cost[To]
-			+ 200.0 * (HashCombineFast(GetUniqueID(), GetTypeHash(H.Id)) % 100) / 100.0;      // not all of them the same one
+			+ 200.0 * (HashCombine(GetUniqueID(), GetTypeHash(H.Id)) % 100) / 100.0;      // not all of them the same one (the fast hash gives windows side by side the same)
 		if (All < Least && (From == At || Paths->Straight(At, From))) { Least = All; Best = K; }
 	}
 	if (Best < 0) { return false; }
@@ -1519,6 +1520,7 @@ void AHabershamZombie::Think(float Dt)
 void AHabershamZombie::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	FZombieShapes::Update(GetMesh());     // belly and trousers put right in the poses that need it
 	Hear(DeltaSeconds);
 	if (bPosed) { return; }
 	if (Mood != EMood::Dead) { Look(DeltaSeconds); }
