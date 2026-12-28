@@ -1204,7 +1204,9 @@ void AHabersham4DGameMode::TestFurniture()
 		TestKey(EKeys::Q, false);
 		const FMovable& M = Movables[It];
 		const double Face = FVector::DotProduct(M.At - Low, Out) - M.Half.Y;
-		Check(Face > 0.0 && Face < 14.0 && TouchingAt(M, M.At, M.Yaw).Num() == 0, FString::Printf(TEXT("pushed at the closed door it stops %.1f cm from the middle of it, in the wall's face"), Face));
+		// The leaf may hang at the far side of a thick wall; what counts is that it stands against the wall.
+		const TArray<FTouching> Against = TouchingAt(M, M.At - Out * 2.5, M.Yaw);
+		Check(Face > 0.0 && Face < 25.0 && TouchingAt(M, M.At, M.Yaw).Num() == 0 && Against.Num() > 0, FString::Printf(TEXT("pushed at the closed door it stops against the wall, clear of it, %.1f cm from the middle of the door (%s is 2.5 cm on)"), Face, Against.Num() == 0 ? TEXT("nothing") : Against[0].What ? *Against[0].What->GetName() : TEXT("a leaf")));
 		const FVector P = HabershamCoords::FromUE(M.At);
 		UE_LOG(LogHabersham, Display, TEXT("    the dresser stands at %.3f %.3f %.3f turned %.2f; the hall side %s"), P.X, P.Y, P.Z, -M.Yaw, *HabershamCoords::FromUE(Hall).ToCompactString());
 		const bool bMeets = LeafMeets(Door) >= 0;
@@ -1282,12 +1284,14 @@ void AHabersham4DGameMode::TestFurniture()
 		// Another one pushed to where it was.
 		const int32 Next = Nearest(TEXT("coffee_table"), Was);
 		int32 Went = 0;
-		for (int32 K = 0; K < 16 && Went == 0; ++K)
+		// The hole is in the corner by the bed: that goes first, or there is nowhere to push from.
+		for (int32 I = 0; I < Movables.Num(); ++I) { if (Movables[I].bLoose && !Movables[I].bGone && I != Next && I != It && FMath::Abs(Movables[I].At.Z - Was.Z) < 50.0 && FVector::Dist2D(Movables[I].At, Was) < 260.0) { BreakMovable(I, FVector::UpVector); } }
+		for (int32 K = 0; K < 32 && Went == 0; ++K)
 		{
-			const FVector D = FRotator(0.0, K * 22.5, 0.0).Vector();
+			const FVector D = FRotator(0.0, K * 11.25, 0.0).Vector();
 			FMovable Test = Movables[Next];
 			Test.At = FVector(Was.X, Was.Y, Was.Z) + D * 130.0;
-			Test.Yaw = K * 22.5 + 90.0;
+			Test.Yaw = K * 11.25 + 90.0;
 			if (TouchingAt(Test, Test.At, Test.Yaw).Num() > 0 || !FloorFor(Test, Test.At, Test.Yaw)) { continue; }
 			Put(Next, Test.At, Test.Yaw);
 			for (int32 N = 0; N < 40 && Went == 0; ++N)
@@ -1297,7 +1301,7 @@ void AHabersham4DGameMode::TestFurniture()
 			}
 			Went = Went ? Went : 2;
 		}
-		Check(Went > 0, Went == 1 ? TEXT("a coffee table pushed over the hole goes down or breaks at its edge") : TEXT("a coffee table pushed at the hole lies over it on both sides"));
+		Check(Went > 0, Went == 0 ? TEXT("no place to push a coffee table from") : Went == 1 ? TEXT("a coffee table pushed over the hole goes down or breaks at its edge") : TEXT("a coffee table pushed at the hole lies over it on both sides"));
 		TestWait = 150;
 		TestStep = 32;
 		break;
