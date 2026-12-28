@@ -37,6 +37,13 @@ double FZombieJoints::Spread() const
 	return FMath::RadiansToDegrees(Out(ThighL, CalfL) - Out(ThighR, CalfR));
 }
 
+double FZombieJoints::Lunge() const
+{
+	const FVector L = (ThighL - ThighR).GetSafeNormal(), Up = FVector::VectorPlaneProject(Spine2 - Pelvis, L).GetSafeNormal();
+	const FVector Apart = (CalfL - ThighL).GetSafeNormal() - (CalfR - ThighR).GetSafeNormal();
+	return FMath::Abs(FVector::DotProduct(Apart, FVector::CrossProduct(L, Up).GetSafeNormal()));
+}
+
 bool FZombieShapes::Joints(TFunctionRef<bool(FName, FVector&)> At, FZombieJoints& Out)
 {
 	static const FName Pelvis(TEXT("pelvis")), Spine2(TEXT("spine_02")), Spine4(TEXT("spine_04")), Neck(TEXT("neck_01"));
@@ -71,5 +78,5 @@ void FZombieShapes::Update(USkeletalMeshComponent* Mesh)
 	// Against what the mesh has now: putting on a model or starting its animation again clears them.
 	auto Set = [Mesh](FName Shape, float To) { if (FMath::Abs(To - Mesh->GetMorphTarget(Shape)) > 0.01f) { Mesh->SetMorphTarget(Shape, To); } };
 	Set(BellyName, BellyFlat(J.Bend() - Rest.Bend));
-	Set(CrotchName, CrotchLift(J.Spread()));
+	Set(CrotchName, CrotchLift(J.Spread(), J.Lunge()));
 }
