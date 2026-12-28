@@ -126,6 +126,62 @@ void AHabersham4DGameMode::ReadFurniture()
 	}
 }
 
+/** A piece that a wall or a fixture was moved into (G, GameModeMove.cpp) stands in the nearest free spot beside it; false when there is none. */
+bool AHabersham4DGameMode::ClearOfMoved(FMovable& M, int32 FirstPiece) const
+{
+	if (Mv.Moved.Num() == 0) { return true; }
+	static const TSet<FName> Solid = { "wall_framing", "drywall", "cabinets", "countertops", "plumbing_fixtures", "toilets", "tubs_showers", "appliances", "water_heaters" };
+	const double Far = FMath::Min(90.0, M.Half.GetMin() * 2.0 + 8.0);      // not over a wall into the next room
+	TArray<int32> Near;
+	bool bHit = false;
+	auto On = [&](int32 I, const FVector& At)
+	{
+		const FVector C = HabershamCoords::ToUE(Reg->CenterOf(I)), Size = Reg->SizeOf(I) * 100.0;
+		if (C.Z - Size.Y * 0.5 > At.Z + M.High || C.Z + Size.Y * 0.5 < At.Z + 5.0) { return false; }
+		return Meets(At, M.Yaw, M.Half - FVector2D(1.0, 1.0), C, HabershamCoords::YawToUE(Reg->RotOf(I)), FVector2D(Size.X, Size.Z) * 0.5);
+	};
+	const FBox Room = FBox(HabershamCoords::FromUE(M.At), HabershamCoords::FromUE(M.At)).ExpandBy((M.Half.Size() + Far) / 100.0);
+	for (int32 I = 0; I < Reg->Num(); ++I)
+	{
+		if (!Solid.Contains(Mv.Cat[I]) || Reg->Ceiling[I] || !Room.Intersect(Reg->Boxes[I]) || !Reg->IsVisibleRecord(I)) { continue; }
+		Near.Add(I);
+		bHit |= Mv.Moved.Contains(I) && On(I, M.At);
+	}
+	if (!bHit) { return true; }
+	const FVector2D Ax = AxisOf(M.Yaw), Ay = AxisOf(M.Yaw + 90.0);
+	for (double By = 5.0; By <= Far; By += 5.0)
+	{
+		for (const FVector2D& Way : { Ay, -Ay, Ax, -Ax })
+		{
+			const FVector At = M.At + FVector(Way * By, 0.0);
+			if (Near.ContainsByPredicate([&](int32 I) { return On(I, At); })) { continue; }
+			bool bFree = true;
+			for (int32 K = FirstPiece; K < Movables.Num() && bFree; ++K) { bFree = FMath::Abs(Movables[K].At.Z - At.Z) > 100.0 || !Meets(At, M.Yaw, M.Half, Movables[K].At, Movables[K].Yaw, Movables[K].Half); }
+			if (!bFree) { continue; }
+			M.Home = M.At = At;
+			return true;
+		}
+	}
+	return false;
+}
+
+/** How many pieces of furniture stand in something that was moved, for the test. */
+int32 AHabersham4DGameMode::PiecesInMoved() const
+{
+	int32 Count = 0;
+	for (const FMovable& M : Movables)
+	{
+		if (M.Record >= 0) { continue; }
+		for (const int32 I : Mv.Moved)
+		{
+			if (Mv.Cat[I] != "wall_framing" && Mv.Cat[I] != "drywall") { continue; }
+			const FVector C = HabershamCoords::ToUE(Reg->CenterOf(I)), Size = Reg->SizeOf(I) * 100.0;
+			if (FMath::Abs(C.Z - M.At.Z - M.High * 0.5) < (Size.Y + M.High) * 0.5 - 5.0 && Meets(M.At, M.Yaw, M.Half - FVector2D(2.0, 2.0), C, HabershamCoords::YawToUE(Reg->RotOf(I)), FVector2D(Size.X, Size.Z) * 0.5)) { ++Count; break; }
+		}
+	}
+	return Count;
+}
+
 /** Furniture in the apartments that are finished on this date, and a note of every loose appliance. */
 void AHabersham4DGameMode::SeedFurniture()
 {
@@ -204,6 +260,7 @@ void AHabersham4DGameMode::SeedFurniture()
 		Movables.Add(M);
 	}
 	const int32 Own = Movables.Num();
+	int32 Out = 0;
 	TArray<TArray<FTransform>> X;
 	TArray<FTransform> Blocks;
 	X.SetNum(MovableKinds.Num());
@@ -220,6 +277,7 @@ void AHabersham4DGameMode::SeedFurniture()
 		M.Half = FVector2D(K.Size.X, K.Size.Z) * 50.0;
 		M.High = K.Size.Y * 100.0;
 		M.bLoose = true;
+		if (!ClearOfMoved(M, Own)) { ++Out; continue; }
 		M.Drawn = X[P.Kind].Add(FTransform(FRotator(0.0, M.Yaw, 0.0), M.At + FVector(0, 0, M.High * 0.5), HabershamCoords::SizeToScale(K.Size)));
 		for (int32 N = 0; N < 2; ++N) { FTransform B; if (PartOf(M.Model, N, M.At, M.Yaw, M.Half, M.High, B)) { M.Block[N] = Blocks.Add(B); } }
 		Movables.Add(M);
@@ -234,6 +292,7 @@ void AHabersham4DGameMode::SeedFurniture()
 	}
 	if (Blocks.Num() > 0) { MovableBlock->AddInstances(Blocks, false, true); }
 	FurnitureChanged();
+	if (Out > 0) { UE_LOG(LogHabersham, Log, TEXT("Furniture: %d pieces left out, something was moved to where they stand (G)"), Out); }
 	UE_LOG(LogHabersham, Log, TEXT("Furniture: %d pieces in %d finished apartments, and %d loose appliances"), Movables.Num() - Own, Done.Num(), Own);
 }
 

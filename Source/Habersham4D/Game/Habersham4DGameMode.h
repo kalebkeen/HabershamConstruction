@@ -905,6 +905,8 @@ private:
 	TObjectPtr<class UBoxComponent> HeldBlock;                                  // the same of the one you hold: you do not bump into it
 	void ReadFurniture();
 	void SeedFurniture();
+	bool ClearOfMoved(FMovable& M, int32 FirstPiece) const;
+	int32 PiecesInMoved() const;
 	double FurnitureT = 0.0;
 	/** The walk collision is only built again (a fire or a storm took something), it is not another day: what was moved stays where it is. */
 	bool KeepsFurniture() const { return bZombies && Movables.Num() > 0 && FurnitureT == T; }

@@ -970,6 +970,12 @@ int32 AHabershamElements::Pick(const FVector& From, const FVector& Dir, double M
 				}
 				D = Near;
 			}
+			else if (D < BestD && FMath::Abs(FMath::Fmod(RotY[I], 90.0)) > 0.1)      // the upright box round a turned wall stands out in front of what hangs on it
+			{
+				const FVector A = Xforms[I].InverseTransformPosition(HabershamCoords::ToUE(From)), B = Xforms[I].InverseTransformPosition(HabershamCoords::ToUE(End));
+				if (!FMath::LineExtentBoxIntersection(FBox(FVector(-50.0), FVector(50.0)), A, B, FVector::ZeroVector, Hit, Normal, Time)) { continue; }
+				D = FVector::Dist(HabershamCoords::ToUE(From), Xforms[I].TransformPosition(Hit)) / 100.0;
+			}
 			if (D < BestD)
 			{
 				BestD = D;

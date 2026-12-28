@@ -122,6 +122,33 @@ void AHabersham4DGameMode::TestMoves()
 		ResetMove(PickFor(Of(Mirror), true));
 		Check(Changed().Num() == 0, TEXT("one thing put back where the plans have it"));
 		{
+			// A deep cabinet looked at from the side: it does not jump when it is picked up.
+			int32 Cab = -1;
+			FHabershamMoves::FPick C;
+			for (int32 I = 0; I < Reg->Num() && Cab < 0; ++I)
+			{
+				if (Mv.Cat[I] != "cabinets" || !Reg->IsVisibleRecord(I) || Reg->SizeOf(I).Z < 0.28) { continue; }
+				C = PickFor(Of(I), true);
+				if (C.How != EHow::Hung) { continue; }
+				const FVector From = C.Pivot + C.N * 1.2 + C.U * 1.0;
+				AimAt(C.Pivot, From);
+				const FHabershamHit H = Reg->PickExact(Walker->EyePosition(), Walker->LookVector(), 8.0, [](int32) { return true; });
+				if (H.Record == I) { Cab = I; C = PickFor(H, true); }
+			}
+			Check(Cab >= 0, TEXT("there is a wall cabinet to look at from the side"));
+			if (Cab >= 0)
+			{
+				PickUp(C);
+				FollowAim();
+				Check(Mv.Shift.IsNearlyZero(1e-6), FString::Printf(TEXT("a cabinet picked up at an angle does not jump (%.3f m)"), Mv.Shift.Size()));
+				Walker->TurnTo(FMath::RadiansToDegrees(Walker->Yaw) + 6.0, FMath::RadiansToDegrees(Walker->Pitch));
+				FollowAim();
+				ShowMove(true);
+				Check(Mv.Shift.Size() > 0.07 && FMath::Abs(FVector::DotProduct(Mv.Shift, C.N)) < 0.004, FString::Printf(TEXT("and slides along its wall with the aim (%.3f m, %.4f m off it)"), Mv.Shift.Size(), FVector::DotProduct(Mv.Shift, C.N)));
+				CancelMove();
+			}
+		}
+		{
 			// A lamp takes its light along.
 			int32 Can = -1;
 			for (const FFixture& F : Fixtures) { if (Mv.Cat[F.Record] == "electrical_devices" && Reg->SizeOf(F.Record).Y < 0.03) { Can = F.Record; break; } }
@@ -156,7 +183,7 @@ void AHabersham4DGameMode::TestMoves()
 			for (const int32 J : W.Carried) { Kinds.Add(Mv.Cat[J]); }
 			TSet<FName> Pipes;
 			for (const auto& R : W.Segs) { Pipes.Add(Mv.Cat[R.Key]); }
-			const double Score = Kinds.Num() + 3.0 * Pipes.Num() + (W.HalfU < 4.0 ? 2.0 : 0.0);
+			const double Score = Kinds.Num() + 3.0 * Pipes.Num() + (W.HalfU < 4.0 ? 2.0 : 0.0) + (Kinds.Contains("interior_doors") && Kinds.Contains("electrical_trim") && W.NumSegs() > 0 ? 100.0 : 0.0);
 			if (Score > Best) { Best = Score; Wall = I; P = W; }
 		}
 		TMap<FName, int32> Count;
@@ -317,9 +344,9 @@ void AHabersham4DGameMode::TestMoves()
 			H.Record = I;
 			H.Seg = Seg;
 			const FHabershamSeg S = Reg->RunNow(I)[Seg];
-			H.At = FMath::Lerp(S.P, S.Q, 0.66);
+			H.At = FMath::Lerp(S.P, S.Q, 2.0 / 3.0);
 			AddBend(PickFor(H, true));
-			H.At = FMath::Lerp(S.P, S.Q, 0.33);
+			H.At = FMath::Lerp(S.P, S.Q, 1.0 / 3.0);
 			AddBend(PickFor(H, true));
 			H.Seg = Reg->RunNow(I).Num() - 1;      // the middle
 			H.At = (S.P + S.Q) * 0.5;
@@ -411,12 +438,39 @@ void AHabersham4DGameMode::TestMoves()
 		// Zombie mode with a moved layout: the holes and the mending use the new places.
 		const FHabershamMoves::FPick W = PickFor(Of(Wall), true);
 		Move(W, W.N * 0.6096, 0.0);
+		// And one into where a piece of furniture stands.
+		ReadFurniture();
+		double Least = 1e9;
+		FHabershamMoves::FPick Over;
+		FVector Into = FVector::ZeroVector;
+		for (const FMovablePlace& F : MovablePlaces)
+		{
+			if (!F.Unit.StartsWith(TEXT("8|")) || MovableKinds[F.Kind].Model != TEXT("dresser")) { continue; }
+			for (int32 I = 0; I < Reg->Num(); ++I)
+			{
+				if (Mv.Cat[I] != "wall_framing" || W.Own.Contains(I) || FMath::Abs(Reg->CenterOf(I).Y - F.At.Y - 1.3) > 0.6 || FVector::Dist2D(HabershamCoords::ToUE(Reg->CenterOf(I)), HabershamCoords::ToUE(F.At)) > 300.0) { continue; }
+				const FHabershamMoves::FPick C = PickFor(Of(I), true);
+				const FVector D = F.At - C.Pivot;
+				const double Off = FVector::DotProduct(D, C.N);
+				if (FMath::Abs(FVector::DotProduct(D, C.U)) < C.HalfU && FMath::Abs(Off) < Least) { Least = FMath::Abs(Off); Over = C; Into = C.N * Off; }
+			}
+		}
+		Check(Over.IsValid(), TEXT("there is a wall beside a dresser"));
+		if (Over.IsValid()) { Move(Over, Into, 0.0); }
 		SetZombieMode(true);
 		TestWait = 60;
 		break;
 	}
 	case 27:
 	{
+		int32 Stands = 0, Aside = 0;
+		for (const FMovable& M : Movables)
+		{
+			if (M.Record >= 0) { continue; }
+			++Stands;
+			Aside += MovablePlaces.ContainsByPredicate([&](const FMovablePlace& F) { return HabershamCoords::ToUE(F.At).Equals(M.Home, 0.1); }) ? 0 : 1;
+		}
+		Check(Stands > 0 && (Aside > 0 || Stands < MovablePlaces.Num()) && PiecesInMoved() == 0, FString::Printf(TEXT("furniture makes way for a moved wall: %d of %d pieces there, %d moved aside, %d in a wall"), Stands, MovablePlaces.Num(), Aside, PiecesInMoved()));
 		FHabershamHole H;
 		H.At = HabershamCoords::ToUE(Reg->CenterOf(Wall));
 		H.Normal = HabershamCoords::DirToUE(P.N);

@@ -100,12 +100,12 @@ void AHabersham4DGameMode::BuildMoves()
 {
 	const int32 N = Reg->Num();
 	Mv.Cat.SetNum(N);
-	TArray<int32> Windows, Blinds;
+	TArray<int32> Panes, Blinds;
 	for (int32 I = 0; I < N; ++I)
 	{
 		const FString C = MoveField(Reg->Records[I], TEXT("category"));
 		Mv.Cat[I] = FName(*C);
-		if (C == TEXT("windows")) { Windows.Add(I); }
+		if (C == TEXT("windows")) { Panes.Add(I); }
 		if (C == TEXT("blinds")) { Blinds.Add(I); }
 		if (C != TEXT("door_frames") && C != TEXT("riser_door")) { continue; }
 		const FString Host = MoveField(Reg->Records[I], TEXT("host_id"));
@@ -114,7 +114,7 @@ void AHabersham4DGameMode::BuildMoves()
 		Mv.With.FindOrAdd(I).AddUnique(*Leaf);
 		Mv.With.FindOrAdd(*Leaf).AddUnique(I);
 	}
-	for (const int32 W : Windows)
+	for (const int32 W : Panes)
 	{
 		for (const int32 B : Blinds) { if (Reg->BuildingId[W] == Reg->BuildingId[B] && FVector::Dist(Reg->CenterOf(W), Reg->CenterOf(B)) < 0.3) { Mv.With.FindOrAdd(W).Add(B); } }
 	}
