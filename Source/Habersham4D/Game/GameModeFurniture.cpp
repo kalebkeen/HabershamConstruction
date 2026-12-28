@@ -1018,16 +1018,18 @@ void AHabersham4DGameMode::TestFurniture()
 	case 7:
 	{
 		Check(MovableHeld < 0 && !Arsenal->bLower && Walker->SpeedK == 1.0, TEXT("let go: it stays there"));
-		const int32 Spot = ZombiePaths.Nearest(Movables[It].At);
-		Check(Spot >= 0 && ZombiePaths.BlockAt(Spot) < 0, TEXT("nobody finds a place to stand inside it"));
+		// Asked at its edge, on your side: from its middle no free square is within reach.
+		const FVector Edge = Movables[It].At + Stood * (Movables[It].Half.Y + 8.0);
+		const int32 Spot = ZombiePaths.Nearest(Edge);
+		Check(Spot >= 0 && ZombiePaths.BlockAt(Spot) < 0 && OffMovable(Movables[It], ZombiePaths.SpotAt(Spot)) > 20.0, TEXT("who stands at its edge finds a place beside it, not in it"));
 		// Something built in.
 		int32 Found = -1;
 		for (int32 I = 0; I < Reg->Num() && Found < 0; ++I)
 		{
 			FString C;
-			if (!Reg->IsVisibleRecord(I) || !Reg->Records[I]->TryGetStringField(TEXT("category"), C) || C != TEXT("plumbing_fixtures")) { continue; }
+			if (!Reg->IsVisibleRecord(I) || !Reg->Records[I]->TryGetStringField(TEXT("category"), C) || C != TEXT("toilets")) { continue; }      // a sink lies under its countertop
 			const FVector At = HabershamCoords::ToUE(Reg->CenterOf(I));
-			if (FVector::Dist2D(At, Feet()) > 1200.0 || FMath::Abs(At.Z - Feet().Z - 50.0) > 60.0) { continue; }
+			if (FVector::Dist2D(At, Feet()) > 1200.0 || FMath::Abs(At.Z - Feet().Z - 40.0) > 60.0) { continue; }
 			for (int32 K = 0; K < 16 && Found < 0; ++K)
 			{
 				const int32 S = ZombiePaths.Nearest(FVector(At.X, At.Y, Feet().Z) + FRotator(0, K * 22.5, 0).Vector() * 85.0);
@@ -1063,6 +1065,7 @@ void AHabersham4DGameMode::TestFurniture()
 	case 10:
 		AimAt(Mid(Fridge));
 		Check(DoorHint.Contains(TEXT("refrigerator")), FString::Printf(TEXT("the refrigerator: %s"), *DoorHint));
+		Was = Feet();
 		TestKey(EKeys::Q, true);
 		TestKey(EKeys::S, true);
 		TestWait = 90;
@@ -1074,6 +1077,17 @@ void AHabersham4DGameMode::TestFurniture()
 		TestKey(EKeys::Q, false);
 		const FMovable& M = Movables[Fridge];
 		const double Gone = FVector::DotProduct(M.At - M.Home, Stood);
+		if (Gone < 40.0)
+		{
+			const TArray<FTouching> Now = TouchingAt(M, M.At, M.Yaw);
+			for (const FTouching& X : TouchingAt(M, M.At + Stood * 2.0, M.Yaw))
+			{
+				const FTouching* Was0 = Now.FindByPredicate([&](const FTouching& O) { return O.What == X.What && O.Item == X.Item; });
+				UE_LOG(LogHabersham, Display, TEXT("    in its way: %s %d, %.2f from its middle (now %.2f)"), X.What ? *X.What->GetName() : TEXT("the leaf of door"), X.Item, X.Far, Was0 ? Was0->Far : -1.0);
+			}
+			FVector F = M.At + Stood * 2.0;
+			UE_LOG(LogHabersham, Display, TEXT("    floor under it there: %d; you went %.0f cm, %.0f from it"), FloorFor(M, F, M.Yaw) ? 1 : 0, FVector::DotProduct(Feet() - Was, Stood), OffMovable(M, Feet()));
+		}
 		Check(Gone > 40.0 && Gone < 75.0, FString::Printf(TEXT("it is heavier: %.0f cm in a second and a half"), Gone));
 		Check(FVector::Dist(Reg->CenterOf(M.Record), HabershamCoords::FromUE(M.At + FVector(0, 0, M.High * 0.5))) < 0.02, TEXT("and the model's own refrigerator is what moved"));
 		FHitResult H;
@@ -1090,6 +1104,7 @@ void AHabersham4DGameMode::TestFurniture()
 		for (int32 I = 0; I < Movables.Num(); ++I) { Back += Homes.IsValidIndex(I) && Movables[I].At.Equals(Homes[I].Key, 0.1) && FMath::Abs(Movables[I].Yaw - Homes[I].Value) < 0.01 ? 1 : 0; }
 		Check(Back == Homes.Num() && Movables.Num() == Homes.Num() && !bFurnitureMoved, FString::Printf(TEXT("put back: %d of %d in their places"), Back, Homes.Num()));
 		const FVector You = Feet();
+		int32 Tried = 0, Tight = 0, NoFeet = 0, Longer = 0, Open = 0;
 		Door = -1;
 		for (int32 I = 0; I < Doors.Num() && Door < 0; ++I)
 		{
@@ -1100,18 +1115,19 @@ void AHabersham4DGameMode::TestFurniture()
 			for (const double Way : { 1.0, -1.0 })
 			{
 				const FVector O(-S2.Y * Way, S2.X * Way, 0.0), L(At.X, At.Y, At.Z - Reg->SizeOf(D.Record).Y * 50.0);
+				++Tried;
 				const int32 Dresser = Nearest(TEXT("dresser"), L);
 				if (Dresser < 0) { continue; }
 				FMovable Test = Movables[Dresser];
 				Test.At = FVector(L.X, L.Y, Test.At.Z) + O * 75.0;
 				Test.Yaw = FMath::RadiansToDegrees(FMath::Atan2(S2.Y, S2.X));
 				FVector F = Test.At;
-				if (FMath::Abs(Test.At.Z - L.Z) > 12.0 || TouchingAt(Test, Test.At, Test.Yaw).Num() > 0 || !FloorFor(Test, F, Test.Yaw)) { continue; }
+				if (FMath::Abs(Test.At.Z - L.Z) > 12.0 || TouchingAt(Test, Test.At, Test.Yaw).Num() > 0 || !FloorFor(Test, F, Test.Yaw)) { ++Tight; continue; }
 				const FVector A = L + O * 145.0, B = L - O * 105.0;
 				const int32 Sa = ZombiePaths.Nearest(A), Sb = ZombiePaths.Nearest(B);
-				if (Sa < 0 || Sb < 0 || ZombiePaths.BlockAt(Sa) >= 0 || FVector::Dist2D(ZombiePaths.SpotAt(Sa), A) > 20.0) { continue; }
+				if (Sa < 0 || Sb < 0 || ZombiePaths.BlockAt(Sa) >= 0 || FVector::Dist2D(ZombiePaths.SpotAt(Sa), A) > 20.0) { ++NoFeet; continue; }
 				const double Through = Walk(A, B);
-				if (Through < 0.0 || Through > 4.0) { continue; }
+				if (Through < 0.0 || Through > 4.0) { ++Longer; continue; }
 				ZombiePaths.SetTolls({ { L, O, Reg->SizeOf(D.Record).X * 50.0, 200.0, 90000.0 } });
 				auto Within = [&](const FVector& P)
 				{
@@ -1125,14 +1141,14 @@ void AHabersham4DGameMode::TestFurniture()
 				};
 				const double Room = Within(A), Rest = Within(B);
 				ZombiePaths.SetTolls({});
-				if (Room > 2200.0 || Rest < 3000.0) { continue; }
+				if (Room > 2200.0 || Rest < 3000.0) { ++Open; continue; }
 				Door = I; It = Dresser; Low = L; Out = O; In = A; Hall = B; Before = Through;
 				Was = Test.At;
 				Put(It, Test.At, Test.Yaw);
 				break;
 			}
 		}
-		if (Door < 0) { Stop(TEXT("a doorway to shut with a dresser")); return; }
+		if (Door < 0) { Stop(*FString::Printf(TEXT("a doorway to shut with a dresser (of %d sides: %d no room for it, %d nowhere to stand, %d no way through, %d not the only way in)"), Tried, Tight, NoFeet, Longer, Open)); return; }
 		const FVector D = HabershamCoords::FromUE(Low), O = HabershamCoords::DirFromUE(Out);
 		Check(true, FString::Printf(TEXT("a doorway that is the only way in, at %.2f %.2f %.2f, the room toward %.2f %.2f; the dresser before it at %.2f %.2f turned %.1f"), D.X, D.Y, D.Z, O.X, O.Z, HabershamCoords::FromUE(Was).X, HabershamCoords::FromUE(Was).Z, -Movables[It].Yaw));
 		Stand(In + FVector(0, 0, 2), Mid(It));
