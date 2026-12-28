@@ -31,7 +31,7 @@ struct HABERSHAM4D_API FZombieShapes
 
 	/** 0 to 1. Arch: Bend() less that of the rest pose. The belly stops at 0.65: beyond it a crawling waist looks pinched. */
 	static float BellyFlat(double Arch) { return (float)FMath::Clamp((Arch - 5.0) / 35.0, 0.0, 0.65); }
-	static float CrotchLift(double Spread, double Lunge) { return (float)(FMath::Clamp((Spread - 22.0) / 50.0, 0.0, 1.0) * FMath::Clamp(1.25 - 1.4 * Lunge, 0.0, 1.0)); }
+	static float CrotchLift(double Spread, double Lunge) { return (float)(FMath::Clamp((Spread - 22.0) / 50.0, 0.0, 1.0) * FMath::Clamp(1.25 - 1.87 * Lunge, 0.0, 1.0)); }
 	/** The joints in the pose At gives for a bone. False when a bone is missing. */
 	static bool Joints(TFunctionRef<bool(FName, FVector&)> At, FZombieJoints& Out);
 	/** Those of the model's rest pose. */

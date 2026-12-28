@@ -71,7 +71,7 @@ void AHabersham4DGameMode::TestShapes()
 	const double Even = Apart(30).Lunge(), OneAhead = Wide.Lunge();
 	// Twice the forward part of a leg: cos 30 (what is left after going out) times sin 30, seen square to the spine, which leans back 5.5 degrees.
 	Check(FMath::IsNearlyZero(Even, 0.01) && FMath::IsNearlyEqual(OneAhead, 0.862, 0.01) && FMath::IsNearlyEqual(Wide.Spread(), 60.0, 0.1), FString::Printf(TEXT("legs level are %.2f ahead of each other, in a lunge %.2f"), Even, OneAhead));
-	Check(FMath::IsNearlyEqual(FZombieShapes::CrotchLift(60, 0), 0.76f, 0.001f) && FMath::IsNearlyEqual(FZombieShapes::CrotchLift(90, 0.5), 0.55f, 0.001f) && FZombieShapes::CrotchLift(90, 0.9) == 0.0f
+	Check(FMath::IsNearlyEqual(FZombieShapes::CrotchLift(60, 0), 0.76f, 0.001f) && FMath::IsNearlyEqual(FZombieShapes::CrotchLift(90, 0.5), 0.315f, 0.001f) && FZombieShapes::CrotchLift(90, 0.9) == 0.0f
 		&& FZombieShapes::CrotchLift(Wide.Spread(), OneAhead) < 0.05f, TEXT("in a lunge the crotch is left alone"));
 	// Lying down or turned round it is the same.
 	const FQuat Turn = FQuat(FVector(0.36, 0.48, 0.8), 2.1);
@@ -130,7 +130,7 @@ void AHabersham4DGameMode::TestShapes()
 		if (FCString::Strcmp(N, TEXT("anim_Attack_D")) == 0)
 		{
 			AnimJoints(Seq, 0.5, J);
-			Check(J.Spread() > 70.0 && J.Lunge() > 0.5 && FZombieShapes::CrotchLift(J.Spread(), J.Lunge()) < 0.5f, FString::Printf(TEXT("its widest lunge: legs %.1f apart, one %.2f ahead, crotch raised %.2f"), J.Spread(), J.Lunge(), FZombieShapes::CrotchLift(J.Spread(), J.Lunge())));
+			Check(J.Spread() > 70.0 && J.Lunge() > 0.5 && FZombieShapes::CrotchLift(J.Spread(), J.Lunge()) < 0.25f, FString::Printf(TEXT("its widest lunge: legs %.1f apart, one %.2f ahead, crotch raised %.2f"), J.Spread(), J.Lunge(), FZombieShapes::CrotchLift(J.Spread(), J.Lunge())));
 		}
 		if (FCString::Strcmp(N, TEXT("anim_Attack_C")) == 0)
 		{
