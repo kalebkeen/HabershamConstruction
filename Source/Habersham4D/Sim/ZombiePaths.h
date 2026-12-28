@@ -61,6 +61,7 @@ public:
 		bool bShut = false, bTried = false;
 		double HeldUntil = -1.0;        // one at a time goes through
 		TWeakObjectPtr<const UObject> By;
+		TMap<TWeakObjectPtr<const UObject>, double> Bound;      // who is on the way to it, in it or just came through, and until when that counts
 		bool IsWay() const { return Spot[0] >= 0 && Spot[1] >= 0; }
 	};
 	static constexpr double HighestSill = 135.0;
@@ -73,10 +74,17 @@ public:
 	int32 HatchTo(const FVector& Here, const FVector& To, int32& OutSide) const;
 	/** The windows that one can stand before within Far of Here, as index and side. */
 	void HatchesNear(const FVector& Here, double Far, TArray<TPair<int32, int32>>& Out) const;
+	static constexpr double GlassCost = 200.0;      // breaking the glass first
 	/** What going through costs: as cm of walking, and what is nailed over it. */
 	double HatchCost(int32 I, bool bWithBoards) const;
 	/** Held for a moment by Who; false while another holds it. */
 	bool Hold(int32 I, const UObject* Who, double Now);
+	/** Who is making for this window: say so again at least every BoundFor seconds. One that came through counts for UsedFor. */
+	static constexpr double BoundFor = 2.0;
+	static constexpr double UsedFor = 60.0;
+	void MakeFor(int32 I, const UObject* Who, double Now, double For = BoundFor) { Hatches[I].Bound.Add(Who, Now + For); }
+	/** How many others are, or came through lately. */
+	int32 OthersFor(int32 I, const UObject* Who, double Now);
 	/** Find out about those near here at once. */
 	void TryHatches(const FVector& Near);
 	int32 NumSpots() const { return Spots.Num(); }

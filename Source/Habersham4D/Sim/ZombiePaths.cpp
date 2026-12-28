@@ -163,7 +163,7 @@ double FZombiePaths::HatchCost(int32 I, bool bWithBoards) const
 {
 	const FHatch& H = Hatches[I];
 	const FVector Off = H.Normal * 45.0, Up(0, 0, 40.0);
-	return FVector::Dist(H.Ends[0], H.Ends[1]) + (H.bShut ? 350.0 : 150.0) + (bWithBoards ? TollBetween(H.Mid + Off + Up, H.Mid - Off + Up) : 0.0);
+	return FVector::Dist(H.Ends[0], H.Ends[1]) + 150.0 + (H.bShut ? GlassCost : 0.0) + (bWithBoards ? TollBetween(H.Mid + Off + Up, H.Mid - Off + Up) : 0.0);
 }
 
 int32 FZombiePaths::HatchTo(const FVector& Here, const FVector& To, int32& OutSide) const
@@ -200,6 +200,17 @@ bool FZombiePaths::Hold(int32 I, const UObject* Who, double Now)
 	H.By = Who;
 	H.HeldUntil = Now + 0.4;
 	return true;
+}
+
+int32 FZombiePaths::OthersFor(int32 I, const UObject* Who, double Now)
+{
+	int32 N = 0;
+	for (auto It = Hatches[I].Bound.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid() || It.Value() < Now) { It.RemoveCurrent(); }
+		else if (It.Key().Get() != Who) { ++N; }
+	}
+	return N;
 }
 
 int32 FZombiePaths::Touch(const FBox& Box)
