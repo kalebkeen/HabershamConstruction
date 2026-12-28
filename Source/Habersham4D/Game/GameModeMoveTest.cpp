@@ -4,6 +4,7 @@
 #include "Habersham4D.h"
 #include "Data/HabershamCoords.h"
 #include "View/ElementsActor.h"
+#include "View/WeatherActor.h"
 #include "Pawns/WalkPawn.h"
 #include "Game/HabershamPlayerController.h"
 #include "Engine/World.h"
@@ -254,6 +255,41 @@ void AHabersham4DGameMode::TestMoves()
 		};
 		const int32 There = Hits(By), Here2 = Hits(FVector::ZeroVector);
 		Check(There == P.Own.Num() && Here2 < P.Own.Num() / 2 + 1, FString::Printf(TEXT("you bump into it there (%d of %d) and not here (%d)"), There, P.Own.Num(), Here2));
+		{
+			// A second wall on the same pipes or wires: the first goes home alone, and nothing comes apart.
+			FHabershamMoves::FPick W;
+			for (int32 I = 0; I < Reg->Num() && !W.IsValid(); ++I)
+			{
+				if (Mv.Cat[I] != "wall_framing" || P.Own.Contains(I) || Reg->BuildingId[I] != Reg->BuildingId[Wall] || Reg->LevelId[I] != Reg->LevelId[Wall]) { continue; }
+				const FHabershamMoves::FPick C = PickFor(Of(I), true);
+				bool bShares = false;
+				for (const auto& R : C.Segs) { bShares |= P.Segs.Contains(R.Key); }
+				if (bShares && !C.Carried.ContainsByPredicate([&](int32 J) { return P.Carried.Contains(J); })) { W = C; }
+			}
+			Check(W.IsValid(), TEXT("there is a second wall on the same runs"));
+			if (W.IsValid())
+			{
+				Move(W, W.N * 0.3048, 0.0);
+				const TArray<int32> Both = Mv.Rerun.Array();
+				const int32 Joined = RunIslands(Both);
+				ResetMove(PickFor(Of(Wall), true));
+				int32 Home = 0, Kept = 0;
+				for (const int32 J : P.Own) { Home += ThingAt(J).Same(TestPlaces[J]) ? 1 : 0; }
+				for (const int32 J : W.Own) { Kept += (ThingAt(J).Center - TestPlaces[J].Center).Equals(W.N * 0.3048, 1e-6) ? 1 : 0; }
+				Check(Home == P.Own.Num() && Kept == W.Own.Num() && RunIslands(Both) <= Joined, FString::Printf(TEXT("one of two moved walls put back: %d of %d home, %d of %d of the other stayed, %d pieces of run before and %d after"), Home, P.Own.Num(), Kept, W.Own.Num(), Joined, RunIslands(Both)));
+			}
+			ResetAllMoves();
+			// A tree stays where it was moved to when the weather is put back.
+			int32 Tree = -1;
+			for (int32 I = 0; I < Reg->Num() && Tree < 0; ++I) { if (Mv.Cat[I] == "landscape" && Reg->CanPlace(I) && Reg->SizeOf(I).Y > 1.5 && Reg->SizeOf(I).Y >= 2.0 * Reg->SizeOf(I).X) { Tree = I; } }
+			if (Tree >= 0)
+			{
+				Move(PickFor(Of(Tree), true), FVector(3.0, 0.0, 0.0), 0.0);
+				Weather->Reset();
+				Check(FMath::Abs(Reg->CenterOf(Tree).X - TestPlaces[Tree].Center.X - 3.0) < 1e-4, TEXT("a moved tree stays there when the weather clears"));
+				ResetAllMoves();
+			}
+		}
 		// Turned a quarter and back again.
 		Move(PickFor(Of(Wall), true), FVector::ZeroVector, 90.0);
 		Check(FMath::Abs(FMath::FindDeltaAngleDegrees(TestPlaces[Wall].Rot, Reg->RotOf(Wall)) - 90.0) < 1e-3, TEXT("R turns the wall 90 degrees"));
@@ -365,7 +401,13 @@ void AHabersham4DGameMode::TestMoves()
 	case 25:
 	{
 		Check(Mv.bOn && Laid.Num() == 0, TEXT("and G moves things again"));
-		SetMoving(false);
+		TestTap(EKeys::Escape);
+		TestWait = 5;
+		break;
+	}
+	case 26:
+	{
+		Check(!Mv.bOn && IsWalkingOrFree() && Walker->bActive && !Walker->bEscTaken, TEXT("Esc ends moving and nothing else"));
 		// Zombie mode with a moved layout: the holes and the mending use the new places.
 		const FHabershamMoves::FPick W = PickFor(Of(Wall), true);
 		Move(W, W.N * 0.6096, 0.0);
@@ -373,7 +415,7 @@ void AHabersham4DGameMode::TestMoves()
 		TestWait = 60;
 		break;
 	}
-	case 26:
+	case 27:
 	{
 		FHabershamHole H;
 		H.At = HabershamCoords::ToUE(Reg->CenterOf(Wall));

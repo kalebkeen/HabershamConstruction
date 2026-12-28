@@ -434,6 +434,8 @@ private:
 	FHabershamPlace ThingHome(int32 I) const;
 	void PlaceThing(int32 I, const FHabershamPlace& To);
 	bool CanMove(int32 I) const;
+	bool IsWallFace(int32 I) const;
+	bool OthersOn(const TSet<int32>& Runs, const FHabershamMoves::FPick& Pick);
 	FHabershamMoves::FPick PickFor(const FHabershamHit& Hit, bool bWhole);
 	void WallOf(int32 Framing, FHabershamMoves::FPick& Out) const;
 	int32 FramingBehind(int32 Piece, const FVector& At) const;

@@ -54,6 +54,13 @@ namespace
 
 bool AHabersham4DGameMode::CanMove(int32 I) const { return Reg->IsRun(I) || Reg->CanPlace(I); }
 
+/** What things hang on. */
+bool AHabersham4DGameMode::IsWallFace(int32 I) const
+{
+	const FName& C = Mv.Cat[I];
+	return (C == "drywall" && !Reg->Ceiling[I]) || C == "siding" || C == "stucco" || C == "brick_veneer";
+}
+
 /** The wall framing of the wall a sheet of drywall, siding or a baseboard belongs to, at a point on it; or -1. */
 int32 AHabersham4DGameMode::FramingBehind(int32 Piece, const FVector& At) const
 {
@@ -278,7 +285,7 @@ FPick AHabersham4DGameMode::PickFor(const FHabershamHit& Hit, bool bWhole)
 		return P;
 	}
 	// On which wall? The nearest face behind it, looking back from in front of it, each way.
-	auto IsFace = [this](int32 J) { return (Mv.Cat[J] == "drywall" && !Reg->Ceiling[J]) || Mv.Cat[J] == "siding" || Mv.Cat[J] == "stucco" || Mv.Cat[J] == "brick_veneer"; };
+	auto IsFace = [this](int32 J) { return IsWallFace(J); };
 	auto IsLid = [this](int32 J) { return (Mv.Cat[J] == "drywall" && Reg->Ceiling[J]) || Mv.Cat[J] == "floor_framing" || Mv.Cat[J] == "soffit" || Mv.Cat[J] == "struct_trim"; };
 	const bool bFlatUp = Devices.Contains(Cat) && Size.Y < 0.06 && Size.Y < FMath::Min(Size.X, Size.Z);
 	if (Hangs.Contains(Cat) && !bFlatUp && !Reg->Ceiling[I])

@@ -57,6 +57,7 @@ struct FHabershamMoves
 	double Turn = 0.0, TurnBy = 0.0;    // to face another wall; with R
 	bool bFollow = true;            // the aim; the arrow keys take over
 	double Reach = 3.0;
+	FVector Grip = FVector::ZeroVector; // what hangs: the point of its wall behind the crosshair when it was picked up
 	FVector AppliedShift = FVector::ZeroVector;
 	double AppliedTurn = 0.0;
 

@@ -11,6 +11,7 @@
 #include "Habersham4D.h"
 #include "Data/HabershamCoords.h"
 #include "View/ElementsActor.h"
+#include "View/WeatherActor.h"
 #include "Pawns/WalkPawn.h"
 #include "Game/HabershamPlayerController.h"
 #include "Components/LineBatchComponent.h"
@@ -183,6 +184,7 @@ void AHabersham4DGameMode::PlaceThing(int32 I, const FHabershamPlace& To)
 		bCamMeshDirty = true;
 	}
 	if (I == MirrorActive) { SetReflection(-1); }
+	if (Weather) { Weather->Replanted(I); }
 	if (To.Same(H)) { Mv.Moved.Remove(I); } else { Mv.Moved.Add(I); }
 }
 
@@ -244,7 +246,7 @@ bool AHabersham4DGameMode::MoveKeys(AHabershamPlayerController* PC)
 		else if (Pressed(EKeys::Y)) { UndoMove(true); }
 		return true;
 	}
-	if (Pressed(EKeys::Escape)) { if (Mv.bHeld) { CancelMove(); } else { SetMoving(false); } return true; }
+	if (Pressed(EKeys::Escape)) { if (Mv.bHeld) { CancelMove(); } else { SetMoving(false); Walker->bEscTaken = true; } return true; }      // TickMoves gives Esc back once this press is over: the walker may only see it now
 	// The click that takes hold of the mouse does not pick anything up.
 	const bool bMouse = PC->IsLookCaptured() || IsTesting();
 	const bool bClick = bMouse && Mv.bMouseWas && Pressed(EKeys::LeftMouseButton);
@@ -293,7 +295,12 @@ bool AHabersham4DGameMode::MoveKeys(AHabershamPlayerController* PC)
 
 void AHabersham4DGameMode::TickMoves(float DeltaSeconds)
 {
-	if (!Mv.bOn) { return; }
+	if (!Mv.bOn)
+	{
+		const AHabershamPlayerController* PC = Controller();
+		if (Walker && Walker->bEscTaken && PC && !PC->WasInputKeyJustPressed(EKeys::Escape)) { Walker->bEscTaken = false; }
+		return;
+	}
 	if (bZombies || Driving >= 0 || CamViewing >= 0 || !IsWalkingOrFree()) { SetMoving(false); return; }
 	if (bPlansOpen || bNoteOpen || Walker->bHold) { return; }
 	if (InfoText == FreeHelp || InfoText == WalkHelp) { InfoText = MoveHelp; }      // V, in between
@@ -359,6 +366,12 @@ void AHabersham4DGameMode::PickUp(const FHabershamMoves::FPick& Pick)
 	Mv.Shift = Mv.AppliedShift = FVector::ZeroVector;
 	Mv.Turn = Mv.TurnBy = Mv.AppliedTurn = 0.0;
 	Mv.Reach = FMath::Max(0.3, FVector::Dist(Walker->EyePosition(), Pick.At));
+	Mv.Grip = Pick.At;
+	if (Pick.How == EHow::Hung)
+	{
+		const FHabershamHit H = Reg->PickExact(Walker->EyePosition(), Walker->LookVector(), 15.0, [this, &Pick](int32 J) { return IsWallFace(J) && !Pick.Carried.Contains(J); });
+		if (H.Record >= 0 && FMath::Abs(FVector::DotProduct(H.At - Pick.Pivot, Pick.N) + Pick.Off) < 0.02) { Mv.Grip = H.At; }      // on its own wall
+	}
 	FindJoints();
 	Mv.Before = FHabershamMoves::FState();
 	for (const TArray<int32>* L : { &Mv.Held.Own, &Mv.Held.Carried }) { for (const int32 I : *L) { Mv.Before.Places.Add(I, ThingAt(I)); } }
@@ -392,11 +405,7 @@ void AHabersham4DGameMode::FollowAim()
 	case EHow::Hung:
 	{
 		// Onto the wall that is looked at, its back to it.
-		auto Face = [&](int32 J)
-		{
-			const FName C = Mv.Cat[J];
-			return ((C == "drywall" && !Reg->Ceiling[J]) || C == "siding" || C == "stucco" || C == "brick_veneer") && !P.Carried.Contains(J);
-		};
+		auto Face = [&](int32 J) { return IsWallFace(J) && !P.Carried.Contains(J); };
 		const FHabershamHit H = Reg->PickExact(Eye, Dir, 15.0, Face);
 		if (H.Record < 0) { break; }
 		const FVector Size = Reg->SizeOf(H.Record);
@@ -405,9 +414,10 @@ void AHabersham4DGameMode::FollowAim()
 		const FVector U(N.Z, 0.0, -N.X), C0 = Mv.Before.Places[P.Record].Center;
 		const double Half = Size.X < Size.Z ? Size.X * 0.5 : Size.Z * 0.5;
 		const FVector OnFace = Reg->CenterOf(H.Record) + N * Half;
-		const double Along = FVector::DotProduct(C0, U) + Snap(FVector::DotProduct(H.At - P.At, U));
+		// As far beside the point looked at as when it was picked up, on this wall or another.
+		const double Along = FVector::DotProduct(C0, U) + Snap(FVector::DotProduct(H.At - C0, U) + FVector::DotProduct(C0 - Mv.Grip, P.U));
 		FVector C = U * Along + N * (FVector::DotProduct(OnFace, N) + P.Off);
-		C.Y = C0.Y + Snap(H.At.Y - P.At.Y);
+		C.Y = C0.Y + Snap(H.At.Y - Mv.Grip.Y);
 		Mv.Turn = FMath::RadiansToDegrees(FMath::Atan2(P.N.Z * N.X - P.N.X * N.Z, FVector::DotProduct(P.N, N)));
 		if (FMath::Abs(Mv.Turn) < 0.05) { Mv.Turn = 0.0; }
 		Mv.Shift = C - C0;
@@ -593,6 +603,26 @@ void AHabersham4DGameMode::AddBend(const FHabershamMoves::FPick& P)
 	ShowToast(TEXT("A bend: now move either side of it"));
 }
 
+/** Whether something moved, but not part of this, touches what was changed on these runs. */
+bool AHabersham4DGameMode::OthersOn(const TSet<int32>& Runs, const FHabershamMoves::FPick& P)
+{
+	TArray<FBox> Changed;
+	for (const int32 I : Runs)
+	{
+		if (!Reg->IsRunChanged(I)) { continue; }
+		const TArray<FHabershamSeg> Home = Reg->HomeRun(I), Now = Reg->RunNow(I);
+		for (int32 K = 0; K < Now.Num(); ++K) { if (K >= Home.Num() || !Now[K].Same(Home[K])) { Changed.Add(FBox(Now[K].P.ComponentMin(Now[K].Q), Now[K].P.ComponentMax(Now[K].Q)).ExpandBy(0.05)); } }
+	}
+	if (Changed.Num() == 0) { return false; }
+	const TSet<int32> Mine(P.Own), Along(P.Carried);
+	for (const int32 I : Mv.Moved)
+	{
+		if (Mine.Contains(I) || Along.Contains(I)) { continue; }
+		for (const FBox& B : Changed) { if (B.Intersect(Reg->Boxes[I])) { return true; } }
+	}
+	return false;
+}
+
 void AHabersham4DGameMode::ResetMove(const FHabershamMoves::FPick& P)
 {
 	if (!P.IsValid()) { return; }
@@ -608,6 +638,37 @@ void AHabersham4DGameMode::ResetMove(const FHabershamMoves::FPick& P)
 	Mv.Held = Kept;
 	for (const int32 I : Runs) { if (Reg->IsRunChanged(I)) { Before.Runs.Add(I, TArray<FHabershamSeg>(Reg->RunNow(I))); Home.Runs.Add(I, TArray<FHabershamSeg>(Reg->HomeRun(I))); } }
 	if (Before.Places.Num() + Before.Runs.Num() == 0) { ShowToast(TEXT("That is where the plans have it")); return; }
+	// One run serves a whole apartment: with something else on it that was moved as well, it cannot simply go home.
+	if (OthersOn(Runs, P))
+	{
+		if (Before.Places.Num() == 0) { ShowToast(TEXT("Something else that was moved is joined to it: put that back first, or use Ctrl+Z")); return; }
+		const int32* Mine = P.Own.FindByPredicate([this](int32 I) { return Mv.Moved.Contains(I); });
+		if (Mine == nullptr)      // only something on it was moved
+		{
+			Before.Runs.Reset();
+			Home.Runs.Reset();
+			SetLayout(Home);
+			Remember(Before, P.Name + TEXT(", put back"));
+			ShowToast(P.Name + TEXT(": back where the plans have it"));
+			return;
+		}
+		// So this one is moved back like anything else, and its pipes and wires stay joined.
+		const int32 First = *Mine;
+		const FHabershamPlace Now = ThingAt(First), To = ThingHome(First);
+		FHabershamMoves::FPick Back = P;
+		Back.Carried.RemoveAll([this](int32 I) { return !Mv.Moved.Contains(I); });
+		Back.Own.RemoveAll([this](int32 I) { return !Mv.Moved.Contains(I); });
+		PickUp(Back);
+		Mv.bFollow = false;
+		Mv.TurnBy = FMath::UnwindDegrees(To.Rot - Now.Rot);
+		Mv.Shift = To.Center - Back.Pivot - About(Mv.TurnBy).RotateVector(Now.Center - Back.Pivot);
+		ShowMove(true);
+		for (const auto& H : Home.Places) { PlaceThing(H.Key, H.Value); }      // to the hair, also what was moved by itself since
+		Reg->Flush();
+		PutDown(P.Name + TEXT(", put back"));
+		ShowToast(P.Name + TEXT(": back where the plans have it"));
+		return;
+	}
 	SetLayout(Home);
 	Remember(Before, P.Name + TEXT(", put back"));
 	ShowToast(P.Name + TEXT(": back where the plans have it"));
