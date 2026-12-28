@@ -16,6 +16,8 @@
 // The modeled products in /Game/Remakes. JobData/assets/remakes.json says which records they stand in for: a "kit" is
 // what is left of the drawn model ("base": "none", "" to keep it, or another model file) and the parts that go with it,
 // each placed from the record's center in the data frame (meters, y up). "add" holds records of things that had no model.
+// A kit with no parts and another base only swaps the drawn model (the balcony railings). Doors, windows, cabinets, blinds
+// and shelves have newer models under their own names: AssetMesh takes "<name>_rm_v2" before "<name>_v2".
 
 void AHabershamElements::LoadRemakes()
 {
@@ -30,6 +32,7 @@ void AHabershamElements::LoadRemakes()
 		UE_LOG(LogHabersham, Log, TEXT("Remakes: off, the drawn models are used"));
 		return;
 	}
+	bRemakes = true;
 	const auto Num3 = [](const TSharedPtr<FJsonObject>& O, const TCHAR* Key, const FVector& Default)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;

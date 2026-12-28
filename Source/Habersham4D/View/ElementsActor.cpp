@@ -276,9 +276,12 @@ UStaticMesh* AHabershamElements::AssetMesh(const FString& Key)
 		FString Base = Key, Rest;
 		Key.Split(TEXT("__"), &Base, &Rest);
 		const FString V2 = FPaths::Combine(FixtureDir, Base + TEXT("_v2") + (Rest.IsEmpty() ? FString() : TEXT("__") + Rest) + TEXT(".glb"));
-		if (FPaths::FileExists(V2))
+		// A newer model of it made from the real product, kept on this computer only: "blinds_rm_v2__<size>.glb"
+		const FString Newer = FPaths::Combine(FixtureDir, Base + TEXT("_rm_v2") + (Rest.IsEmpty() ? FString() : TEXT("__") + Rest) + TEXT(".glb"));
+		const bool bNewer = bRemakes && FPaths::FileExists(Newer);
+		if (bNewer || FPaths::FileExists(V2))
 		{
-			Path = V2;
+			Path = bNewer ? Newer : V2;
 			V2Keys.Add(Key);
 		}
 	}
@@ -286,6 +289,7 @@ UStaticMesh* AHabershamElements::AssetMesh(const FString& Key)
 	if (SM)
 	{
 		AssetRefs.Add(SM);
+		AssetFiles.Add(Key, Path);
 		++ModelsLoaded;
 		if (V2Keys.Contains(Key)) { ++ModelsV2; }
 	}

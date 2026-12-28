@@ -366,10 +366,8 @@ bool AHabershamElements::CutTruss(int32 I, FBroken& B)
 /** The file a model was read from (AssetMesh). */
 FString AHabershamElements::ModelPath(const FString& Key) const
 {
-	FString Base = Key, Rest;
-	if (!V2Keys.Contains(Key)) { return FPaths::Combine(FixtureDir, Key + TEXT(".glb")); }
-	Key.Split(TEXT("__"), &Base, &Rest);
-	return FPaths::Combine(FixtureDir, Base + TEXT("_v2") + (Rest.IsEmpty() ? FString() : TEXT("__") + Rest) + TEXT(".glb"));
+	const FString* File = AssetFiles.Find(Key);
+	return File ? *File : FPaths::Combine(FixtureDir, Key + TEXT(".glb"));
 }
 
 /** Pipes, wires or ducts, one model for a whole floor of an apartment: drawn again without what is in the holes. False when none of it is. */

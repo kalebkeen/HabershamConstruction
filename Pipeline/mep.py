@@ -218,7 +218,7 @@ class Mep(Unit):
         hu, hv = (31.95, 9.57) if s.two else (2.3, 9.3); zm = zc + .18; top = s.z0 + 31 * IN
         wet = [(f, .14, 21 if f not in wcs else 8, f not in wcs) for f in F]; ws = 29.4 if s.two else 16.5; wet.append((ws, .2, 40, True)); bar = sink[0] - .5; zl = -.45 if first else s.z0 - .12
         for k, (L, off) in enumerate(((C, 0), (H, .35))):
-            L.append(run([p(hu + (.3 if k else -.3), hv, top), p(hu + (.3 if k else -.3), hv, zm), p(hu + (.3 if k else -.3), 1.1 + off, zm)], .011, 6)); us = [hu] + [f for f, v, h, hot in wet if hot or not k]; L.append(tube(p(min(us), 1.1 + off, zm), p(max(us), 1.1 + off, zm), .011, 6))
+            o = 1 / 3 if k else -1 / 3; L.append(run([p(hu + o, hv, s.z0 + 38 * IN), p(hu + o, hv, zm), p(hu + o, 1.1 + off, zm)], .011, 6)); us = [hu] + [f for f, v, h, hot in wet if hot or not k]; L.append(tube(p(min(us), 1.1 + off, zm), p(max(us), 1.1 + off, zm), .011, 6))
             for f, v, h, hot in wet:
                 if k and not hot: continue
                 x = f + (.15 if k else -.15); L.append(run([p(x, 1.1 + off, zm), p(x, v, zm), p(x, v, s.z0 + h * IN)], .008, 6))

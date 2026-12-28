@@ -343,6 +343,8 @@ private:
 
 	TMap<FString, UStaticMesh*> AssetMeshes;   // also held by AssetRefs
 	TSet<FString> V2Keys;
+	TMap<FString, FString> AssetFiles;                      // model -> the file it was read from
+	bool bRemakes = false;                                  // the newer product models are here and wanted (LoadRemakes)
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMesh>> AssetRefs;
