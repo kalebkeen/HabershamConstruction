@@ -137,8 +137,6 @@ public:
 	UStaticMesh* ModelMesh(const FString& Name, UMaterialInterface*& Material);
 	void ClearCollision();
 	int32 NumCollisionBoxes() const;
-	/** The record whose box of the walk collision was hit, or -1. Unlike Pick it knows how a building is turned. */
-	int32 RecordStruck(const UPrimitiveComponent* What, int32 Item) const;
 
 	TSharedPtr<FJsonObject> Meta;
 	TSharedPtr<FJsonObject> Categories;

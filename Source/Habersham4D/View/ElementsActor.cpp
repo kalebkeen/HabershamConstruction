@@ -1051,11 +1051,6 @@ void AHabershamElements::ClearCollision()
 	if (CollisionBoxes) { CollisionBoxes->ClearInstances(); }
 }
 
-int32 AHabershamElements::RecordStruck(const UPrimitiveComponent* What, int32 Item) const
-{
-	return Item >= 0 && CollisionBoxes && What == CollisionBoxes.Get() ? CollisionOf.IndexOfByKey(Item) : -1;
-}
-
 int32 AHabershamElements::NumCollisionBoxes() const
 {
 	return CollisionBoxes ? CollisionBoxes->GetInstanceCount() : 0;

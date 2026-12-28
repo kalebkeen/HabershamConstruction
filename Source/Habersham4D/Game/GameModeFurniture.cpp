@@ -515,12 +515,25 @@ int32 AHabersham4DGameMode::AimMovable(const FVector& Eye, const FVector& Dir) c
 	return GetWorld()->LineTraceSingleByObjectType(H, Eye, Eye + Dir * FMath::Max(1.0, Far - 4.0), Standing, Q) ? -1 : Best;
 }
 
-/** The record of the building within reach that you look at, or -1. */
+/** What is built in within reach that you look at (its record), or -1. Not Reg->Pick: its boxes do not turn with the building, and toilets and tubs are not collided with. */
 int32 AHabersham4DGameMode::AimBuiltIn(const FVector& Eye, const FVector& Dir) const
 {
-	FHitResult H;
-	if (!GetWorld()->LineTraceSingleByObjectType(H, Eye, Eye + Dir * GrabFrom, Standing, FCollisionQueryParams(TEXT("FurnitureAim"), false, Walker))) { return -1; }
-	return Reg->RecordStruck(H.GetComponent(), H.Item);
+	int32 Best = -1;
+	double Far = GrabFrom;
+	for (int32 I = 0; I < Reg->Num(); ++I)
+	{
+		FString C;
+		if (!Reg->IsVisibleRecord(I) || FVector::DistSquared(HabershamCoords::ToUE(Reg->CenterOf(I)), Eye) > FMath::Square(GrabFrom + 200.0) || !Reg->Records[I]->TryGetStringField(TEXT("category"), C) || !BuiltIn.Contains(C)) { continue; }
+		const FQuat Back = FRotator(0.0, HabershamCoords::YawToUE(Reg->RotOf(I)), 0.0).Quaternion().Inverse();
+		const FVector A = Back.RotateVector(Eye - HabershamCoords::ToUE(Reg->CenterOf(I))), B = A + Back.RotateVector(Dir) * GrabFrom, H = HabershamCoords::SizeToScale(Reg->SizeOf(I)) * 50.0;
+		FVector P, N;
+		float Time = 0.0f;
+		if (!FMath::LineExtentBoxIntersection(FBox(-H, H), A, B, FVector::ZeroVector, P, N, Time) || Time * GrabFrom >= Far) { continue; }
+		Far = Time * GrabFrom;
+		Best = I;
+	}
+	FHitResult Wall;
+	return Best >= 0 && !GetWorld()->LineTraceSingleByObjectType(Wall, Eye, Eye + Dir * FMath::Max(1.0, Far - 4.0), Standing, FCollisionQueryParams(TEXT("FurnitureAim"), false, Walker)) ? Best : -1;
 }
 
 /** From now on it is a thing of its own, no longer a part of the building. */
@@ -900,7 +913,7 @@ void AHabersham4DGameMode::PoseFurniture(const TSharedPtr<FJsonObject>& Shot)
 
 void AHabersham4DGameMode::TestFurniture()
 {
-	static FVector In, Hall, Low, Out, Was, Stood;
+	static FVector In, Hall, Low, Out, Was, Stood, Aside;
 	static int32 It = -1, Fridge = -1, Door = -1, Waited = 0, Blows0 = 0, Boxes = 0, Frames = 0, Astray = 0, Shoves = 0;
 	static double Before = 0.0, Lowest = 1.0;
 	static TArray<TPair<FVector, double>> Homes;
@@ -1128,10 +1141,19 @@ void AHabersham4DGameMode::TestFurniture()
 				const int32 Dresser = Nearest(TEXT("dresser"), L);
 				if (Dresser < 0) { continue; }
 				FMovable Test = Movables[Dresser];
-				Test.At = FVector(L.X, L.Y, Test.At.Z) + O * 75.0;
 				Test.Yaw = FMath::RadiansToDegrees(FMath::Atan2(S2.Y, S2.X));
-				FVector F = Test.At;
-				if (FMath::Abs(Test.At.Z - L.Z) > 12.0 || TouchingAt(Test, Test.At, Test.Yaw).Num() > 0 || !FloorFor(Test, F, Test.Yaw)) { ++Tight; continue; }
+				// A little to one side if a corner is close; it still covers the whole doorway.
+				const double Spare = FMath::Max(0.0, Test.Half.X - Reg->SizeOf(D.Record).X * 50.0);
+				FVector Beside = FVector::ZeroVector;
+				bool bFits = false;
+				for (const double K : { 0.0, 0.5, -0.5, 1.0, -1.0 })
+				{
+					Beside = FVector(S2 * Spare * K, 0.0);
+					Test.At = FVector(L.X, L.Y, Test.At.Z) + O * 75.0 + Beside;
+					FVector F = Test.At;
+					if (FMath::Abs(Test.At.Z - L.Z) <= 12.0 && TouchingAt(Test, Test.At, Test.Yaw).Num() == 0 && FloorFor(Test, F, Test.Yaw)) { bFits = true; break; }
+				}
+				if (!bFits) { ++Tight; continue; }
 				const FVector A = L + O * 145.0, B = L - O * 105.0;
 				const int32 Sa = ZombiePaths.Nearest(A), Sb = ZombiePaths.Nearest(B);
 				if (Sa < 0 || Sb < 0 || ZombiePaths.BlockAt(Sa) >= 0 || FVector::Dist2D(ZombiePaths.SpotAt(Sa), A) > 20.0) { ++NoFeet; continue; }
@@ -1150,8 +1172,8 @@ void AHabersham4DGameMode::TestFurniture()
 				};
 				const double Room = Within(A), Rest = Within(B);
 				ZombiePaths.SetTolls({});
-				if (Room > 2200.0 || Rest < 3000.0) { ++Open; continue; }
-				Door = I; It = Dresser; Low = L; Out = O; In = A; Hall = B; Before = Through;
+				if (Room > 2200.0 || Rest < 3000.0) { ++Open; UE_LOG(LogHabersham, Display, TEXT("    door %d: %.1f m deep this side, %.1f m the other"), I, Room / 100.0, Rest / 100.0); continue; }
+				Door = I; It = Dresser; Low = L; Out = O; In = A; Hall = B; Before = Through; Aside = Beside;
 				Was = Test.At;
 				Put(It, Test.At, Test.Yaw);
 				break;
@@ -1335,7 +1357,7 @@ void AHabersham4DGameMode::TestFurniture()
 		MendBuildings();
 		It = Nearest(TEXT("dresser"), Low);
 		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Out.Y, Out.X)) - 90.0;
-		Put(It, FVector(Low.X, Low.Y, Movables[It].At.Z) + Out * (Movables[It].Half.Y + 14.0), Yaw);
+		Put(It, FVector(Low.X, Low.Y, Movables[It].At.Z) + Out * (Movables[It].Half.Y + 14.0) + Aside, Yaw);
 		Stand(Movables[It].At + Out * (Movables[It].Half.Y + 29.5) + FVector(0, 0, 2), Low + FVector(0, 0, 120));
 		Was = Movables[It].At;
 		HitMovable(Movables[It].Id, Out, BoardBlow(1));
