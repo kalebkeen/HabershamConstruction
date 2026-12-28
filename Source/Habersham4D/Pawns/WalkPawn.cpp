@@ -291,8 +291,8 @@ void AHabershamWalkPawn::Tick(float DeltaSeconds)
 		}
 	}
 	UCharacterMovementComponent* M = GetCharacterMovement();
-	const bool bRun = bShift && !bNoRun;
-	M->MaxWalkSpeed = (bRun ? RunSpeed : WalkSpeed) * 100.0;
+	const bool bRun = bShift && !bNoRun && SpeedK >= 1.0;
+	M->MaxWalkSpeed = (bRun ? RunSpeed : WalkSpeed * SpeedK) * 100.0;
 	TickStride(bRun);
 	const FVector Dir = Right * In.X + Back * In.Y;
 	if (Dir.Size() > 0.001)

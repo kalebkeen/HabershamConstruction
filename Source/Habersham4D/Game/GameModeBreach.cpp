@@ -61,6 +61,7 @@ bool AHabersham4DGameMode::Breach(const FHabershamHole& In, double Speed, int32 
 	FieldWait = 0.0;
 	if (FMath::Abs(Hole.Normal.Z) < 0.5) { WallHoles.Add(Hole); }
 	LoosenBoards(Hole);
+	FurnitureNear(Hole, B.Box);
 	if (HitMarks) { HitMarks->Wipe([&Hole](const FVector& P) { return Hole.Edge(P, 1.05) < 0.0; }); }
 	// What lay there falls.
 	for (int32 I = 0, N = Pickups.Num(); I < N; ++I)
@@ -94,22 +95,36 @@ void AHabersham4DGameMode::MendBuildings()
 	ZombiePaths.ClearShafts();
 	const TArray<FFloorWound> Were = FloorWounds;
 	FloorWounds.Empty();
-	if (!Reg->IsBroken()) { return; }
-	Reg->MendBreaks();
-	bDirty = true;
-	Refresh();
+	const bool bMoved = bFurnitureMoved;
+	if (bMoved || !bZombies || Reg->IsBroken()) { ClearFurniture(); }
+	if (!Reg->IsBroken() && !bMoved) { return; }
+	if (Reg->IsBroken())
+	{
+		Reg->MendBreaks();
+		bDirty = true;
+		Refresh();
+	}
 	BuildCollision();
-	// You stood in one of the holes: beside the wall, then.
+	StepClear(&Were);
+}
+
+/** You stood in one of the holes, or where a sofa belongs: beside it, then. */
+void AHabersham4DGameMode::StepClear(const TArray<FFloorWound>* Were)
+{
 	if (!OnFootForZombies()) { return; }
 	const FVector Feet = HabershamCoords::ToUE(Walker->FeetPosition());
 	const FCollisionShape Body = FCollisionShape::MakeCapsule(23.0f, 70.0f);
 	const FCollisionQueryParams Q(TEXT("Mend"), false, Walker);
 	auto Free = [&](const FVector& F) { return !GetWorld()->OverlapAnyTestByObjectType(F + FVector(0, 0, 82), FQuat::Identity, Built, Body, Q); };
 	if (Free(Feet)) { return; }
-	FloorWounds = Were;
 	FVector On;
-	const bool bOn = StandOnMended(Feet, On);
-	FloorWounds.Empty();
+	bool bOn = false;
+	if (Were)
+	{
+		FloorWounds = *Were;
+		bOn = StandOnMended(Feet, On);
+		FloorWounds.Empty();
+	}
 	if (bOn && Free(On)) { Walker->SetFeetPosition(HabershamCoords::FromUE(On)); Walker->GetCharacterMovement()->Velocity = FVector::ZeroVector; return; }
 	for (double R = 15.0; R < 260.0; R += 15.0)
 	{
@@ -447,6 +462,14 @@ void AHabersham4DGameMode::TestBreach()
 				// one wall, not the two back to back between apartments: ten chops are meant for one
 				FHitResult Back;
 				if (!GetWorld()->LineTraceSingleByObjectType(Back, B + Up, H.ImpactPoint, Built) || FVector::DotProduct(Back.ImpactPoint - H.ImpactPoint, N) > 25.0) { continue; }
+				// room for a body on both sides: a kitchen counter is lower than the lines above, and nobody gets past it
+				FHitResult Body;
+				const FVector Mid(0, 0, 95), Face = H.ImpactPoint - Up + Mid;
+				const double Deep = FVector::DotProduct(Back.ImpactPoint - H.ImpactPoint, N);
+				const FCollisionShape Fits = FCollisionShape::MakeCapsule(23.0, 55.0);
+				if (GetWorld()->SweepSingleByObjectType(Body, Face - N * 110.0, Face - N * 28.0, FQuat::Identity, Built, Fits) || GetWorld()->SweepSingleByObjectType(Body, Face + N * 90.0, Face + N * (Deep + 28.0), FQuat::Identity, Built, Fits)) { continue; }
+				// no furniture on either side, which would take the blows or stand in the hole: that is test.bat furniture
+				if (MovableOver(H.ImpactPoint - Up, FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X)), FVector2D(150.0, 70.0), 200.0) >= 0) { continue; }
 				const double W = Walk(A, B);
 				if (W > Before) { Before = W; Wall = H.ImpactPoint; Out = -N; Far = B; You = Wall - Up + Out * 110.0; }
 			}

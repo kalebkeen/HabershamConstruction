@@ -197,6 +197,9 @@ public:
 	bool WentWhole(int32 I) const { return IsLost(I) && BreakLost.Contains(I); }
 	UMaterialInterface* LumberMaterial() { return MaterialFor(TEXT("floor_framing")); }
 	int32 NumParts() const;
+	/** Furniture: nothing bumps into it where it stands any more, until the walk collision is built again. */
+	void LetLoose(int32 I) { Unhit(I); }
+	UMaterialInterface* MatteMaterial() { return MaterialFor(TEXT("matte")); }
 	/** The upper floor a point (Unreal) lies on or in, broken or not, and the height of its top. Never the ground floor's slab. */
 	bool UpperFloor(const FVector& P, double& OutTop);
 	/** The categories still drawn on a line from A down to B, for the test. */

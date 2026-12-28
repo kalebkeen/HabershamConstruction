@@ -119,6 +119,7 @@ void AHabersham4DGameMode::SetZombieMode(bool bOn)
 	Walker->OnFlashlight = [this](bool bLit) { if (Bodycam) { Bodycam->Click(bLit); } };
 	Walker->OnCameDown = [this](double Speed) { CameDown(Speed); };
 	StandForZombies();
+	StepClear();
 	Zombie = nullptr;
 	bZombiePlacing = true;
 	bZombieLooking = false;
@@ -161,6 +162,7 @@ void AHabersham4DGameMode::ResetZombieWays()
 	ZombiePaths.Reset();
 	if (!bZombies) { return; }
 	FindWindows();
+	SeedFurniture();
 	SeedPickups();
 }
 
@@ -207,7 +209,7 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 		if (Rubble) { Rubble->Dust(Who->Feet(), FVector::UpVector, 4, 35.0, 80.0); }
 	};
 	Z->DoorAhead = [this](const FVector& A, const FVector& B) { return AheadOf(A, B); };
-	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D)) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
+	Z->OnDoorBroken = [this](int32 D) { if (IsBoardedUp(D) || LeafMeets(D) >= 0) { SmashDoor(D); } else if (Doors.IsValidIndex(D)) { Doors[D].Target = 1.0; } };
 	Z->InWindow = [this](int32 Record, const FVector& Feet) { return InWindow(Record, Feet); };
 	Z->OnPane = [this, Z](int32 Record, bool bBreaks)
 	{
@@ -215,7 +217,7 @@ AHabershamZombie* AHabersham4DGameMode::MakeZombie(const FVector& At, const FStr
 		else if (Arsenal && Arsenal->IsLoaded()) { Arsenal->Say(TEXT("SW_HitHard"), (float)FMath::GetMappedRangeValueClamped(FVector2D(200.0, 2200.0), FVector2D(0.7, 0.06), FVector::Dist(Z->GetActorLocation(), Walker->Camera->GetComponentLocation())), FMath::FRandRange(1.35f, 1.55f)); }
 	};
 	Z->OnClimb = [this]() { ++WindowsUsed; };
-	Z->OnBoards = [this](int32 Id) { HitBoards(Id, BoardBlow(Game.Number)); };
+	Z->OnBoards = [this, Z](int32 Id) { if (Id >= FirstMovable) { HitMovable(Id, Z->GetActorForwardVector(), BoardBlow(Game.Number)); } else { HitBoards(Id, BoardBlow(Game.Number)); } };
 	return Z;
 }
 
@@ -236,6 +238,7 @@ void AHabersham4DGameMode::PlaceZombie(float Dt)
 	bZombieLooking = false;
 	TArray<TPair<int32, double>> Spots;
 	ZombiePaths.Found(Spots);
+	Spots.RemoveAll([this](const TPair<int32, double>& S) { return ZombiePaths.BlockAt(S.Key) >= 0; });
 	DropNear(Spots);
 	const FVector Eye = HabershamCoords::ToUE(Walker->EyePosition());
 	int32 Best = -1;

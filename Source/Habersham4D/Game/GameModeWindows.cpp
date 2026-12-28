@@ -42,11 +42,12 @@ void AHabersham4DGameMode::FindWindows()
 int32 AHabersham4DGameMode::InWindow(int32 Record, const FVector& Feet) const
 {
 	const int32 Pane = Reg->IsVisibleRecord(Record) ? AHabershamZombie::FirstPane + Record : -1;
-	if (Boards.Num() == 0) { return Pane; }
+	if (Boards.Num() == 0 && (Pane >= 0 || Movables.Num() == 0)) { return Pane; }
 	const FZombiePaths::FHatch* H = ZombiePaths.AllHatches().FindByPredicate([Record](const FZombiePaths::FHatch& X) { return X.Id == Record; });
 	if (!H) { return Pane; }
 	const FVector Off = H->Normal * 45.0, Up(0, 0, 40.0);
 	const int32 P = BoardsOver(H->Mid + Off + Up, H->Mid - Off + Up);
+	if (P < 0 && Pane < 0) { return MovableInWindow(*H); }
 	if (P < 0 || Pane < 0) { return P < 0 ? Pane : P; }
 	const FBoards* X = Boards.FindByPredicate([P](const FBoards& O) { return O.Id == P; });
 	return FVector::DotProduct(Feet - X->Hole.Mid, X->Hole.Out) > 0.0 ? P : Pane;
@@ -211,6 +212,7 @@ void AHabersham4DGameMode::TestWindows()
 			const FVector Dir = H.Normal * (I == 0 ? 1.0 : -1.0);
 			const int32 A = ZombiePaths.Nearest(H.Ends[I] + Dir * 110.0), B = ZombiePaths.Nearest(H.Ends[1 - I] - Dir * 230.0);
 			if (A < 0 || B < 0 || !ZombiePaths.Straight(A, ZombiePaths.Nearest(H.Ends[I])) || Far < Around) { continue; }
+			if (ZombiePaths.BlockAt(A) >= 0 || ZombiePaths.BlockAt(B) >= 0 || MovableInWindow(H) >= 0) { continue; }      // no furniture before it: that is test.bat furniture
 			Around = Far;
 			W = H;
 			In = I;
