@@ -4,8 +4,11 @@
 #include "Habersham4D.h"
 #include "Pawns/ZombieShapes.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/MorphTarget.h"
 #include "Animation/Skeleton.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/Material.h"
+#include "Rendering/SkeletalMeshRenderData.h"
 #include "Misc/PackageName.h"
 
 namespace
@@ -48,7 +51,7 @@ void AHabersham4DGameMode::TestShapes()
 	auto Apart = [&Still](double Each) { FZombieJoints J = Still; const double A = FMath::DegreesToRadians(Each); J.CalfL = J.ThighL + 43.0 * FVector(FMath::Sin(A), 0, -FMath::Cos(A)); J.CalfR = J.ThighR + 43.0 * FVector(-FMath::Sin(A), 0, -FMath::Cos(A)); return J; };
 	const double Back = Arched(40).Bend() - Rest, Ahead = Arched(-40).Bend() - Rest;
 	Check(Arched(40).Neck.Y < Still.Neck.Y && FMath::IsNearlyEqual(Back, 40.0, 0.1) && FMath::IsNearlyEqual(Ahead, -40.0, 0.1), FString::Printf(TEXT("the back bent backward 40 degrees is %.1f, forward %.1f"), Back, Ahead));
-	Check(FZombieShapes::BellyFlat(0) == 0.0f && FZombieShapes::BellyFlat(Ahead) == 0.0f && FMath::IsNearlyEqual(FZombieShapes::BellyFlat(34), 0.5f, 0.001f) && FZombieShapes::BellyFlat(90) == 1.0f, TEXT("the belly is drawn in only when it arches backward"));
+	Check(FZombieShapes::BellyFlat(0) == 0.0f && FZombieShapes::BellyFlat(Ahead) == 0.0f && FMath::IsNearlyEqual(FZombieShapes::BellyFlat(22.5), 0.5f, 0.001f) && FMath::IsNearlyEqual(FZombieShapes::BellyFlat(90), 0.65f, 0.001f), TEXT("the belly is drawn in only when it arches backward"));
 	FZombieJoints Stride = Still;
 	Stride.CalfL = Stride.ThighL + FVector(0, 30, -30);
 	Stride.CalfR = Stride.ThighR + FVector(0, -30, -30);
@@ -70,6 +73,26 @@ void AHabersham4DGameMode::TestShapes()
 		if (!M) { UE_LOG(LogHabersham, Display, TEXT("  no model at %s"), *Path); continue; }
 		const bool bBones = FZombieShapes::RestJoints(M, J), bShapes = M->FindMorphTarget(TEXT("BellyFlat")) && M->FindMorphTarget(TEXT("CrotchLift"));
 		Check(bBones && FMath::Abs(J.Bend() - Rest) < 5.0 && FZombieShapes::CrotchLift(J.Spread()) == 0.0f, FString::Printf(TEXT("%s at rest: back %.1f, legs %.1f apart, %s"), *M->GetName(), J.Bend(), J.Spread(), bShapes ? TEXT("has both shapes") : TEXT("has no shapes")));
+		if (!bShapes) { continue; }
+		// Near enough to be seen (detail levels 0 and 1) the shapes are there, on 8 bones a vertex, and the materials can draw them.
+		bool bNear = true;
+		for (const TCHAR* Shape : { TEXT("BellyFlat"), TEXT("CrotchLift") })
+		{
+			const UMorphTarget* Morph = M->FindMorphTarget(Shape);
+			bNear = bNear && Morph->HasDataForLOD(0) && Morph->HasDataForLOD(1);
+		}
+		FString Bones;
+		if (const FSkeletalMeshRenderData* R = M->GetResourceForRendering())
+		{
+			for (const FSkeletalMeshLODRenderData& L : R->LODRenderData) { Bones += FString::Printf(TEXT(" %u"), L.GetVertexBufferMaxBoneInfluences()); }
+		}
+		bool bDraws = true;
+		for (const FSkeletalMaterial& S : M->GetMaterials())
+		{
+			const UMaterial* Base = S.MaterialInterface ? S.MaterialInterface->GetBaseMaterial() : nullptr;
+			bDraws = bDraws && Base && Base->GetUsageByFlag(MATUSAGE_MorphTargets);
+		}
+		Check(bNear && bDraws, FString::Printf(TEXT("%s: shapes near by %s, materials %s, most bones a vertex per level%s"), *M->GetName(), bNear ? TEXT("yes") : TEXT("NO"), bDraws ? TEXT("draw them") : TEXT("DO NOT draw them"), *Bones));
 	}
 	double AtBite = 0.0;
 	for (const TCHAR* N : { TEXT("anim_Attack_A"), TEXT("anim_Attack_B"), TEXT("anim_Attack_C"), TEXT("anim_Attack_D"), TEXT("anim_Walk_A"), TEXT("anim_Run_A"), TEXT("anim_Belly_Crawling_A"), TEXT("anim_Belly_Crawling_B") })
@@ -90,7 +113,7 @@ void AHabersham4DGameMode::TestShapes()
 		{
 			AnimJoints(Seq, 1.85, J);
 			AtBite = J.Bend() - Rest;
-			Check(AtBite > 8.0, FString::Printf(TEXT("biting from the ground its back is arched backward: %.1f, belly %.2f"), AtBite, FZombieShapes::BellyFlat(AtBite)));
+			Check(FZombieShapes::BellyFlat(AtBite) > 0.3f, FString::Printf(TEXT("biting from the ground its back is arched backward: %.1f, belly %.2f"), AtBite, FZombieShapes::BellyFlat(AtBite)));
 		}
 	}
 	EndTest(TestFailures == 0);

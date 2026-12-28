@@ -26,8 +26,8 @@ struct HABERSHAM4D_API FZombieShapes
 	/** Every frame, once the mesh has a pose. Does nothing while it is out of sight. */
 	static void Update(USkeletalMeshComponent* Mesh);
 
-	/** 0 to 1. Arch: Bend() less that of the rest pose. */
-	static float BellyFlat(double Arch) { return (float)FMath::Clamp((Arch - 8.0) / 52.0, 0.0, 1.0); }
+	/** 0 to 1. Arch: Bend() less that of the rest pose. The belly stops at 0.65: beyond it a crawling waist looks pinched. */
+	static float BellyFlat(double Arch) { return (float)FMath::Clamp((Arch - 5.0) / 35.0, 0.0, 0.65); }
 	static float CrotchLift(double Spread) { return (float)FMath::Clamp((Spread - 22.0) / 50.0, 0.0, 1.0); }
 	/** The joints in the pose At gives for a bone. False when a bone is missing. */
 	static bool Joints(TFunctionRef<bool(FName, FVector&)> At, FZombieJoints& Out);
