@@ -462,6 +462,12 @@ void AHabersham4DGameMode::TestBreach()
 				// one wall, not the two back to back between apartments: ten chops are meant for one
 				FHitResult Back;
 				if (!GetWorld()->LineTraceSingleByObjectType(Back, B + Up, H.ImpactPoint, Built) || FVector::DotProduct(Back.ImpactPoint - H.ImpactPoint, N) > 25.0) { continue; }
+				// room for a body on both sides: a kitchen counter is lower than the lines above, and nobody gets past it
+				FHitResult Body;
+				const FVector Mid(0, 0, 95), Face = H.ImpactPoint - Up + Mid;
+				const double Deep = FVector::DotProduct(Back.ImpactPoint - H.ImpactPoint, N);
+				const FCollisionShape Fits = FCollisionShape::MakeCapsule(23.0, 55.0);
+				if (GetWorld()->SweepSingleByObjectType(Body, Face - N * 110.0, Face - N * 28.0, FQuat::Identity, Built, Fits) || GetWorld()->SweepSingleByObjectType(Body, Face + N * 90.0, Face + N * (Deep + 28.0), FQuat::Identity, Built, Fits)) { continue; }
 				// no furniture on either side, which would take the blows or stand in the hole: that is test.bat furniture
 				if (MovableOver(H.ImpactPoint - Up, FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X)), FVector2D(150.0, 70.0), 200.0) >= 0) { continue; }
 				const double W = Walk(A, B);
