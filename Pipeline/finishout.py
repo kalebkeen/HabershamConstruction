@@ -34,6 +34,7 @@ import numpy as np
 IN, FT = .0254, .3048
 sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import link_elements as LE
+import plates_on_tile
 
 NEW_CATS = {'shower_doors': ('Shower doors and rods', 'interior', '#cfd8dc'), 'paper_holders': ('Paper holders', 'interior', '#b4b2ab'),
             'towel_bars': ('Towel bars, rings and robe hooks', 'interior', '#b4b2ab'), 'blinds': ('Window blinds', 'interior', '#f2f0ea'),
@@ -714,6 +715,7 @@ def unit_devices(E):
             w, tall, t = sz
             if (w, tall) == (.07, .114):
                 if t >= .05: name = 'dev_inuse'
+                elif f == 'dev_gfci': name = f      # named by an earlier run, before plates_on_tile.py made it as thin as the others
                 elif t >= .02: name = 'dev_gfci'
                 elif h is not None and h <= 43: name = 'dev_duplex'
                 elif h is not None and h <= 45:
@@ -767,6 +769,7 @@ def main(elements_path, sched_path, rules_path):
     LE.link([r for r in new if id(r) not in keep], S['activities'])
     paint_trim(E, S['activities'])
     unit_devices(E + new)      # the cameras are finish-out records
+    print('plates moved onto the tile:', len(plates_on_tile.apply(E + new)))
     J['elements'] = E + new; json.dump(J, open(elements_path, 'w')); json.dump(S, open(sched_path, 'w'), indent=1)
     cp = elements_path.replace('elements.json', 'categories.json'); C = json.load(open(cp))
     for k, (lab, grp, col) in NEW_CATS.items(): C.setdefault(k, dict(label=lab, group=grp, color=col, skin=False, quiet=False))

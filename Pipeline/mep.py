@@ -121,7 +121,7 @@ class Mep(Unit):
                 d = s.dx if s.two else -s.dx; x, y = s.at(24.34 if s.two else 7.46, 10.12); s.B.e.append(dict(level=s.level, category='electrical_trim', shape='box', c=(x + d * .01, y, s.z0 + 18 * IN), size=(.070, .114, .02), rot=90 if d > 0 else -90, color='#f2f2ef', trust='plans')); LOW.append(((x, y, s.z0 + 18 * IN), (d, 0))); continue
             if v > 24: h = 18; t = .05                                                             # weatherproof, on the patio
             elif v > 9 and kit[0] + (2 if s.two else 1.5) < u < kit[1] - .2 and v < 10.4: h = 18    # dishwasher and disposal, in the bar
-            elif v < 9.9 and kit[0] < u < kit[1]: h = 44; t = .02                                   # over the counters
+            elif v < 9.9 and kit[0] < u < kit[1]: h = 44; t = .02                                   # over the counters; plates_on_tile.py sets it on the tile
             elif bath(u, v) or gfi: h = 44
             elif v < 1 and (27 < u < 33 if s.two else 16 < u < 20): h = 42                         # washer and dryer
             else: h = 18
