@@ -195,13 +195,15 @@ double AHabershamZombie::WalksAt() const
 	return Moves < 0 ? WanderSpeed : FMath::Lerp(Speeds[Moves].X, Speeds[Moves].Y, FMath::Frac(StartsAt * 7.0));
 }
 
+void AHabershamZombie::LikeWindows(bool bDoes) { Taste = bDoes ? FMath::FRandRange(400.0, 950.0) : 0.0; }
+
 void AHabershamZombie::SetWay(int32 InWay, bool bInRuns)
 {
 	Moves = FMath::Clamp(InWay, 0, NumWays - 1);
 	bRuns = bInRuns && Moves != Crawler;
 	bLeft = FMath::RandBool();
 	StartsAt = FMath::FRand();
-	Taste = FMath::RandBool() ? FMath::FRandRange(250.0, 950.0) : 0.0;
+	LikeWindows(FMath::RandBool());
 	Side = FMath::FRandRange(110.0, 330.0) * (FMath::RandBool() ? 1.0 : -1.0);
 	TSharedRef<TArray<FBoneBend>, ESPMode::ThreadSafe> B = MakeShared<TArray<FBoneBend>, ESPMode::ThreadSafe>();
 	auto Add = [&](FBoneBend E)
@@ -580,21 +582,35 @@ bool AHabershamZombie::PickWindow(int32 At)
 	if (Taste <= 0.0 || !InWindow) { return false; }
 	TArray<TPair<int32, int32>> Near;
 	Paths->HatchesNear(Feet(), 1000.0, Near);
+	const double Now = GetWorld()->GetTimeSeconds();
 	int32 Best = -1;
-	double Least = Field->Cost[At] + Taste;
+	double Least = TNumericLimits<double>::Max();
 	for (int32 K = 0; K < Near.Num(); ++K)
 	{
 		const FZombiePaths::FHatch& H = Paths->AllHatches()[Near[K].Key];
 		const int32 From = H.Spot[Near[K].Value], To = H.Spot[1 - Near[K].Value];
-		// Only one that brings it nearer to you, or it would climb in and out again.
-		if (!Field->Has(To) || Field->Cost[To] > Field->Cost[At] - 100.0f) { continue; }
+		// Only one that brings it nearer to you, from where it is and from before the window, or it would climb in and out again.
+		if (!Field->Has(To) || !Field->Has(From)) { continue; }
+		const bool bOwn = H.Id == Own && Near[K].Value == OwnSide;
+		// The one it chose may be a little round about by now: past a door that has come open it still goes in by its window. By less
+		// than 100, or it would come straight back out.
+		if (bOwn ? Field->Cost[To] > Field->Cost[From] + 90.0f : Field->Cost[To] > FMath::Min(Field->Cost[At], Field->Cost[From]) - 100.0f) { continue; }
 		const double All = FVector::Dist2D(Feet(), Paths->SpotAt(From)) + Paths->HatchCost(Near[K].Key, true) + Field->Cost[To]
 			+ 200.0 * (HashCombine(GetUniqueID(), GetTypeHash(H.Id)) % 100) / 100.0;      // not all of them the same one (the fast hash gives windows side by side the same)
-		if (All < Least && (From == At || Paths->Straight(At, From))) { Least = All; Best = K; }
+		// Up to the one it chose it no longer thinks better of it: it would break the glass and walk off.
+		const bool bAtIt = bOwn && FVector::DistSquared2D(Feet(), H.Ends[Near[K].Value]) < FMath::Square(250.0);
+		if (All >= Field->Cost[At] + Taste && !bAtIt) { continue; }
+		// Of those, one of its own: that the glass is out already makes a window no better, and those that others make for or just
+		// came through come last. Otherwise all of them end up in the first one that breaks.
+		const double Rank = All + (H.bShut ? 0.0 : FZombiePaths::GlassCost) + TakenCost * Paths->OthersFor(Near[K].Key, this, Now) - (bAtIt ? 1000.0 : bOwn ? 150.0 : 0.0);
+		if (Rank < Least && (From == At || Paths->Straight(At, From))) { Least = Rank; Best = K; }
 	}
 	if (Best < 0) { return false; }
 	const FZombiePaths::FHatch& H = Paths->AllHatches()[Near[Best].Key];
 	const int32 From = H.Spot[Near[Best].Value], To = H.Spot[1 - Near[Best].Value];
+	Paths->MakeFor(Near[Best].Key, this, Now);
+	Own = H.Id;
+	OwnSide = Near[Best].Value;
 	Way.Reset();
 	if (From != At && FVector::Dist2D(Feet(), Paths->SpotAt(From)) > 30.0) { Way.Add(Paths->SpotAt(From)); }
 	Way.Add(Paths->SpotAt(To));
@@ -617,6 +633,7 @@ void AHabershamZombie::AtWindow(int32 Index, int32 FromSide, float Dt, double Sp
 	const FZombiePaths::FHatch& H = Paths->AllHatches()[Index];
 	const FVector Here = Feet(), To = H.Ends[FromSide] - Here;
 	const double Dist = To.Size2D();
+	Paths->MakeFor(Index, this, GetWorld()->GetTimeSeconds());
 	const bool bMine = Dist < 160.0 && Paths->Hold(Index, this, GetWorld()->GetTimeSeconds());
 	const int32 In = InWindow(H.Id, Here);
 	StuckFor += Dt;
@@ -782,7 +799,8 @@ void AHabershamZombie::EndClimb()
 	if (UHabershamSequenceAnim* A = Anim()) { A->FoldWeight = 0.0f; }
 	SetActorLocationAndRotation(ClimbEnd + FVector(0, 0, HalfHeight + 2.0), FRotator(0.0, Facing, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
 	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
-	Window = WindowIndex = -1;
+	if (Paths && Paths->AllHatches().IsValidIndex(WindowIndex)) { Paths->MakeFor(WindowIndex, this, GetWorld()->GetTimeSeconds(), FZombiePaths::UsedFor); }
+	Window = WindowIndex = Own = -1;
 	AskIn = 0.0;
 	++Climbs;
 	Go(EMood::Chase);
@@ -1484,7 +1502,7 @@ void AHabershamZombie::Think(float Dt)
 		Dying(Dt);
 		break;
 	case EMood::Climb:
-		if (Paths && WindowIndex >= 0 && WindowIndex < Paths->AllHatches().Num()) { Paths->Hold(WindowIndex, this, GetWorld()->GetTimeSeconds()); }
+		if (Paths && WindowIndex >= 0 && WindowIndex < Paths->AllHatches().Num()) { Paths->Hold(WindowIndex, this, GetWorld()->GetTimeSeconds()); Paths->MakeFor(WindowIndex, this, GetWorld()->GetTimeSeconds()); }
 		Lost = 0.0;
 		if (InMood >= ClimbFor) { EndClimb(); }
 		else { ClimbTo(InMood / ClimbFor); }
@@ -1492,6 +1510,7 @@ void AHabershamZombie::Think(float Dt)
 	case EMood::Break:
 	{
 		Turn(DoorSpot - Feet(), Dt, 300.0f);
+		if (Paths && Window >= 0 && Paths->AllHatches().IsValidIndex(WindowIndex)) { Paths->MakeFor(WindowIndex, this, GetWorld()->GetTimeSeconds()); }
 		if (Blocking() != Door) { Window = -1; AskIn = 0.0; Go(Field || (Prey.bThere && Unseen < 25.0) ? EMood::Chase : EMood::Idle); break; }
 		const FStrike& S = Moves == Crawler ? StrikeNow() : StrikeList[0];
 		if (Strike < 0 || A->Playing() != S.Seq || A->Time() >= S.Until)
