@@ -39,6 +39,7 @@ struct FZombieBlow
 	int32 Limb = -1;                        // AHabershamZombie::ELimb
 	int32 Side = 1;                         // clubs: which way they swing
 	double Throw = 0.0;                     // carts: a body flies off this fast (cm/s)
+	bool bBlast = false;                    // a charge: what it should kill does not crawl on
 };
 
 /**

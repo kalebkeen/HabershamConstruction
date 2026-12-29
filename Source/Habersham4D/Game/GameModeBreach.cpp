@@ -318,6 +318,7 @@ void AHabersham4DGameMode::Explode(const FVector& At, const FVector& Normal)
 		B.Dir = (Mid - At + FVector(0, 0, 60)).GetSafeNormal();
 		B.bHeavy = true;
 		B.How = FZombieBlow::Buckshot;
+		B.bBlast = true;
 		B.Limb = D < 260.0 ? FMath::RandRange(1, AHabershamZombie::NumLimbs - 1) : 0;
 		HitMarks->Bleed(B.At, B.Dir, 18);
 		ZombieHurtBy(Z, B);
