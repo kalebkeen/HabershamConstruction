@@ -426,6 +426,7 @@ private:
 	void Remember(const FHabershamMoves::FState& Before, const FString& What);
 	void SetLayout(const FHabershamMoves::FState& To);
 	void AfterMove();
+	void PatchWalls(bool bHeld = false);
 	void DrawMove();
 	FString MoveLine() const;
 	FString LayoutPath() const;
@@ -446,6 +447,7 @@ private:
 	int32 RunIslands(const TArray<int32>& Runs);
 	void PoseMoves(const TSharedPtr<FJsonObject>& Shot);
 	void TestMoves();
+	void TestPatches();
 	TArray<FHabershamPlace> TestPlaces;
 
 	// doors (GameModeDoors.cpp)

@@ -356,7 +356,7 @@ FHabershamHit AHabershamElements::PickExact(const FVector& From, const FVector& 
 	};
 	for (int32 I = 0; I < Records.Num(); ++I)
 	{
-		if (!VisibleNow[I] || !FMath::LineBoxIntersection(Boxes[I].ExpandBy(0.02), From, End, End - From) || !Wanted(I)) { continue; }
+		if (!VisibleNow[I] || !FMath::LineBoxIntersection(Boxes[I].ExpandBy(0.02), From, End, End - From) || !Wanted(LikeOf(I))) { continue; }
 		if (IsRun(I))
 		{
 			const TArray<FHabershamSeg>& Segs = RunNow(I);
@@ -409,5 +409,6 @@ FHabershamHit AHabershamElements::PickExact(const FVector& From, const FVector& 
 		Best.Seg = -1;
 	}
 	Best.At = From + D * Best.Dist;
+	Best.Record = LikeOf(Best.Record);
 	return Best;
 }

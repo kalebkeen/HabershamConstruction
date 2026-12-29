@@ -330,6 +330,8 @@ void AHabersham4DGameMode::TestMoves()
 		UndoMove(false);
 		ResetAllMoves();
 		Check(NumMoved() == 0 && Changed().Num() == 0, TEXT("and all of it goes back"));
+		TestPatches();
+		Remember();
 		break;
 	}
 	case 17:
@@ -529,4 +531,163 @@ void AHabersham4DGameMode::TestMoves()
 	default:
 		break;
 	}
+}
+
+/** The gaps a moved wall leaves: closed, in step with the timeline, and gone or back again with undo, putting back and loading. */
+void AHabersham4DGameMode::TestPatches()
+{
+	auto Move = [this](const FHabershamMoves::FPick& W, const FVector& Way) { PickUp(W); Mv.bFollow = false; Mv.Shift = Way; Mv.TurnBy = 0.0; ShowMove(true); PutDown(); };
+	auto WallAt = [this](int32 I) { FHabershamHit H; H.Record = I; H.At = ThingAt(I).Center; return PickFor(H, true); };
+	/** Looks at every spot that has to be closed from 25 cm in front of it; how many are open. */
+	auto Open = [this](bool bLog)
+	{
+		int32 N = 0;
+		for (const FHabershamMoves::FProbe& P : Mv.Probes)
+		{
+			auto Wanted = [&](int32 J)
+			{
+				const FName& C = Mv.Cat[J];
+				return P.Kind == 0 ? IsWallFace(J) : P.Kind == 1 ? C == "floor_finish" || C == "carpet" : C == "drywall" && Reg->Ceiling[J];
+			};
+			const FHabershamHit H = Reg->PickExact(P.At + P.Out * 0.25, -P.Out, 0.4, Wanted);
+			if (H.Record >= 0 && H.Dist < 0.26) { continue; }
+			++N;
+			if (bLog && N <= 4) { UE_LOG(LogHabersham, Display, TEXT("    open: kind %d at %s, out %s"), P.Kind, *P.At.ToString(), *P.Out.ToString()); }
+		}
+		return N;
+	};
+	auto Spots = [this]() { TArray<FHabershamPlace> L; for (const int32 P : Reg->Patches()) { L.Add(Reg->PlaceOf(P)); } return L; };
+	auto SameAs = [&](const TArray<FHabershamPlace>& Was)
+	{
+		const TArray<FHabershamPlace> L = Spots();
+		if (L.Num() != Was.Num()) { return false; }
+		for (const FHabershamPlace& A : Was) { if (!L.ContainsByPredicate([&](const FHabershamPlace& B) { return A.Same(B); })) { return false; } }
+		return true;
+	};
+
+	const int32* Kitchen = RecordById.Find(TEXT("8.L2.wall_framing.0129"));
+	const int32* Bedroom = RecordById.Find(TEXT("8.L2.wall_framing.0098"));
+	Check(Kitchen && Bedroom && Reg->Patches().Num() == 0, TEXT("no gaps are closed while nothing is moved"));
+	if (!Kitchen || !Bedroom) { return; }
+	const FHabershamMoves::FPick W = WallAt(*Kitchen);
+	Move(W, W.N * 0.4572);
+	int32 Kinds[3] = { 0, 0, 0 };
+	for (const FHabershamMoves::FProbe& P : Mv.Probes) { ++Kinds[P.Kind]; }
+	const TArray<FHabershamPlace> Closed = Spots();
+	Check(Closed.Num() > 0 && Kinds[0] >= 9 && Kinds[1] > 0 && Kinds[2] > 0, FString::Printf(TEXT("a kitchen wall moved 18 in.: %d pieces, %d spots to close on walls, %d on the floor, %d on the ceiling"), Closed.Num(), Kinds[0], Kinds[1], Kinds[2]));
+	const int32 Left = Open(true);
+	Reg->SetPatches({}, {});
+	const int32 Without = Open(false);
+	Mv.PatchKey = 0;
+	PatchWalls();
+	Check(Left == 0 && Without > 0 && SameAs(Closed), FString::Printf(TEXT("none of them is open (%d); without the pieces %d are"), Left, Without));
+	int32 Far = 0;
+	for (const int32 P : Reg->Patches()) { Far += Reg->BuildingId[P] != Reg->BuildingId[*Kitchen] || Reg->LevelId[P] != Reg->LevelId[*Kitchen] || FVector::Dist(Reg->CenterOf(P), W.Pivot) > W.HalfU + 3.0 ? 1 : 0; }
+	Check(Far == 0, TEXT("all of them on that floor, beside that wall"));
+
+	// In step with what they are like, day by day.
+	int32 Off = 0, Early = 0, Part = 0;
+	for (int32 K = 0; K <= 40; ++K)
+	{
+		Engine.Apply(FMath::Lerp(T0, T1, K / 40.0), Opts);
+		int32 Shown = 0;
+		for (const int32 P : Reg->Patches()) { const bool bShown = Reg->IsVisibleRecord(P); Shown += bShown ? 1 : 0; Off += bShown != Reg->IsVisibleRecord(Reg->LikeOf(P)) ? 1 : 0; }
+		if (K == 0) { Early = Shown; }
+		if (Shown > 0 && Shown < Reg->Patches().Num()) { ++Part; }
+	}
+	Check(Off == 0 && Early == 0, FString::Printf(TEXT("each piece shows on the same days as the one it is like (%d wrong), none on the first day (%d)"), Off, Early));
+	Check(Part > 0, FString::Printf(TEXT("they come trade by trade: on %d of 41 days only some are there"), Part));
+	Engine.Apply(T, Opts);
+
+	{
+		const FHabershamMoves::FProbe* P = Mv.Probes.FindByPredicate([](const FHabershamMoves::FProbe& X) { return X.Kind == 0; });
+		const int32 Seen = P ? Reg->Pick(P->At + P->Out * 0.1, -P->Out, 0.3) : -1;
+		Check(Seen >= 0 && Seen < Reg->Num() && Mv.Cat[Seen] == "drywall", FString::Printf(TEXT("I on a closed strip says %s"), Seen >= 0 ? *Reg->CategoryLabel(Seen) : TEXT("nothing")));
+		if (P)
+		{
+			// A hole through one, and mended.
+			FHabershamHole H;
+			H.At = HabershamCoords::ToUE(P->At);
+			H.Normal = HabershamCoords::DirToUE(P->Out);
+			const FHabershamBreak B = Reg->Break(H);
+			int32 Gone = 0, Lost = 0;
+			for (const int32 J : Reg->Patches()) { Gone += Reg->IsVisibleRecord(J) ? 0 : 1; }
+			for (const int32 J : B.Lost) { Lost += J >= Reg->Num() ? 1 : 0; }
+			Reg->MendBreaks();
+			Engine.Apply(T, Opts);
+			int32 Still = 0;
+			for (const int32 J : Reg->Patches()) { Still += Reg->IsVisibleRecord(J) ? 0 : 1; }
+			Check(B.Sheets > 0 && Gone > 0 && Lost == 0 && Still == 0, FString::Printf(TEXT("a hole tears a closed strip like any drywall (%d torn), and it is mended with the rest (%d not)"), Gone, Still));
+		}
+	}
+
+	UndoMove(false);
+	Check(Reg->Patches().Num() == 0 && Reg->NumMasked() == 0, TEXT("undo takes them away"));
+	UndoMove(true);
+	Check(SameAs(Closed), TEXT("doing it again brings them back"));
+	ResetAllMoves(false);
+	Check(Reg->Patches().Num() == 0 && Reg->NumMasked() == 0, TEXT("so does putting everything back"));
+	LoadLayout();
+	Check(SameAs(Closed) && Open(false) == 0, TEXT("and the saved layout brings them back"));
+	ResetMove(WallAt(*Kitchen));
+	Check(Reg->Patches().Num() == 0 && Reg->NumMasked() == 0 && NumMoved() == 0, TEXT("Backspace on the wall takes them away too"));
+	Move(W, W.N * 0.4572);
+	PickUp(WallAt(*Kitchen));
+	const int32 WhileHeld = Reg->Patches().Num();
+	CancelMove();
+	Check(WhileHeld == 0 && SameAs(Closed), TEXT("in hand the gaps are open; let go, they are closed again"));
+	// A second wall of the same apartment as well.
+	Move(WallAt(*Bedroom), WallAt(*Bedroom).N * -0.4572);
+	Check(Reg->Patches().Num() > Closed.Num() && Open(true) == 0, FString::Printf(TEXT("with a bedroom wall moved as well: %d pieces, none open"), Reg->Patches().Num()));
+	ResetAllMoves();
+
+	// Every wall inside this floor of the building, both ways.
+	TSet<int32> Seen;
+	int32 Tried = 0, Bad = 0, Longer = 0, Shorter = 0, Capped = 0, Kept = 0, Most = 0, NoWall = 0, Stops = 0;
+	double Slowest = 0.0;
+	for (int32 I = 0; I < Reg->Num(); ++I)
+	{
+		if (Mv.Cat[I] != "wall_framing" || Seen.Contains(I) || Reg->BuildingId[I] != Reg->BuildingId[*Kitchen] || Reg->LevelId[I] != Reg->LevelId[*Kitchen]) { continue; }
+		const FHabershamMoves::FPick A = WallAt(I);
+		Seen.Append(A.Own);
+		const bool bOutside = A.Carried.ContainsByPredicate([this](int32 J) { return Mv.Cat[J] == "siding" || Mv.Cat[J] == "stucco" || Mv.Cat[J] == "brick_veneer" || Mv.Cat[J] == "wrb"; });
+		if (A.How != EHow::Wall || bOutside || A.HalfU < 0.4) { continue; }
+		for (const double Way : { 0.4572, -0.4572 })
+		{
+			Move(A, A.N * Way);
+			++Tried;
+			Longer += Mv.NumLonger;
+			Shorter += Mv.NumShorter;
+			Capped += Mv.NumCapped;
+			Kept += Mv.NumLeft;
+			Most = FMath::Max(Most, Reg->Patches().Num());
+			const int32 N = Open(true);
+			if (N > 0) { ++Bad; UE_LOG(LogHabersham, Display, TEXT("    %s moved %.2f: %d of %d open"), *Reg->Records[I]->GetStringField(TEXT("id")), Way, N, Mv.Probes.Num()); }
+			// You bump into the longer ends.
+			if (Mv.NumLonger > 0 && Stops + NoWall < 6)
+			{
+				BuildCollision();
+				for (const int32 P : Reg->Patches())
+				{
+					if (Mv.Cat[Reg->LikeOf(P)] != "wall_framing" || Reg->SizeOf(P).Y < 2.0) { continue; }
+					const double R = FMath::DegreesToRadians(Reg->RotOf(P));
+					const FVector D = FVector(FMath::Sin(R), 0.0, FMath::Cos(R)) * 0.3, C = Reg->CenterOf(P);
+					FHitResult H;
+					(GetWorld()->LineTraceSingleByChannel(H, HabershamCoords::ToUE(C - D), HabershamCoords::ToUE(C + D), ECC_Visibility) ? Stops : NoWall)++;
+				}
+			}
+			const double Clock = FPlatformTime::Seconds();
+			Mv.PatchKey = 0;
+			PatchWalls();
+			Slowest = FMath::Max(Slowest, (FPlatformTime::Seconds() - Clock) * 1000.0);
+			ResetAllMoves(false);
+		}
+	}
+	Mv.Done.Reset();
+	Check(Tried > 20 && Bad == 0, FString::Printf(TEXT("%d moves of the walls inside this floor, 18 in. each way: %d leave something open"), Tried, Bad));
+	UE_LOG(LogHabersham, Display, TEXT("  ends made longer %d, shorter %d, closed off %d, left as they are %d; at most %d pieces, %.1f ms at most"), Longer, Shorter, Capped, Kept, Most, Slowest);
+	Check(Longer > 0 && Shorter > 0, TEXT("walls that ran into the moved one reach it again, or are cut off at it"));
+	Check(Stops > 0 && NoWall == 0, FString::Printf(TEXT("you bump into the longer ends (%d of %d)"), Stops, Stops + NoWall));
+	Check(Slowest < 60.0, FString::Printf(TEXT("working it out takes %.1f ms at most, once for each change"), Slowest));
+	Check(Reg->Patches().Num() == 0 && Reg->NumMasked() == 0 && NumMoved() == 0, TEXT("and all of it goes again"));
 }

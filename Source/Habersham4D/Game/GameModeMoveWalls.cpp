@@ -261,7 +261,10 @@ FPick AHabersham4DGameMode::PickFor(const FHabershamHit& Hit, bool bWhole)
 	P.N = FVector(-P.U.Z, 0.0, P.U.X);
 	if (bWhole && (Cat == Framing || (Skins.Contains(Cat) && !Reg->Ceiling[I])))
 	{
-		const int32 F = Cat == Framing ? I : FramingBehind(I, Hit.At);
+		// On a piece that closes a gap the click is beside the sheet it is like (ElementsPatches.cpp): the nearest of that.
+		const FVector X = AlongX(Reg->RotOf(I)), Z = AlongZ(Reg->RotOf(I)), Half = Reg->SizeOf(I) * 0.5, D = Hit.At - Reg->CenterOf(I);
+		const FVector On = Reg->CenterOf(I) + X * FMath::Clamp(FVector::DotProduct(D, X), -Half.X, Half.X) + FVector(0.0, FMath::Clamp(D.Y, -Half.Y, Half.Y), 0.0) + Z * FMath::Clamp(FVector::DotProduct(D, Z), -Half.Z, Half.Z);
+		const int32 F = Cat == Framing ? I : FramingBehind(I, On);
 		if (F >= 0)
 		{
 			WallOf(F, P);

@@ -71,5 +71,11 @@ struct FHabershamMoves
 	TMap<int32, TArray<int32>> LampsOf, CamsOf;
 	TMap<int32, FHabershamPlace> Leaves;        // doors stand open or closed; this is the place of the open one
 	TArray<TSharedPtr<class FJsonValue>> KeptMoved, KeptRuns;      // saved, but not in this version of the model
+	/** The gaps moved walls leave (GameModeMovePatch.cpp): worked out for this layout, never saved. */
+	uint32 PatchKey = 0;
+	int32 NumLonger = 0, NumShorter = 0, NumCapped = 0, NumStrips = 0, NumLeft = 0;
+	/** Spots that have to be closed, for the test: 0 on a wall, 1 on the floor, 2 on the ceiling, and the way out from it. */
+	struct FProbe { int32 Kind; FVector At, Out; };
+	TArray<FProbe> Probes;
 	TSet<int32> Moved, Rerun;       // everything not where the plans have it
 };

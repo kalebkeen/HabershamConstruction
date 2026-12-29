@@ -638,7 +638,7 @@ FHabershamBreak AHabershamElements::Break(const FHabershamHole& Hole)
 		Lose(I);
 		if (Cat == TEXT("windows") || Cat == TEXT("patio_doors")) { Panes.Add(Rec.GetLocation()); }
 		++Out.Things;
-		Out.Lost.Add(I);
+		if (I < Num()) { Out.Lost.Add(I); }
 		Shed(Rec.GetLocation(), Cat, bGlass ? FLinearColor(0.55f, 0.66f, 0.68f) : ColorNow[I], bGlass ? 14 : bStood ? 8 : 2);
 		bBase |= bStood && Cat == TEXT("cabinets");
 	}
@@ -681,7 +681,7 @@ void AHabershamElements::Lose(int32 I, bool bKeepHit)
 {
 	if (IsLost(I)) { return; }
 	if (const int32* Leaf = LeafOf.Find(I)) { Lose(*Leaf); }
-	SetLost(I);
+	SetLost(I, false);      // the pieces beside a moved wall have holes of their own
 	BreakLost.Add(I);
 	if (!bKeepHit) { Unhit(I); }
 }

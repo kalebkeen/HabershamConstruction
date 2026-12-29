@@ -91,31 +91,31 @@ FHabershamStats FFourD::Apply(double T, const FHabershamOptions& O)
 			|| (Reg->Ceiling[I] && bCutCeilings);
 		if (Reg->Existing[I])   // streets and ground that are there before the job
 		{
-			Reg->SetState(I, !bFiltered, Reg->BaseColors[I]);
+			Reg->Show(I, !bFiltered, Reg->BaseColors[I]);
 			continue;
 		}
 		if (!Linked[I])
 		{
 			Stats.Unlinked++;
-			Reg->SetState(I, O.bShowUnlinked && !bFiltered, GhostColor);
+			Reg->Show(I, O.bShowUnlinked && !bFiltered, GhostColor);
 			continue;
 		}
 		if (T < Rev[I])
 		{
 			Stats.NotStarted++;
-			Reg->SetState(I, false, GhostColor);
+			Reg->Show(I, false, GhostColor);
 			continue;
 		}
 		if (Reg->Temporary[I])
 		{
 			if (T >= Fin[I])
 			{
-				Reg->SetState(I, false, GhostColor);
+				Reg->Show(I, false, GhostColor);
 				continue;
 			}
 			Stats.Built++;
 			const FLinearColor* U = UserColors.Find(I);
-			Reg->SetState(I, !bFiltered, I == Selected ? SelectedColor : U ? *U : Reg->BaseColors[I]);
+			Reg->Show(I, !bFiltered, I == Selected ? SelectedColor : U ? *U : Reg->BaseColors[I]);
 			continue;
 		}
 		FLinearColor Color = Reg->BaseColors[I];
@@ -152,7 +152,7 @@ FHabershamStats FFourD::Apply(double T, const FHabershamOptions& O)
 			if (const FLinearColor* U = UserColors.Find(I)) { Color = *U; }
 		}
 		if (I == Selected) { Color = SelectedColor; }
-		Reg->SetState(I, !bFiltered, Color);
+		Reg->Show(I, !bFiltered, Color);
 	}
 	Reg->Flush();
 	return Stats;
