@@ -30,6 +30,9 @@ namespace
 		"windows", "door_frames", "interior_doors", "ext_unit_doors", "patio_doors", "riser_door", "garage_doors", "cabinets", "closet_shelving", "mirrors", "towel_bars", "paper_holders",
 		"grab_bars", "electrical_trim", "electrical_devices", "electrical_gear", "fire_alarm_devices", "hvac_equipment", "backsplash", "unit_signage", "siding", "stucco", "brick_veneer", "wrb" };
 
+	/** Nor is a wall cut through one of these: its frame would stand there with no wall round it. */
+	const TSet<FName> Openings = { "windows", "door_frames", "ext_unit_doors", "patio_doors", "riser_door", "garage_doors" };
+
 	FVector AlongX(double Deg) { const double R = FMath::DegreesToRadians(Deg); return FVector(FMath::Cos(R), 0.0, -FMath::Sin(R)); }
 	FVector AlongZ(double Deg) { const double R = FMath::DegreesToRadians(Deg); return FVector(FMath::Sin(R), 0.0, FMath::Cos(R)); }
 	double Reach(const FVector& Size, double Rot, const FVector& Way) { return 0.5 * (FMath::Abs(FVector::DotProduct(AlongX(Rot), Way)) * Size.X + FMath::Abs(FVector::DotProduct(AlongZ(Rot), Way)) * Size.Z); }
@@ -227,7 +230,8 @@ namespace
 				const FBit B = BitOf(I, A.Now);
 				if (B.Y1 < A.Y0 + 0.05 || B.Y0 > A.Y1 - 0.05) { continue; }
 				const double Near = FMath::Max3(B.N0, -B.N1, 0.0);      // from the middle of the wall
-				if (bOnIt)      // in the wall or with its back to it, its middle in that stretch
+				if (bOnIt && Openings.Contains((*Cat)[I])) { if (Near < A.HalfN && B.U1 > U0 + 0.03 && B.U0 < U1 - 0.03) { return false; } }
+				else if (bOnIt)      // in the wall or with its back to it, its middle in that stretch
 				{
 					const double Mid = (B.U0 + B.U1) * 0.5;
 					if (Mid > U0 && Mid < U1 && Near < A.HalfN + 0.05 && B.U1 - B.U0 > (B.N1 - B.N0) * 0.5) { return false; }
@@ -270,7 +274,8 @@ namespace
 			}
 			// Beyond the wall it now runs into; what is in that wall itself does not count.
 			const double Past = E + D + Walls[To].HalfN * 2.0 + 0.05;
-			if (Past < E && !IsFree(A, S > 0 ? Past : -E, S > 0 ? E : -Past, OnWalls, true)) { ++Mv->NumLeft; return false; }
+			const double Cut = E + D;
+			if ((Past < E && !IsFree(A, S > 0 ? Past : -E, S > 0 ? E : -Past, OnWalls, true)) || !IsFree(A, S > 0 ? Cut : -E, S > 0 ? E : -Cut, Openings, true)) { ++Mv->NumLeft; return false; }
 			A.By[End] = D;
 			++Mv->NumShorter;
 			return To == W;
@@ -292,6 +297,64 @@ namespace
 				L.Add(B);
 			}
 			return L;
+		}
+
+		/** Another wall ends on it there. */
+		bool InWall(const FVector& P) const { return Walls.ContainsByPredicate([&](const FWall& W) { return FMath::Abs(W.Now.AtU(P)) < W.HalfU && FMath::Abs(W.Now.AtN(P)) < W.HalfN + 0.02; }); }
+
+		/** A longer end over an opening: the wall comes down to the floor there, so that the opening stays as wide as it was. */
+		void CloseBelow(const FWall& A, const TArray<FBit>& L, int32 End)
+		{
+			const double S = SignOf(End);
+			double Head = 1e9, Stub = 0.0;      // the underside of the framing there; a narrow post on the floor at the very end
+			for (const FBit& B : L)
+			{
+				if ((*Cat)[B.I] != Framing || S * (End ? B.U1 : B.U0) < A.HalfU - 0.02) { continue; }
+				Head = FMath::Min(Head, B.Y0);
+				if (B.Y0 < A.Y0 + 0.3 && B.U1 - B.U0 < 0.3) { Stub = B.U1 - B.U0; }
+			}
+			if (Head > A.Y1) { return; }
+			const bool bOpen = Head > A.Y0 + 0.3;
+			if (!bOpen && Stub == 0.0) { return; }
+			auto Strip = [&](const FBit* Like, double From, double Till, double Y0, double Y1) { if (Like) { Emit(Like->I, A.Now, FMath::Min(S * From, S * Till), FMath::Max(S * From, S * Till), Like->N0, Like->N1, Y0, Y1); } };
+			// The nearest one of a kind, on that side; one that stands on the floor if there is one.
+			auto Nearest = [&](const FName& Kind, double Side)
+			{
+				const FBit* Like = nullptr;
+				double Best = 1e9;
+				for (const FBit& B : L)
+				{
+					if ((*Cat)[B.I] != Kind || (Side != 0.0 && (B.N0 + B.N1) * Side <= 0.0)) { continue; }
+					const double D = A.HalfU - S * (End ? B.U1 : B.U0) + (B.Y0 > A.Y0 + 0.3 ? 100.0 : 0.0);
+					if (D < Best) { Best = D; Like = &B; }
+				}
+				return Like;
+			};
+			const double U0 = A.HalfU, U1 = A.HalfU + A.By[End];
+			if (bOpen) { Strip(Nearest(Framing, 0.0), U0 + Sheet, U1, A.Y0, Head); }
+			for (const double Side : { -1.0, 1.0 })
+			{
+				const FBit* Board = Nearest(Drywall, Side);
+				if (Board == nullptr) { continue; }
+				double Low = 1e9;      // the sheet over the opening; a post beside it was covered by the wall that left
+				for (const FBit& B : L) { if ((*Cat)[B.I] == Drywall && (B.N0 + B.N1) * Side > 0.0 && S * (End ? B.U1 : B.U0) > A.HalfU - Stub - 0.1) { Low = FMath::Min(Low, B.Y0); } }
+				if (Low > A.Y1 || Low < A.Y0 + 0.3) { continue; }
+				Strip(Board, U0 - Stub, U1 - Sheet, A.Y0, Low);
+				if (const FBit* B = Nearest(Base, Side)) { Strip(B, U0 - Stub, U1 - Sheet, B->Y0, B->Y1); }
+				if (const FBit* B = Nearest(Shoe, Side)) { Strip(B, U0 - Stub, U1 - Sheet, B->Y0, B->Y1); }
+				const FVector Mid = A.Now.Point(S * (U0 + U1) * 0.5, Side * (A.HalfN + Sheet), (A.Y0 + Low) * 0.5);
+				if (!InWall(A.Now.Point(S * (U0 + U1) * 0.5, Side * (A.HalfN + 0.1), A.Now.C.Y))) { Mv->Probes.Add({ 0, Mid, A.Now.N * Side }); }
+			}
+			// The edge toward the opening.
+			const FBit* Board = Nearest(Drywall, 0.0);
+			if (Board && bOpen)
+			{
+				FFrame F = A.Now;
+				F.C = A.Now.Point(S * (U0 + Sheet * 0.5), 0.0, A.Now.C.Y);
+				F.U = A.Now.N;
+				F.N = -A.Now.U;
+				Emit(Board->I, F, -A.HalfN, A.HalfN, -Sheet * 0.5, Sheet * 0.5, A.Y0, Head);
+			}
 		}
 
 		void DrawEnds(const FWall& A)
@@ -323,8 +386,9 @@ namespace
 				if (A.By[End] != 0.0)
 				{
 					// For the test: the wall goes on to just before where it ends now.
-					for (const FBit& B : L) { if ((*Cat)[B.I] == Drywall && B.Y1 - B.Y0 > 1.5 && S * (End ? B.U1 : B.U0) > A.HalfU - 0.1) { const double Way = B.N0 > 0.0 ? 1.0 : -1.0; Mv->Probes.Add({ 0, A.Now.Point(S * (A.HalfU + A.By[End] - 0.05), Way * (A.HalfN + Sheet), (B.Y0 + B.Y1) * 0.5), A.Now.N * Way }); } }
+					for (const FBit& B : L) { if ((*Cat)[B.I] == Drywall && B.Y1 - B.Y0 > 1.5 && S * (End ? B.U1 : B.U0) > A.HalfU - 0.1) { const double Way = B.N0 > 0.0 ? 1.0 : -1.0; if (!InWall(A.Now.Point(S * (A.HalfU + A.By[End] - 0.05), Way * (A.HalfN + 0.1), A.Now.C.Y))) { Mv->Probes.Add({ 0, A.Now.Point(S * (A.HalfU + A.By[End] - 0.05), Way * (A.HalfN + Sheet), (B.Y0 + B.Y1) * 0.5), A.Now.N * Way }); } } }
 				}
+				if (A.By[End] > 0.05) { CloseBelow(A, L, End); }
 				if (!A.bCap[End]) { continue; }
 				// Around the end, as it is along the side: one of each, as high as they are there.
 				for (const FName& Kind : { Drywall, Base, Shoe })
@@ -408,7 +472,7 @@ namespace
 		}
 
 		/** The strip on the floor and the ceiling where a wall stood. */
-		void FillUnder(const FWall& W)
+		void FillUnder(const FWall& W, double From, double Till)
 		{
 			const double Went = FVector::DotProduct(W.Now.C - W.Home.C, W.Home.N);
 			const double First = Went > 0.0 ? -1.0 : 1.0;      // the room that is larger now
@@ -420,15 +484,15 @@ namespace
 				{
 					if (!Lies(I, W.Home)) { continue; }
 					const FBit B = BitOf(I, W.Home);
-					if (B.U1 < -W.HalfU - 0.05 || B.U0 > W.HalfU + 0.05 || B.N1 < -W.HalfN - 0.4 || B.N0 > W.HalfN + 0.4) { continue; }
+					if (B.U1 < From - 0.05 || B.U0 > Till + 0.05 || B.N1 < -W.HalfN - 0.4 || B.N0 > W.HalfN + 0.4) { continue; }
 					if (Kind ? (B.Y0 < Wall1 - 0.6 || B.Y1 > Wall1 + 0.2) : FMath::Abs(B.Y1 - Wall0) > 0.15) { continue; }
 					L.Add(B);
 				}
-				TArray<FRect> Open = { { -W.HalfU, W.HalfU, -W.HalfN - 0.03, W.HalfN + 0.03 } };
+				TArray<FRect> Open = { { From, Till, -W.HalfN - 0.03, W.HalfN + 0.03 } };
 				for (const FBit& B : L) { Subtract(Open, { B.U0, B.U1, B.N0, B.N1 }); }
 				// Which pieces lie beside the strip, on that side.
 				auto Beside = [&](const FBit& B, double S) { const double Edge = S > 0 ? B.N0 : -B.N1, Far = S > 0 ? B.N1 : -B.N0; return Edge < W.HalfN + 0.06 && Far > W.HalfN + 0.06; };
-				bool bRoom = FMath::Abs(Went) < 0.01;
+				bool bRoom = FMath::Abs(Went) < 0.01 || W.HalfU < 0.3;      // or a stub beside an opening
 				for (const FBit& B : L) { bRoom |= Beside(B, First); }
 				if (!bRoom) { continue; }      // it was the outside of the building, or another apartment
 				for (const double S : { First, -First })
@@ -460,7 +524,9 @@ namespace
 						const double D = FMath::Max3(B.U0 - O.U1, O.U0 - B.U1, 0.0) + FMath::Max3(B.N0 - O.V1, O.V0 - B.N1, 0.0);
 						if (D < Best) { Best = D; Like = &B; }
 					}
-					if (Like) { Emit(Like->I, W.Home, O.U0, O.U1, O.V0, O.V1, Like->Y0, Like->Y1); }
+					if (Like == nullptr) { continue; }
+					Emit(Like->I, W.Home, O.U0, O.U1, O.V0, O.V1, Like->Y0, Like->Y1);
+					if (O.U1 - O.U0 > 0.04 && O.V1 - O.V0 > 0.04) { Mv->Probes.Add({ Kind + 1, W.Home.Point((O.U0 + O.U1) * 0.5, (O.V0 + O.V1) * 0.5, Kind ? Like->Y0 : Like->Y1), FVector(0.0, Kind ? -1.0 : 1.0, 0.0) }); }
 				}
 			}
 		}
@@ -493,9 +559,16 @@ namespace
 			{
 				if (!Walls[K].bMoved) { continue; }
 				for (int32 End = 0; End < 2; ++End) { if (!Walls[K].bSet[End]) { SettleEnd(K, End, -1, 0.15); } }      // ended free
-				FillUnder(Walls[K]);
+				FillUnder(Walls[K], -Walls[K].HalfU, Walls[K].HalfU);
 			}
-			for (const FWall& W : Walls) { DrawEnds(W); }
+			for (const FWall& W : Walls)
+			{
+				DrawEnds(W);
+				if (W.bMoved) { continue; }
+				// Where a wall that stayed was cut back.
+				if (W.By[0] < 0.0) { FillUnder(W, -W.HalfU, -W.HalfU - W.By[0]); }
+				if (W.By[1] < 0.0) { FillUnder(W, W.HalfU + W.By[1], W.HalfU); }
+			}
 		}
 	};
 }

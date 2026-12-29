@@ -843,7 +843,7 @@ void AHabersham4DGameMode::LoadLayout()
 
 // ---------------------------------------------------------------- pictures
 
-/** For shot lists. "moves": [{ "id", "near": [x,y,z], "shift": [x,y,z], "turn", "piece": true, "bend": true, "hold": true }]; "hide_walls". */
+/** For shot lists. "moves": [{ "id", "near": [x,y,z], "shift": [x,y,z], "turn", "piece": true, "bend": true, "hold": true }]; "hide_walls"; "open_gaps". */
 void AHabersham4DGameMode::PoseMoves(const TSharedPtr<FJsonObject>& Shot)
 {
 	SetMoving(false);
@@ -882,4 +882,6 @@ void AHabersham4DGameMode::PoseMoves(const TSharedPtr<FJsonObject>& Shot)
 		ShowMove(true);
 		if (!bHold) { PutDown(); }
 	}
+	bool bOpen = false;      // what it would look like with the gaps left open
+	if (Shot->TryGetBoolField(TEXT("open_gaps"), bOpen) && bOpen) { PatchWalls(true); }
 }

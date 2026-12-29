@@ -556,10 +556,10 @@ void AHabersham4DGameMode::TestPatches()
 		}
 		return N;
 	};
-	auto Places = [this]() { TArray<FHabershamPlace> L; for (const int32 P : Reg->Patches()) { L.Add(Reg->PlaceOf(P)); } return L; };
+	auto Spots = [this]() { TArray<FHabershamPlace> L; for (const int32 P : Reg->Patches()) { L.Add(Reg->PlaceOf(P)); } return L; };
 	auto SameAs = [&](const TArray<FHabershamPlace>& Was)
 	{
-		const TArray<FHabershamPlace> L = Places();
+		const TArray<FHabershamPlace> L = Spots();
 		if (L.Num() != Was.Num()) { return false; }
 		for (const FHabershamPlace& A : Was) { if (!L.ContainsByPredicate([&](const FHabershamPlace& B) { return A.Same(B); })) { return false; } }
 		return true;
@@ -573,7 +573,7 @@ void AHabersham4DGameMode::TestPatches()
 	Move(W, W.N * 0.4572);
 	int32 Kinds[3] = { 0, 0, 0 };
 	for (const FHabershamMoves::FProbe& P : Mv.Probes) { ++Kinds[P.Kind]; }
-	const TArray<FHabershamPlace> Closed = Places();
+	const TArray<FHabershamPlace> Closed = Spots();
 	Check(Closed.Num() > 0 && Kinds[0] >= 9 && Kinds[1] > 0 && Kinds[2] > 0, FString::Printf(TEXT("a kitchen wall moved 18 in.: %d pieces, %d spots to close on walls, %d on the floor, %d on the ceiling"), Closed.Num(), Kinds[0], Kinds[1], Kinds[2]));
 	const int32 Left = Open(true);
 	Reg->SetPatches({}, {});
@@ -633,9 +633,9 @@ void AHabersham4DGameMode::TestPatches()
 	Check(Reg->Patches().Num() == 0 && Reg->NumMasked() == 0 && NumMoved() == 0, TEXT("Backspace on the wall takes them away too"));
 	Move(W, W.N * 0.4572);
 	PickUp(WallAt(*Kitchen));
-	const int32 InHand = Reg->Patches().Num();
+	const int32 WhileHeld = Reg->Patches().Num();
 	CancelMove();
-	Check(InHand == 0 && SameAs(Closed), TEXT("in hand the gaps are open; let go, they are closed again"));
+	Check(WhileHeld == 0 && SameAs(Closed), TEXT("in hand the gaps are open; let go, they are closed again"));
 	// A second wall of the same apartment as well.
 	Move(WallAt(*Bedroom), WallAt(*Bedroom).N * -0.4572);
 	Check(Reg->Patches().Num() > Closed.Num() && Open(true) == 0, FString::Printf(TEXT("with a bedroom wall moved as well: %d pieces, none open"), Reg->Patches().Num()));
