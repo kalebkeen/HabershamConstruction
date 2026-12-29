@@ -122,7 +122,12 @@ void AHabersham4DGameMode::TickCartHits(float Dt)
 		if ((bNose && Fast >= CartHits::NudgeFrom) || X - FMath::Abs(P1.X) < Y - FMath::Abs(P1.Y)) { Off.X = (P1.X < 0.0 ? -X : X) - P1.X; }
 		else { Off.Y = (P1.Y < 0.0 ? -Y : Y) - P1.Y; }
 		Off = Off.GetClampedToMaxSize((Fast + CartHits::PushSpeed) * Dt);
-		if (Off.X != 0.0) { Off.Y += (P1.Y > 10.0 ? 1.0 : -1.0) * CartHits::SlideSpeed * Dt; }
+		if (Off.X != 0.0)
+		{
+			// Its own steps go straight at you, so back across the bumper: without making up for them a fast one hangs there for good.
+			const double Round = P1.Y > 10.0 ? 1.0 : -1.0, Back = FMath::Max(0.0, -Round * FVector::DotProduct(Z->GetVelocity(), Is.GetUnitAxis(EAxis::Y)));
+			Off.Y += Round * (CartHits::SlideSpeed + Back) * Dt;
+		}
 		InTheWay += bNose ? 1 : 0;
 		Z->SetActorLocation(Z->GetActorLocation() + Is.TransformVectorNoScale(Off), true);
 	}
@@ -453,6 +458,13 @@ void AHabersham4DGameMode::TestCartHits()
 	case 11:   // the driver
 		if (PlayerHealth > 99.0f && ++Waited < 60 * 15) { return; }
 		Check(PlayerHealth < 99.0f && DrivingForZombies(), FString::Printf(TEXT("one that came from the front struck the driver after %.1f s"), Waited / 60.0));
+		Again(0.0, 0.0);
+		Z = PutBeforeCart(C, 260.0, 90.0, 2, true);
+		TestStep = 19;
+		break;
+	case 19:   // round the other end of the bumper, away from the driver
+		if (PlayerHealth > 99.0f && ++Waited < 60 * 15) { return; }
+		Check(PlayerHealth < 99.0f && DrivingForZombies(), FString::Printf(TEXT("and one from the front on the far side after %.1f s"), Waited / 60.0));
 		Again(0.0, 0.0);
 		for (int32 K = 0; K < 12; ++K) { const double A = K * UE_DOUBLE_TWO_PI / 12.0; PutBeforeCart(C, FMath::Cos(A) * 175.0, FMath::Sin(A) * 118.0, K, true); }
 		TestWait = 20;

@@ -978,7 +978,7 @@ bool AHabershamZombie::Hurt(const FZombieBlow& In)
 	const bool bTears = (B.How == FZombieBlow::Buckshot && Dist < 650.0 && B.Amount > 36.0f) || B.How == FZombieBlow::Heavy || (B.How == FZombieBlow::Blade && B.Amount > 60.0f);
 	if ((bLeg || bArm) && bTears && FMath::FRand() < 0.8f) { Sever(B.Limb, B.Dir, false); }
 	// Shot in the leg it is not finished yet, now and then not even by the shot that should have been the last.
-	if (bLeg && Mood != EMood::Climb && Moves != Crawler && !bToCrawl && Crawls[0] && FallsAhead.Num() > 0 && (HasLost(B.Limb) || LegHurt > 0.35f * Whole) && (Health > 0.0f || FMath::FRand() < 0.6f))
+	if (bLeg && Mood != EMood::Climb && Moves != Crawler && !bToCrawl && Crawls[0] && FallsAhead.Num() > 0 && (HasLost(B.Limb) || LegHurt > 0.35f * Whole) && (Health > 0.0f || (!B.bBlast && FMath::FRand() < 0.6f)))
 	{
 		Health = FMath::Max(Health, 0.3f * Whole);
 		GoDown();
