@@ -113,6 +113,8 @@ public:
 	void Unpose() { bPosed = false; }
 	/** How it moves from now on. bInRuns: the same bearing, but running. */
 	void SetWay(int32 InWay, bool bInRuns);
+	/** Whether it looks for a window of its own. SetWay leaves that to chance. */
+	void LikeWindows(bool bDoes);
 	int32 MovesAs() const { return Moves; }
 	bool Runs() const { return bRuns; }
 	/** A speed that suits the way it walks (cm/s). */
@@ -188,6 +190,8 @@ private:
 	FVector ClimbFrom = FVector::ZeroVector, ClimbEnd = FVector::ZeroVector, Sill = FVector::ZeroVector;
 	double ClimbFor = 2.0;
 	double Taste = 0.0;                     // goes this much farther (cm) for a window of its own
+	static constexpr double TakenCost = 160.0;     // each other one that makes for a window or just used it makes it this much worse than the next window (cm)
+	int32 Own = -1, OwnSide = 0;            // the window (a record) it made up its mind for, and from which side
 	bool PickWindow(int32 At);
 	void StrikeOut();
 	FVector RoomFor(const FVector& Dir) const;

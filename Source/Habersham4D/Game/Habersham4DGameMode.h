@@ -741,6 +741,7 @@ private:
 	float EyesK = 14.0f, InsideK = 1.0f;
 	TArray<int32> WaysToCome;             // ways to move for the next ones, shuffled so that neighbors differ
 	int32 LastWay = -1;
+	bool bWindowNext = false, bWindowDealt = false;      // of every two one likes windows
 	double LastSide[2] = { 0.0, 180.0 };  // which way from you the last two came from
 	void GiveWay(AHabershamZombie* Z);
 	TArray<int32> SpawnSpots;             // of the last wide field, far enough off

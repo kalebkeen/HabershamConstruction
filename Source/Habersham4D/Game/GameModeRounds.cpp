@@ -338,6 +338,10 @@ bool AHabersham4DGameMode::SendOne()
 		Crowd.Add(Z);
 		--Game.ToCome;
 		GiveWay(Z);
+		// One of every two likes windows, in either order: by chance alone there are rounds with hardly any.
+		bWindowNext = bWindowDealt ? !bWindowNext : FMath::RandBool();
+		bWindowDealt = !bWindowDealt;
+		Z->LikeWindows(bWindowNext);
 	}
 	const float Had = Z->Health;
 	Z->PlaceAt(At, (Eye - At).Rotation().Yaw);
